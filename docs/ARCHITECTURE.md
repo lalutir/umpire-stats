@@ -32,7 +32,8 @@ One deployable app, one database file, no external services at runtime except th
 src/
   lib/
     server/
-      db/            schema.ts, client.ts, migrations helper
+      db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
+                     matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts
       auth/          sessions, password hashing, TOTP, rate limiting
       import/        excel.ts, refassist.ts, shared pipeline
       stats/         pure query/aggregation functions, one file per report

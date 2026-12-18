@@ -15,6 +15,12 @@ let workDir: string;
 let databaseFile: string;
 let journalBefore: string;
 
+function journalEntries(): Array<{ idx: number; tag: string; when: number }> {
+	return (
+		JSON.parse(journalBefore) as { entries: Array<{ idx: number; tag: string; when: number }> }
+	).entries;
+}
+
 function migrate() {
 	return spawnSync(process.execPath, [drizzleKit, 'migrate'], {
 		cwd: root,
@@ -66,9 +72,75 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 		expect(readFileSync(journalPath, 'utf8')).toBe(journalBefore);
 	});
 
-	it('has an empty journal: the scaffold ships no tables yet', () => {
-		const journal = JSON.parse(journalBefore) as { dialect: string; entries: unknown[] };
+	it('creates the tables and the append-only triggers', () => {
+		const db = new Database(databaseFile, { readonly: true });
+		try {
+			const names = (type: string) =>
+				(
+					db
+						.prepare(
+							`SELECT name FROM sqlite_master WHERE type = ? AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations' ORDER BY name`
+						)
+						.all(type) as Array<{ name: string }>
+				).map((row) => row.name);
+			expect(names('table')).toEqual([
+				'attachment',
+				'audit_log',
+				'competition',
+				'match',
+				'match_grade',
+				'match_revision',
+				'person',
+				'season',
+				'team',
+				'team_alias',
+				'tournament_grade',
+				'venue'
+			]);
+			expect(names('trigger')).toEqual([
+				'audit_log_no_delete',
+				'audit_log_no_replace',
+				'audit_log_no_update',
+				'match_revision_no_delete',
+				'match_revision_no_replace',
+				'match_revision_no_update'
+			]);
+			const applied = db.prepare('SELECT count(*) AS n FROM "__drizzle_migrations"').get() as {
+				n: number;
+			};
+			expect(applied.n).toBe(journalEntries().length);
+		} finally {
+			db.close();
+		}
+	});
+
+	// drizzle's migrator only runs a migration whose `when` is newer than the last one applied, so a
+	// migration with an older timestamp is skipped silently on a database that already ran a later one.
+	it('has journal timestamps that strictly increase, so no migration is ever skipped', () => {
+		const whens = journalEntries().map((entry) => entry.when);
+		expect(whens.length).toBeGreaterThanOrEqual(2);
+		for (let i = 1; i < whens.length; i += 1)
+			expect(whens[i], `entry ${i}`).toBeGreaterThan(whens[i - 1]);
+	});
+
+	it('has a committed journal where every entry has its SQL file and snapshot', () => {
+		const journal = JSON.parse(journalBefore) as { dialect: string };
 		expect(journal.dialect).toBe('sqlite');
-		expect(journal.entries).toEqual([]);
+		const entries = journalEntries();
+		expect(entries.length).toBeGreaterThanOrEqual(2);
+		for (const [index, entry] of entries.entries()) {
+			expect(entry.idx, entry.tag).toBe(index);
+			expect(entry.tag, entry.tag).toMatch(/^\d{4}_[a-z0-9_]+$/);
+			expect(existsSync(resolve(root, 'drizzle', `${entry.tag}.sql`)), entry.tag).toBe(true);
+			const snapshot = `${entry.tag.slice(0, 4)}_snapshot.json`;
+			expect(existsSync(resolve(root, 'drizzle/meta', snapshot)), snapshot).toBe(true);
+		}
+		// the first migration creates the schema, the second the append-only triggers
+		expect(readFileSync(resolve(root, 'drizzle', `${entries[0].tag}.sql`), 'utf8')).toContain(
+			'CREATE TABLE `match`'
+		);
+		expect(readFileSync(resolve(root, 'drizzle', `${entries[1].tag}.sql`), 'utf8')).toContain(
+			'CREATE TRIGGER'
+		);
 	});
 });

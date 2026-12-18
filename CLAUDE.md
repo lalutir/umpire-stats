@@ -26,6 +26,7 @@ Keep current as the app grows (the `/implement` run log below is not a substitut
 - Test: `npm test` (unit/integration), `npm run test:e2e` (Playwright, builds and serves the app itself on port 4178)
 - Lint/format/typecheck: `npm run lint` (Prettier check + ESLint), `npm run format`, `npm run check`
 - DB: `npm run db:generate`, `npm run db:migrate` (read `DATABASE_PATH` from the shell, default `./data/app.db`; Vite dev does not load `.env` into the process environment)
+- Custom SQL migration (triggers and the like): `npm run db:generate -- --custom --name=<name>`. SQL with `DROP TABLE`, `DROP COLUMN` or `DELETE FROM` needs a `-- allow-destructive: <reason>` comment (checked by a test); a rebuild of a referenced table must be applied through `migrateDatabase()`, see ADR 0005
 - PWA icons: `npm run icons:generate` (regenerates `static/icons/*.png` from `static/icons/icon.svg`)
 - Create the owner account: `npm run user:create -- <email>` (coming with the auth step; there is no public sign-up)
 
@@ -172,3 +173,116 @@ Each question below went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/scaffold-sveltekit-app` (gitignored). Base commit: `cae3bd189dcf2584970f0b27d7d9bf095bdc9238`.
 <!-- implement:run:scaffold-sveltekit-app:end -->
+
+<!-- implement:run:database-layer:start -->
+### Database layer: Drizzle schema, migrations, revisions, soft delete, append-only audit log (database-layer)
+
+2026-12-18, branch `implement/database-layer`, base branch `main`, base commit `34e6b1fd729d92a9fa25bd1441102b410ebaec50`.
+
+### Request
+
+> Implement the database layer from docs/DATA-MODEL.md: Drizzle schema and committed SQL migrations for SQLite in WAL mode with foreign keys on, UUID v7 primary keys, created_at/updated_at/deleted_at on every table, CHECK constraints for enums (grade scores between 1 and 10, one match_grade per source per match, cards >= 0), the match and match_grade tables (match_grade keeps form_version, item_scores_json, raw_total and raw_max next to score_10), plus a tournament_grade table (one grade per international tournament and season), where date, teams, venue, competition and discipline are nullable and a missing grade is an absent row (never 0), the match_revision table with a repository function that writes a full snapshot (match plus grades) on every create/edit/soft-delete/restore inside the same transaction, an append-only audit_log (enforced with triggers that reject UPDATE and DELETE), and soft delete helpers so normal queries exclude deleted rows by default. Add a pure function for a match's overall grade (mean of the present grades) and test it against the examples in docs/EXCEL-LAYOUT.md. Add a migration safety test that fails if a migration contains DROP TABLE, DROP COLUMN or DELETE FROM without an explicit "-- allow-destructive: <reason>" comment. Add anonymised seed fixtures for tests (fake partners, two seasons, national and international matches with partial grades). Unit-test revisions, soft delete and the audit-log triggers.
+
+### What was built
+
+The persistence foundation: a 12-table Drizzle/SQLite schema (`season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`) with two committed migrations (generated schema, then a custom migration with six append-only triggers). It adds `openDatabase()` (WAL, foreign keys on) and `migrateDatabase()`, a match repository that writes a full match-plus-grades `match_revision` snapshot in the same transaction for every create, edit, soft delete, restore and grade change, soft-delete read helpers, a pure `overallGrade()`, an in-repo UUID v7 generator, a migration safety test and an anonymised seed fixture. No UI, routes, auth, importers or statistics; nothing in the app opens the database yet.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.7): single `schema.ts`, plain-function repository, SQL-level enforcement (CHECKs, partial uniques, triggers), zero new dependencies. Hardening folded in from the other plans: a drizzle-kit rendering spike, a snapshot-versus-`sqlite_master` parity check, typeof guards, the `INSERT OR REPLACE` trigger guards.
+- Idiomatic, rejected: about 40 files and a regex-fragile parity test; its spike and a lighter name-based parity check were taken over.
+- Robust, rejected: only four triggers (`INSERT OR REPLACE` could rewrite `audit_log` and `match_revision`), no FK-off wrapper for the runtime migrator, largest scope (about 46 files), constraints strict enough to reject real import data.
+- Generic soft-delete wrappers over any table, rejected: hard to type and adds a delete-shaped path; `notDeleted`/`visible` predicates plus explicit `deleted_at` updates are simpler.
+- Per-table schema files with a barrel, rejected: `drizzle.config.ts`, `drizzle-config.test.ts` and ARCHITECTURE.md expect `schema.ts` as the single entry.
+
+### How it works
+
+Start at `docs/decisions/0005-database-conventions.md`, then `src/lib/server/db/schema.ts`.
+
+- Write path: `createMatch`, `updateMatch`, `softDeleteMatch`, `restoreMatch`, `setGrade`, `softDeleteGrade` (`matches.ts`) open one transaction, apply the change, then `recordRevision` (`revisions.ts`) inserts a `match_revision` row with the next `revision_no` and a `{version, match, grades}` snapshot. A failed revision insert rolls the change back; a no-op edit writes nothing. A repeated client-supplied UUID v7 makes `createMatch` idempotent.
+- Read path: `match-queries.ts` (`getMatch`, `listMatches`, `countMatches`, `listGrades`, `matchOverallGrade`, `listGradesForStatistics`) filters through `visible()`/`notDeleted()` (`soft-delete.ts`); `includeDeleted` opts back in. There is no hard-delete path; a static test enforces it.
+- Constraints live in the database: named CHECKs built in `checks.ts` (enums, `score_10` 1 to 10, cards NULL or >= 0, typeof guards, JSON shape), partial unique indexes `WHERE deleted_at IS NULL`, all FKs `ON DELETE RESTRICT`. A missing grade is an absent `match_grade` row.
+- Migration `0001` adds BEFORE UPDATE, BEFORE DELETE and BEFORE INSERT (replace) triggers on `audit_log` and `match_revision`.
+- `openDatabase()` sets `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`. `migrateDatabase()` wraps drizzle's migrator with foreign keys off and a `foreign_key_check` afterwards; use it for any migration that rebuilds a referenced table.
+
+### Files
+
+8 tracked files modified and 30 new files (git, excluding the ignored `.claude/runs/`); nothing staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/db/schema.ts` | modified | 12 tables, indexes, FKs; still the drizzle-kit entry |
+| `src/lib/server/db/checks.ts` | new | CHECK builders (enums, ranges, dates, JSON) |
+| `src/lib/server/db/client.ts` | new | `openDatabase`, `migrateDatabase` |
+| `src/lib/server/db/{matches,match-queries,revisions,soft-delete}.ts` | new | repository writes, reads, snapshots, visibility predicates |
+| `src/lib/{enums,uuid,time,overall-grade}.ts` | new | enum lists, UUID v7 and `isUuidV7`, `nowIso`/`amsterdamDate`, `overallGrade` |
+| `drizzle/0000_initial_schema.sql`, `0001_append_only_triggers.sql` | new | generated schema; custom trigger migration |
+| `drizzle/meta/{0000,0001}_snapshot.json`, `_journal.json` | new, modified | drizzle-kit state |
+| `docs/decisions/0005-database-conventions.md` | new | keys, constraints, revisions, triggers, migration rules |
+| `docs/DATA-MODEL.md`, `docs/ARCHITECTURE.md`, `README.md` | modified | reflect the built schema and status |
+| `CLAUDE.md` | modified | one Commands line for custom SQL migrations (outside this block) |
+| `tests/helpers/{test-db,migration-safety}.ts`, `tests/fixtures/seed.ts` | new | temp database, destructive-SQL detector, anonymised seed |
+| `tests/unit/{uuid,time,overall-grade,migration-safety,no-hard-delete}.test.ts` | new | unit tests |
+| `tests/unit/docs.test.ts` | modified | ADR 0005 and DATA-MODEL.md pins |
+| `tests/integration/{db-client,db-schema,db-generate-sync,match-repository,match-repository-connections,seed-fixture}.test.ts` | new | connection, constraints and triggers, generate sync, repository, two connections, seed |
+| `tests/integration/db-migrate.test.ts` | modified | empty-journal assertion replaced; tables, triggers and journal checks added |
+
+### How to run and test
+
+Setup: `npm ci`. All commands ran on Windows, Node 22.23.1, npm 10.9.8.
+
+- `npm run format`, `npm run lint`: exit 0. `npm run check`: 734 files, 0 errors, 0 warnings.
+- `npm test`: exit 0, 28 files, 483 tests (baseline at the test stage 27 files, 463; 20 added there). `npm run build`: exit 0.
+- `npm run db:generate`: no schema changes, `drizzle/` byte-identical. `DATABASE_PATH=<temp> npm run db:migrate` twice: applied, then idempotent; `integrity_check` ok, `foreign_key_check` empty, 12 tables and 6 triggers. Temp database removed.
+- Mutation checks: removing the transaction from the write helper fails exactly the four atomicity tests; four more checks (DATA-MODEL.md reason enum, journal `when`, statistics visibility filter, revision counter) each failed the intended test; files restored byte-identical.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| Backend | senior-backend | no (generic REST/Postgres guide, checks applied by hand) | Three input fixes with tests: impossible kickoff dates rejected, `createMatch` key whitelist, client id must be UUID v7. ADR 0005 notes routes must not forward `DrizzleQueryError.message` |
+| Data and migrations | database-designer | no (analyzers target Postgres/MySQL DDL, checklist applied by hand) | No change. Migrations apply cleanly; trigger bypass attempts (OR IGNORE, ON CONFLICT, OR REPLACE, DELETE) all rejected |
+| Security | security-review | no | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single pass, not the 4-agent fan-out) | Three behaviour-preserving cleanups in `uuid.ts`, `test-db.ts`, `seed.ts` |
+
+### Verification
+
+- Verified: the commands above; all 13 acceptance criteria mapped to tests, including the gaps filled at the test stage (restore visibility, six rollback cases, statistics filters, upgrade from a database that ran only migration 0000, two WAL connections with SQLITE_BUSY).
+- Test confidence: high (ledger).
+- NOT verified: Playwright e2e (nothing in the app uses the database yet), `npm audit` gate (no dependency changed), Docker build and run, Linux and better-sqlite3 prebuilt behaviour, Litestream with WAL, true multi-process concurrent writers (better-sqlite3 is synchronous; only turn-taking and lock contention in one process are tested), coverage percentages (no provider installed).
+- Not wired: `hooks.server.ts` and the Docker start do not call `openDatabase()` or `migrateDatabase()`; the auth step is the first consumer.
+
+### Review
+
+Round 1 (correctness, maintainability, risk; skills engineering-skills:code-reviewer, code-reviewer, engineering-skills:adversarial-reviewer): 15 findings, none confirmed as blocking. The ledger lists all 15 as remaining (7 minor, 8 nit): `updateMatch` checks kickoff/`match_date` consistency even when no date is patched; `matchOverallGrade` with `includeDeleted` averages superseded grades; `GRADE_FIELDS` duplicates the grade key list; NaN binds as NULL and can overwrite a value and write a spurious revision; `migrateDatabase` runs `foreign_key_check` after commit and its throwing branch is untested; the static hard-delete guard ignores `INSERT OR REPLACE`/`REPLACE INTO`; the CLAUDE.md glossary omits the `international` competition scope (listed twice, minor and nit). Nits: explicit `matchDate: null` with a kickoff stores no date, unused nullable options in CHECK builders, four inline CHECK strings, `docs.test.ts` pins prose with regexes, timestamp CHECK accepts `T24:00:00Z`, trigger test title says six guards but asserts three per table, `attachment.stored_path` and `filename` have no CHECK.
+
+### Assumptions and open questions
+
+Each question went with its default; none changes scope.
+
+- All FK targets exist now (SQLite cannot add FKs without a rebuild); `user`, `session`, `import_run`, `import_row`, `form_item` wait for later steps; `audit_log.user_id` and `match_revision.changed_by` are plain nullable text.
+- `id`, `created_at`, `updated_at`, `deleted_at` on every table, including the append-only ones (the last two stay NULL there); immutability by trigger.
+- Grade and tournament-grade uniqueness applies to live rows only; `match(source, external_id)` is unique regardless of `deleted_at`.
+- `item_scores_json` accepts a JSON array or object because DATA-MODEL.md and IMPORT.md disagree; DATA-MODEL.md corrected.
+- Revision reasons are `create|edit|delete|restore|import` (adds `delete`); any grade change is an `edit`.
+- `docs/EXCEL-LAYOUT.md` has formula patterns, not whole rows, so `overallGrade` tests use hand-computed cases built from them (self 16/2, partner (3+4+4+3)/2, coach (5+4+4+4+4)/2.5 = 8.4, home 12/1.5, mean 7.85).
+- Migrations are not applied at app start in this step.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none, caveats none (ledger). Nothing is committed.
+- Migrations were regenerated several times during the build (greenfield) after a real bug: `date(x) = x` yields NULL for impossible dates and a NULL CHECK passes, so the date check uses `IS`. The committed pair is the final one.
+- `migrateDatabase` runs `foreign_key_check` after the drizzle migrator has committed, so a violation throws but cannot undo that migration (ADR 0005).
+- drizzle-kit does not track triggers; a generated rebuild of `audit_log` or `match_revision` would drop them. The trigger tests, which run on the fully migrated database, are the only guard.
+- `kickoffAt` strings must carry `Z` or an offset (`InvalidMatchError` otherwise); `match_revision` and `audit_log` use `created_at` as event time. DATA-MODEL.md changed accordingly. Needs owner awareness.
+- Ledger and git differ: the ledger lists `.claude/runs/database-layer/06-build.md` as changed, but `.claude/runs/` is gitignored, so audit notes and `pr-body.md` are not in the diff. The ledger build list omits `tests/integration/match-repository-connections.test.ts`, which git has. Git is trusted.
+- The ledger invocation contains `--gate-plan` while `flags.gate_plan` is false; whether a plan gate ran is not established here.
+
+### Reproduce
+
+```
+/implement --gate-plan Implement the database layer from docs/DATA-MODEL.md: Drizzle schema and committed SQL migrations for SQLite in WAL mode with foreign keys on, UUID v7 primary keys, created_at/updated_at/deleted_at on every table, CHECK constraints for enums (grade scores between 1 and 10, one match_grade per source per match, cards >= 0), the match and match_grade tables (match_grade keeps form_version, item_scores_json, raw_total and raw_max next to score_10), plus a tournament_grade table (one grade per international tournament and season), where date, teams, venue, competition and discipline are nullable and a missing grade is an absent row (never 0), the match_revision table with a repository function that writes a full snapshot (match plus grades) on every create/edit/soft-delete/restore inside the same transaction, an append-only audit_log (enforced with triggers that reject UPDATE and DELETE), and soft delete helpers so normal queries exclude deleted rows by default. Add a pure function for a match's overall grade (mean of the present grades) and test it against the examples in docs/EXCEL-LAYOUT.md. Add a migration safety test that fails if a migration contains DROP TABLE, DROP COLUMN or DELETE FROM without an explicit "-- allow-destructive: <reason>" comment. Add anonymised seed fixtures for tests (fake partners, two seasons, national and international matches with partial grades). Unit-test revisions, soft delete and the audit-log triggers.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/database-layer` (gitignored). Base commit: `34e6b1fd729d92a9fa25bd1441102b410ebaec50`.
+<!-- implement:run:database-layer:end -->
