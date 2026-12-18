@@ -1,2 +1,7 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Always LF in the working tree, also on Windows (core.autocrlf=true would give CRLF, which fails
+# `prettier --check` and breaks shell scripts and the Dockerfile on Linux).
+* text=auto eol=lf
+# Never normalise binary files. PDFs are only committed as test fixtures (see .gitignore).
+*.png binary
+*.ico binary
+*.pdf binary

@@ -16,17 +16,22 @@ Live at: https://knhb-statistieken.lalutir.com (login required)
 
 ## Status
 
-Scaffold only: docs and deployment config. The application is built step by step with Claude Code and the `/implement` skill. Follow `docs/PROMPTS.md` in order.
+The SvelteKit scaffold has landed: an installable PWA shell (Dutch manifest and icons, a service worker that caches nothing), a public `/healthz`, a placeholder home page, tooling (ESLint, Prettier, Vitest, Playwright) and the production Dockerfile. There is no login, database schema, match logging or offline support yet. The rest is built step by step with Claude Code and the `/implement` skill. Follow `docs/PROMPTS.md` in order. Do not deploy before the auth step has merged (`docs/decisions/0004-public-routes.md`).
 
 ## Stack
 
-TypeScript, SvelteKit (Node adapter), SQLite with Drizzle, PWA via vite-pwa, Vitest and Playwright. Served by Caddy in Docker Compose on a DigitalOcean droplet, DNS and proxy by Cloudflare, Litestream replication to DigitalOcean Spaces. Rationale in `docs/decisions/`.
+TypeScript, SvelteKit 2 (Node adapter), SQLite with Drizzle, PWA via vite-pwa, Vitest and Playwright. Served by Caddy in Docker Compose on a DigitalOcean droplet, DNS and proxy by Cloudflare, Litestream replication to DigitalOcean Spaces. Rationale in `docs/decisions/`.
 
 ## Repository layout
 
 ```
 CLAUDE.md                 rules and context for Claude Code (kept short)
 README.md                 this file
+src/                      SvelteKit app (routes, lib, service worker, hooks)
+static/icons/             PWA icons (icon.svg is the source, PNGs are generated)
+tests/                    unit, integration and e2e (Playwright) tests
+drizzle/                  SQL migrations (committed)
+Dockerfile                production image (multi-stage, non-root, port 3000)
 docs/
   ARCHITECTURE.md         components and request flow
   DATA-MODEL.md           entities, fields, what "kept forever" means in the schema
@@ -61,6 +66,7 @@ data/                     SQLite database in development (gitignored)
 2. Install the `/implement` skill (https://github.com/lalutir/implement-skill-claude), make sure `gh auth status` is green, and start a new Claude Code session in this folder. `.claude/settings.json` already sets `CLAUDE_CODE_WORKFLOWS=1`.
 3. Put your Excel file in `import/private/` (its layout is already documented in `docs/EXCEL-LAYOUT.md`) (it is gitignored: it contains personal data).
 4. Open `docs/PROMPTS.md` and run the prompts in order.
+   To work on the app itself: Node 22, then `npm ci`, `npm run dev`; `npm run check`, `npm run lint` and `npm test` must pass (all commands are in `CLAUDE.md`).
 5. Before the first deploy, follow `docs/DEPLOYMENT.md` (Cloudflare, droplet, firewall, Spaces bucket).
 
 ## Data policy

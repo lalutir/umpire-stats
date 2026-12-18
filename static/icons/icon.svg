@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+	<title>KNHB Statistieken</title>
+	<!-- Original artwork. Not the KNHB logo. Full-bleed background; every glyph point stays
+	     inside a circle of radius 0.4 x 512 around the centre (the maskable safe zone). -->
+	<rect width="512" height="512" fill="#14532d" />
+	<!-- hockey stick -->
+	<path
+		d="M176 150 L226 322 Q232 346 258 348 L318 348"
+		fill="none"
+		stroke="#ffffff"
+		stroke-width="26"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+	/>
+	<!-- ball -->
+	<circle cx="352" cy="262" r="40" fill="#bbf7d0" />
+	<!-- ground line -->
+	<path
+		d="M168 392 L344 392"
+		fill="none"
+		stroke="#86efac"
+		stroke-width="12"
+		stroke-linecap="round"
+	/>
+</svg>
