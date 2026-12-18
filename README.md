@@ -16,7 +16,7 @@ Live at: https://knhb-statistieken.lalutir.com (login required)
 
 ## Status
 
-The SvelteKit scaffold has landed: an installable PWA shell (Dutch manifest and icons, a service worker that caches nothing), a public `/healthz`, a placeholder home page, tooling (ESLint, Prettier, Vitest, Playwright) and the production Dockerfile. There is no login, database schema, match logging or offline support yet. The rest is built step by step with Claude Code and the `/implement` skill. Follow `docs/PROMPTS.md` in order. Do not deploy before the auth step has merged (`docs/decisions/0004-public-routes.md`).
+The SvelteKit scaffold has landed: an installable PWA shell (Dutch manifest and icons, a service worker that caches nothing), a public `/healthz`, a placeholder home page, tooling (ESLint, Prettier, Vitest, Playwright) and the production Dockerfile. The database layer has landed too: a Drizzle schema with committed SQL migrations, a match repository that writes a revision for every change, soft delete and an append-only audit log (`docs/decisions/0005-database-conventions.md`); nothing uses it yet. There is no login, match logging UI or offline support yet. The rest is built step by step with Claude Code and the `/implement` skill. Follow `docs/PROMPTS.md` in order. Do not deploy before the auth step has merged (`docs/decisions/0004-public-routes.md`).
 
 ## Stack
 

@@ -1,2 +1,390 @@
-// Drizzle schema. Tables arrive with the database step (see docs/DATA-MODEL.md).
-export {};
+// Drizzle schema, the entry point of drizzle-kit (see drizzle.config.ts and docs/DATA-MODEL.md).
+// Conventions are recorded in docs/decisions/0005-database-conventions.md. In short:
+//
+// - UUID v7 text primary keys, created in code (not by SQLite) so ids can be made client-side.
+// - Every table has id, created_at, updated_at, deleted_at (ISO 8601 UTC text). Rows are never
+//   physically deleted: a delete sets deleted_at.
+// - Enums, ranges and shapes are CHECK constraints (see checks.ts). Changing a CHECK or a foreign
+//   key later means a table rebuild in SQLite, so get them right here.
+// - Foreign keys are ON DELETE RESTRICT, never CASCADE.
+// - A grade that was not given is an absent match_grade row, never 0.
+//
+// Relative imports only: drizzle-kit loads this file itself and cannot resolve $lib.
+
+import { sql } from 'drizzle-orm';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+	ATTACHMENT_SOURCES,
+	COMPETITION_SCOPES,
+	DISCIPLINES,
+	FORM_VERSIONS,
+	GRADE_SOURCES,
+	MATCH_ROLES,
+	MATCH_SCOPES,
+	MATCH_SOURCES,
+	MATCH_STATUSES,
+	REVISION_REASONS,
+	TOURNAMENT_GRADE_SOURCES
+} from '../../enums';
+import { uuidv7 } from '../../uuid';
+import {
+	checkOf,
+	inList,
+	intAtLeast,
+	jsonArrayOrObject,
+	jsonObject,
+	nullOrInList,
+	nullableIsoDate,
+	nullableIsoUtc,
+	numberAtLeast,
+	numberBetween,
+	timestampsCheck,
+	whereExternalIdSet,
+	whereLive
+} from './checks';
+
+// ISO 8601 UTC with milliseconds, e.g. 2026-09-12T13:05:09.123Z. The repository passes its own
+// (injectable) clock; this default covers plain SQL inserts.
+const nowUtc = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+/** The four columns every table has. A function: each table needs its own column builders. */
+function baseColumns() {
+	return {
+		id: text('id')
+			.primaryKey()
+			.notNull()
+			.$defaultFn(() => uuidv7()),
+		createdAt: text('created_at').notNull().default(nowUtc),
+		updatedAt: text('updated_at').notNull().default(nowUtc),
+		deletedAt: text('deleted_at')
+	};
+}
+
+const restrict = { onDelete: 'restrict' } as const;
+
+export const season = sqliteTable(
+	'season',
+	{
+		...baseColumns(),
+		/** '2026-2027'. The sheet writes 2026/2027; the importer normalises. */
+		label: text('label').notNull(),
+		startDate: text('start_date'),
+		endDate: text('end_date')
+	},
+	(t) => [
+		timestampsCheck('season'),
+		checkOf('season_label_format', `("label" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]')`),
+		checkOf('season_dates_valid', nullableIsoDate('start_date'), nullableIsoDate('end_date')),
+		checkOf(
+			'season_dates_ordered',
+			`("start_date" IS NULL OR "end_date" IS NULL OR "start_date" <= "end_date")`
+		),
+		uniqueIndex('season_label_unique').on(t.label)
+	]
+);
+
+export const competition = sqliteTable(
+	'competition',
+	{
+		...baseColumns(),
+		name: text('name').notNull(),
+		scope: text('scope').notNull(),
+		discipline: text('discipline'),
+		/** Nullable: a tournament can span seasons. */
+		seasonId: text('season_id').references(() => season.id, restrict),
+		externalRef: text('external_ref'),
+		notes: text('notes')
+	},
+	(t) => [
+		timestampsCheck('competition'),
+		checkOf('competition_scope_valid', inList('scope', COMPETITION_SCOPES)),
+		checkOf('competition_discipline_valid', nullOrInList('discipline', DISCIPLINES)),
+		index('competition_season_id_idx').on(t.seasonId)
+	]
+);
+
+export const team = sqliteTable(
+	'team',
+	{
+		...baseColumns(),
+		/** Exact RefAssist team name, e.g. 'Klein Zwitserland JO14-1'. */
+		name: text('name').notNull(),
+		clubName: text('club_name'),
+		teamCode: text('team_code'),
+		/** For international sides. */
+		country: text('country'),
+		externalRef: text('external_ref')
+	},
+	(t) => [timestampsCheck('team'), index('team_name_idx').on(t.name)]
+);
+
+export const teamAlias = sqliteTable(
+	'team_alias',
+	{
+		...baseColumns(),
+		teamId: text('team_id')
+			.notNull()
+			.references(() => team.id, restrict),
+		alias: text('alias').notNull()
+	},
+	(t) => [
+		timestampsCheck('team_alias'),
+		uniqueIndex('team_alias_team_alias_live').on(t.teamId, t.alias).where(whereLive)
+	]
+);
+
+export const venue = sqliteTable(
+	'venue',
+	{
+		...baseColumns(),
+		name: text('name').notNull(),
+		city: text('city'),
+		country: text('country'),
+		distanceKmFromHome: real('distance_km_from_home'),
+		externalRef: text('external_ref')
+	},
+	() => [
+		timestampsCheck('venue'),
+		checkOf('venue_distance_valid', numberAtLeast('distance_km_from_home', 0, { nullable: true }))
+	]
+);
+
+export const person = sqliteTable(
+	'person',
+	{
+		...baseColumns(),
+		displayName: text('display_name').notNull(),
+		/** Lower-cased, whitespace-collapsed name for matching. Not unique: a merge tool follows. */
+		normalizedName: text('normalized_name').notNull(),
+		notes: text('notes')
+	},
+	(t) => [timestampsCheck('person'), index('person_normalized_name_idx').on(t.normalizedName)]
+);
+
+/** Metadata of an original file (RefAssist PDF, spreadsheet). The bytes live on the data volume. */
+export const attachment = sqliteTable(
+	'attachment',
+	{
+		...baseColumns(),
+		sha256: text('sha256').notNull(),
+		filename: text('filename').notNull(),
+		mime: text('mime').notNull(),
+		sizeBytes: integer('size_bytes').notNull(),
+		storedPath: text('stored_path').notNull(),
+		source: text('source').notNull()
+	},
+	(t) => [
+		timestampsCheck('attachment'),
+		checkOf(
+			'attachment_sha256_format',
+			`(typeof("sha256") = 'text' AND length("sha256") = 64 AND "sha256" NOT GLOB '*[^0-9a-f]*')`
+		),
+		checkOf('attachment_size_valid', intAtLeast('size_bytes', 0)),
+		checkOf('attachment_source_valid', inList('source', ATTACHMENT_SOURCES)),
+		uniqueIndex('attachment_sha256_live').on(t.sha256).where(whereLive)
+	]
+);
+
+export const match = sqliteTable(
+	'match',
+	{
+		...baseColumns(),
+		seasonId: text('season_id')
+			.notNull()
+			.references(() => season.id, restrict),
+		scope: text('scope').notNull(),
+		/** The '#' column of the sheet. Not unique (two international rows are numbered 2). */
+		seqInSeason: integer('seq_in_season'),
+		/** Null until known: the sheet mixes outdoor and indoor without a marker. */
+		discipline: text('discipline'),
+		/** Local Europe/Amsterdam calendar date, YYYY-MM-DD. */
+		matchDate: text('match_date'),
+		/** Kick-off as an ISO 8601 UTC instant. */
+		kickoffAt: text('kickoff_at'),
+		competitionId: text('competition_id').references(() => competition.id, restrict),
+		category: text('category'),
+		homeTeamId: text('home_team_id').references(() => team.id, restrict),
+		awayTeamId: text('away_team_id').references(() => team.id, restrict),
+		homeCountry: text('home_country'),
+		awayCountry: text('away_country'),
+		venueId: text('venue_id').references(() => venue.id, restrict),
+		hallOrPitch: text('hall_or_pitch'),
+		classLabel: text('class_label'),
+		poule: text('poule'),
+		/** 'Collega2': the other umpire. */
+		partnerId: text('partner_id').references(() => person.id, restrict),
+		role: text('role').notNull().default('umpire'),
+		/** Cards: NULL is unknown, 0 is none. Unknown is not zero. */
+		cardsGreen: integer('cards_green'),
+		cardsYellow: integer('cards_yellow'),
+		cardsRed: integer('cards_red'),
+		homeScore: integer('home_score'),
+		awayScore: integer('away_score'),
+		feeCents: integer('fee_cents'),
+		travelKm: real('travel_km'),
+		travelCostCents: integer('travel_cost_cents'),
+		status: text('status').notNull().default('played'),
+		notes: text('notes'),
+		source: text('source').notNull().default('manual'),
+		externalId: text('external_id'),
+		/** The sheet's 'Cijfer' as imported, for verification only. */
+		legacyOverallGrade: real('legacy_overall_grade')
+	},
+	(t) => [
+		timestampsCheck('match'),
+		checkOf('match_scope_valid', inList('scope', MATCH_SCOPES)),
+		checkOf('match_discipline_valid', nullOrInList('discipline', DISCIPLINES)),
+		checkOf('match_role_valid', inList('role', MATCH_ROLES)),
+		checkOf('match_status_valid', inList('status', MATCH_STATUSES)),
+		checkOf('match_source_valid', inList('source', MATCH_SOURCES)),
+		checkOf('match_date_valid', nullableIsoDate('match_date')),
+		checkOf('match_kickoff_valid', nullableIsoUtc('kickoff_at')),
+		checkOf('match_seq_valid', intAtLeast('seq_in_season', 1, { nullable: true })),
+		checkOf(
+			'match_cards_valid',
+			intAtLeast('cards_green', 0, { nullable: true }),
+			intAtLeast('cards_yellow', 0, { nullable: true }),
+			intAtLeast('cards_red', 0, { nullable: true })
+		),
+		checkOf(
+			'match_scores_valid',
+			intAtLeast('home_score', 0, { nullable: true }),
+			intAtLeast('away_score', 0, { nullable: true })
+		),
+		checkOf(
+			'match_money_travel_valid',
+			intAtLeast('fee_cents', 0, { nullable: true }),
+			intAtLeast('travel_cost_cents', 0, { nullable: true }),
+			numberAtLeast('travel_km', 0, { nullable: true })
+		),
+		checkOf(
+			'match_legacy_grade_valid',
+			numberBetween('legacy_overall_grade', 1, 10, { nullable: true })
+		),
+		// A source row is imported once, also after a soft delete (the row can be restored).
+		uniqueIndex('match_source_external_id_unique')
+			.on(t.source, t.externalId)
+			.where(whereExternalIdSet),
+		index('match_season_id_idx').on(t.seasonId),
+		index('match_match_date_idx').on(t.matchDate),
+		index('match_competition_id_idx').on(t.competitionId),
+		index('match_partner_id_idx').on(t.partnerId)
+	]
+);
+
+/** One row per grade source per match. A grade that was not given is an absent row. */
+export const matchGrade = sqliteTable(
+	'match_grade',
+	{
+		...baseColumns(),
+		matchId: text('match_id')
+			.notNull()
+			.references(() => match.id, restrict),
+		source: text('source').notNull(),
+		/** The grade on the 1 to 10 scale. Always present on a row; never 0. */
+		score10: real('score_10').notNull(),
+		formVersion: text('form_version'),
+		/** JSON array (e.g. [3,4,4,3]) or object keyed by item code, when the items are known. */
+		itemScoresJson: text('item_scores_json'),
+		/** Form points, e.g. 16 of 20. Both set or both NULL. */
+		rawTotal: real('raw_total'),
+		rawMax: real('raw_max'),
+		note: text('note'),
+		submittedAt: text('submitted_at'),
+		authorName: text('author_name'),
+		/** The original PDF, when there is one. */
+		attachmentId: text('attachment_id').references(() => attachment.id, restrict)
+	},
+	(t) => [
+		timestampsCheck('match_grade'),
+		checkOf('match_grade_source_valid', inList('source', GRADE_SOURCES)),
+		checkOf('match_grade_score_10_range', numberBetween('score_10', 1, 10)),
+		checkOf('match_grade_form_version_valid', nullOrInList('form_version', FORM_VERSIONS)),
+		checkOf(
+			'match_grade_item_scores_json_valid',
+			jsonArrayOrObject('item_scores_json', { nullable: true })
+		),
+		checkOf(
+			'match_grade_raw_valid',
+			`(("raw_total" IS NULL AND "raw_max" IS NULL) OR (typeof("raw_total") IN ('real', 'integer') AND typeof("raw_max") IN ('real', 'integer') AND "raw_max" > 0 AND "raw_total" >= 0 AND "raw_total" <= "raw_max"))`
+		),
+		checkOf('match_grade_submitted_at_valid', nullableIsoUtc('submitted_at')),
+		uniqueIndex('match_grade_match_source_live').on(t.matchId, t.source).where(whereLive),
+		index('match_grade_match_id_idx').on(t.matchId)
+	]
+);
+
+/** International tournaments get one grade per tournament and season, not one per match. */
+export const tournamentGrade = sqliteTable(
+	'tournament_grade',
+	{
+		...baseColumns(),
+		competitionId: text('competition_id')
+			.notNull()
+			.references(() => competition.id, restrict),
+		seasonId: text('season_id')
+			.notNull()
+			.references(() => season.id, restrict),
+		source: text('source').notNull().default('tournament_committee'),
+		score10: real('score_10').notNull(),
+		note: text('note')
+	},
+	(t) => [
+		timestampsCheck('tournament_grade'),
+		checkOf('tournament_grade_source_valid', inList('source', TOURNAMENT_GRADE_SOURCES)),
+		checkOf('tournament_grade_score_10_range', numberBetween('score_10', 1, 10)),
+		uniqueIndex('tournament_grade_competition_season_source_live')
+			.on(t.competitionId, t.seasonId, t.source)
+			.where(whereLive),
+		index('tournament_grade_season_id_idx').on(t.seasonId)
+	]
+);
+
+/**
+ * Full snapshot of a match and its grades after every change. Immutable: triggers reject UPDATE,
+ * DELETE and replacing INSERTs (migration 0001). created_at is the time of the change.
+ */
+export const matchRevision = sqliteTable(
+	'match_revision',
+	{
+		...baseColumns(),
+		matchId: text('match_id')
+			.notNull()
+			.references(() => match.id, restrict),
+		/** 1, 2, 3... per match. */
+		revisionNo: integer('revision_no').notNull(),
+		/** { version, match, grades } as JSON, see src/lib/server/db/revisions.ts. */
+		snapshotJson: text('snapshot_json').notNull(),
+		/** The user id once there is a user table; no foreign key until then. */
+		changedBy: text('changed_by'),
+		reason: text('reason').notNull()
+	},
+	(t) => [
+		timestampsCheck('match_revision'),
+		checkOf('match_revision_no_valid', intAtLeast('revision_no', 1)),
+		checkOf('match_revision_snapshot_valid', jsonObject('snapshot_json')),
+		checkOf('match_revision_reason_valid', inList('reason', REVISION_REASONS)),
+		uniqueIndex('match_revision_match_revision_no_unique').on(t.matchId, t.revisionNo)
+	]
+);
+
+/** Append-only log of logins, imports, exports and settings changes (written by later steps). */
+export const auditLog = sqliteTable(
+	'audit_log',
+	{
+		...baseColumns(),
+		/** The user id once there is a user table; no foreign key until then. */
+		userId: text('user_id'),
+		action: text('action').notNull(),
+		entity: text('entity'),
+		entityId: text('entity_id'),
+		detailJson: text('detail_json'),
+		ipHash: text('ip_hash')
+	},
+	(t) => [
+		timestampsCheck('audit_log'),
+		checkOf('audit_log_detail_json_valid', jsonArrayOrObject('detail_json', { nullable: true })),
+		index('audit_log_entity_idx').on(t.entity, t.entityId),
+		index('audit_log_created_at_idx').on(t.createdAt)
+	]
+);

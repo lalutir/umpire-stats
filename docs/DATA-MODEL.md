@@ -8,9 +8,18 @@
 - Every table: `id`, `created_at`, `updated_at`, `deleted_at` (nullable). Rows are never physically deleted.
 - Every change to a match (including its grades) inserts a `match_revision` row with a full JSON snapshot.
 - `audit_log` is append-only (login, import, export, settings changes).
-- Imported rows keep provenance: `source` (`excel`, `refassist`, `manual`) and `external_id`.
+- Imported rows keep provenance: `source` (`excel`, `refassist`, `refassist_pdf`, `manual`) and `external_id`.
 - A grade that was not given is **absent** (no row / null), never 0.
 - Time as UTC instant plus local date; money as integer cents; enums as text with CHECK constraints.
+- All of the above is enforced by the database where SQLite can do it (CHECKs, partial unique indexes, `ON DELETE RESTRICT`, triggers); see "Constraints in the database" below and `decisions/0005-database-conventions.md`.
+
+## What exists in the schema
+
+The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment` (metadata only), `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
+
+Still to come with their own steps: `user` and `session` (auth step), `import_run` and `import_row` (import steps), `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` are plain text columns until the `user` table exists; they get no foreign key then, because SQLite cannot add one without rebuilding the table.
+
+Every table has `id` (UUID v7 as text), `created_at`, `updated_at` (ISO 8601 UTC, set by default and by the repository) and `deleted_at`.
 
 ## Entities
 
@@ -18,7 +27,7 @@
 As in `SECURITY.md`: `user(id, email, password_hash, totp_secret_encrypted, totp_enabled, last_login_at)`, `session(id=hash, user_id, expires_at, last_seen_at, ...)`.
 
 ### season
-`id, label ('2026-2027'), start_date, end_date`. The sheet writes `2026/2027`; the importer normalises. Unique on label.
+`id, label ('2026-2027'), start_date, end_date`. The sheet writes `2026/2027`; the importer normalises. Unique on label (format `YYYY-YYYY`, checked). `start_date` and `end_date` are optional local dates.
 
 ### competition
 `id, name ('Master World Cup', 'Jongens O14 - Topklasse'), scope ('national'|'international'|'district'|'other'), discipline ('outdoor'|'indoor'|null), season_id (nullable: a tournament can span seasons), external_ref (RefAssist id), notes`. National competitions arrive later from RefAssist.
@@ -36,7 +45,7 @@ The competition record for statistics is the class without poule (`Jongens O14 -
 
 ### match
 ```
-id, season_id, scope ('national'|'international'),
+id, season_id (required), scope ('national'|'international'),
 seq_in_season            -- the '#' column; not unique (two rows numbered 2 exist)
 discipline               -- 'outdoor'|'indoor'|null (the sheet mixes both without a marker; filled later)
 match_date (local date, nullable), kickoff_at (UTC, nullable)
@@ -50,7 +59,8 @@ cards_green, cards_yellow, cards_red      -- integers >= 0, NULL = unknown (the 
 home_score, away_score (nullable)
 fee_cents, travel_km, travel_cost_cents (nullable; not in Excel)
 status ('played'|'scheduled'|'cancelled'), notes
-source, external_id                       -- unique together when external_id is set
+source ('excel'|'refassist'|'refassist_pdf'|'manual', default 'manual'), external_id
+                                          -- (source, external_id) unique when external_id is set, also for soft-deleted rows
 legacy_overall_grade (real, nullable)     -- the sheet's 'Cijfer' as imported, for verification only
 ```
 
@@ -59,34 +69,47 @@ One row per grade source per match, because up to five exist and more may come.
 ```
 id, match_id,
 source ('self'|'partner'|'coach'|'home_team'|'away_team'|'other'),
-score_10 (real)                   -- the grade on the 10 scale (stored, always present)
+score_10 (real)                   -- the grade on the 10 scale (stored, always present, 1 to 10)
 form_version ('v1_1to3'|'v2_1to5'|null),   -- which feedback form was used
-item_scores_json (nullable)       -- e.g. [3,4,4,3] when known
-raw_total (real, nullable), raw_max (real, nullable),    -- e.g. 16 of 20
+item_scores_json (nullable)       -- JSON array (e.g. [3,4,4,3]) or object keyed by item code, when known
+raw_total (real, nullable), raw_max (real, nullable),    -- e.g. 16 of 20; both set or both NULL, 0 <= raw_total <= raw_max, raw_max > 0
 note (free text 'toelichting'), submitted_at, author_name (nullable), attachment_id (nullable, the original PDF),
-UNIQUE(match_id, source)
+one live row per (match_id, source): unique where deleted_at IS NULL, so a soft-deleted grade can be replaced
 ```
-Conversion (from the owner's formulas): `score_10 = raw_total / raw_max x 10`, where `raw_max = items x top score`. Items per form: self 4, partner 4, coach 5, home/away team 3. Top score: 3 (old form) or 5 (new form). When a grade is entered as a plain number, only `score_10` is set. Item names are known (see `FORMS.md`): self/partner: Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken; coach: those four plus Positionering; teams: Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid. Store `item_scores_json` as an object keyed by item code, e.g. `{"wedstrijdmanagement":4,...}`, and keep the item list in a `form_item` table so it can change per form version.
+A grade that was not given has no row. `score_10` is never 0 and never NULL.
+Conversion (from the owner's formulas): `score_10 = raw_total / raw_max x 10`, where `raw_max = items x top score`. Items per form: self 4, partner 4, coach 5, home/away team 3. Top score: 3 (old form) or 5 (new form). When a grade is entered as a plain number, only `score_10` is set. Item names are known (see `FORMS.md`): self/partner: Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken; coach: those four plus Positionering; teams: Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid. `item_scores_json` is either an array in form order (the Excel formulas, e.g. `[3,4,4,3]`) or an object keyed by item code (the PDFs, e.g. `{"wedstrijdmanagement":4,...}`); the database accepts both and the importers decide. The item list will live in a `form_item` table (deferred) so it can change per form version.
 
 ### tournament_grade
 International matches only get **one grade per tournament**, not per match (the Excel types the same value, e.g. 7.4, on every match row of the tournament).
 ```
-id, competition_id, season_id, source ('tournament_committee'|'other'), score_10, note, UNIQUE(competition_id, season_id, source)
+id, competition_id, season_id (required), source ('tournament_committee'|'other'), score_10 (1 to 10), note
+one live row per (competition_id, season_id, source): unique where deleted_at IS NULL
 ```
 The importer detects an international tournament (same competition and season) whose rows share one typed `Cijfer` and creates one `tournament_grade` instead of per-match grades; `match.legacy_overall_grade` still keeps what the sheet showed. Statistics count a tournament grade once per tournament, never once per match.
 
 ### attachment
-`id, sha256, filename, mime, size, stored_path, source ('refassist_pdf'|'excel'|...), created_at`. Original PDFs and spreadsheets are kept forever on the data volume (hash-addressed, included in backups and in the full export). Content is personal data of the owner and others: never in git, never served without login.
+`id, sha256, filename, mime, size_bytes, stored_path, source ('refassist_pdf'|'excel'|'manual'|'other')`. `sha256` is unique among live rows. Original PDFs and spreadsheets are kept forever on the data volume (hash-addressed, included in backups and in the full export). Content is personal data of the owner and others: never in git, never served without login.
 
 ### match_revision
-`id, match_id, revision_no, snapshot_json (match + grades), changed_at, changed_by, reason ('create'|'edit'|'import'|'restore')`.
+`id, match_id, revision_no, snapshot_json, changed_by, reason ('create'|'edit'|'delete'|'restore'|'import')`. `created_at` is the time of the change. `revision_no` is 1, 2, 3... per match and unique per match.
+
+`snapshot_json` is `{"version":1,"match":{...},"grades":[...]}`: the full `match` row and all its `match_grade` rows, including soft-deleted grades (flagged by `deleted_at`), keyed by SQL column name. `reason`: `create` for a new match, `edit` for a field change or any grade change (add, change, soft-delete), `delete` for a soft delete, `restore` for an undo, `import` is reserved for the importer. A no-op edit writes no revision. The revision is written in the same transaction as the change.
 
 ### import_run / import_row
 `import_run(id, source, filename, file_sha256, started_at, finished_at, rows_total, rows_created, rows_updated, rows_skipped, rows_failed)`;
 `import_row(id, run_id, sheet, row_no, raw_json, status, match_id, error)`. Raw rows kept forever.
 
 ### audit_log
-`id, at, user_id, action, entity, entity_id, detail_json, ip_hash`.
+`id, user_id, action, entity, entity_id, detail_json, ip_hash`; `created_at` is the time of the event. Append-only: triggers reject UPDATE, DELETE and an INSERT that would replace a row.
+
+## Constraints in the database
+
+- **Enums** are CHECK constraints built from `src/lib/enums.ts` (the same lists the forms will use). Competition scope: `national`, `international`, `district`, `other`; match scope: `national`, `international`.
+- **Numbers**: grades 1 to 10; cards, scores, cents, sizes at least 0 (cards `NULL` = unknown, `0` = none); every INTEGER or REAL check also checks `typeof`, so `1.5` or `'abc'` is not accepted as a card count.
+- **Dates**: `match_date` is a real `YYYY-MM-DD` date; every timestamp is `YYYY-MM-DDTHH:MM:SS[.fff]Z`. The repository derives `match_date` from `kickoff_at` in Europe/Amsterdam and rejects a mismatch.
+- **Foreign keys** are all `ON DELETE RESTRICT`. Nothing cascades, because nothing is ever physically deleted.
+- **Append-only**: `audit_log` and `match_revision` have BEFORE UPDATE, BEFORE DELETE and BEFORE INSERT (replace guard) triggers.
+- **Soft delete**: default reads and counts leave out rows with `deleted_at`; grades of a soft-deleted match are left out of statistics reads. The repository has no hard delete.
 
 ## Statistics
 The full specification is in `STATISTICS.md`. The paragraph below is the short version.

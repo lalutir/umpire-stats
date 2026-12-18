@@ -1,0 +1,394 @@
+// Match repository, the write side: create, edit, soft delete, restore, and set or remove a grade.
+// Every write runs in one immediate transaction that also inserts the match_revision, so a change
+// and its revision commit together or not at all. Nothing here deletes a row: "delete" sets
+// deleted_at. Reads live in match-queries.ts.
+//
+// Known limitation: functions take the top-level AppDatabase, not a transaction handle, so they
+// cannot yet be composed in an outer transaction. The importer step widens this (ADR 0005).
+
+import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
+import type { RevisionReason } from '../../enums';
+import { amsterdamDate, nowIso } from '../../time';
+import { isUuidV7 } from '../../uuid';
+import type { AppDatabase } from './client';
+import { recordRevision, type DbTransaction, type RevisionContext } from './revisions';
+import { match, matchGrade } from './schema';
+
+export type MatchRow = typeof match.$inferSelect;
+export type GradeRow = typeof matchGrade.$inferSelect;
+
+export class MatchRepositoryError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = new.target.name;
+	}
+}
+export class MatchNotFoundError extends MatchRepositoryError {}
+/** The match is soft deleted: restore it before changing it. */
+export class MatchDeletedError extends MatchRepositoryError {}
+/** The input is not acceptable (bad instant, date mismatch, field that cannot be edited). */
+export class InvalidMatchError extends MatchRepositoryError {}
+
+/** Columns the repository manages itself. */
+type Managed = 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'kickoffAt';
+
+/** Match fields a caller may set. kickoffAt is an instant: a Date or an ISO string with offset. */
+export type MatchFields = Omit<typeof match.$inferInsert, Managed> & {
+	kickoffAt?: string | Date | null;
+};
+/** seasonId and scope are required; everything else has a default or may stay unknown (NULL). */
+export type NewMatchInput = MatchFields & {
+	/** Client-generated UUID v7 for idempotent creates (offline entry, imports). */
+	id?: string;
+};
+export type MatchPatch = Partial<MatchFields>;
+
+export interface GradeInput {
+	source: GradeRow['source'];
+	/** 1 to 10. A grade that was not given is no row at all, never 0. */
+	score10: number;
+	formVersion?: GradeRow['formVersion'];
+	/** Item scores as a JSON array or object; stored as JSON text. */
+	itemScores?: unknown[] | Record<string, unknown> | null;
+	rawTotal?: number | null;
+	rawMax?: number | null;
+	note?: string | null;
+	submittedAt?: string | null;
+	authorName?: string | null;
+	attachmentId?: string | null;
+}
+
+export interface WriteOptions {
+	/** Clock for created_at, updated_at and the revision. Tests inject a fixed one. */
+	now?: () => string;
+	/** Recorded in match_revision.changed_by (the user id, once there is a user table). */
+	changedBy?: string | null;
+}
+
+const NOT_EDITABLE = new Set<string>(['id', 'createdAt', 'updatedAt', 'deletedAt']);
+const EDITABLE_FIELDS = Object.keys(getTableColumns(match)).filter((key) => !NOT_EDITABLE.has(key));
+// A create may also carry the client-generated id, but never the managed columns.
+const CREATABLE_FIELDS = new Set<string>(['id', ...EDITABLE_FIELDS]);
+const GRADE_FIELDS = [
+	'score10',
+	'formVersion',
+	'itemScoresJson',
+	'rawTotal',
+	'rawMax',
+	'note',
+	'submittedAt',
+	'authorName',
+	'attachmentId'
+] as const;
+
+// An ISO 8601 instant with an explicit offset. new Date('2026-09-12 10:00') would be read in the
+// server's time zone, so strings without Z or an offset are refused. Captures: year, month, day, hour.
+const INSTANT_WITH_OFFSET =
+	/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Date parsing rolls an impossible day over to the next month (2026-02-30 becomes 2026-03-02) and
+ * accepts hour 24 as midnight of the next day. Stored silently, that would move a match, so the
+ * calendar date and hour as written are checked first.
+ */
+function isRealWallClock(parts: RegExpExecArray): boolean {
+	const [year, month, day, hour] = parts.slice(1).map(Number);
+	if (hour > 23) return false;
+	// setUTCFullYear takes the year literally; Date.UTC maps 0 to 99 onto 1900 to 1999.
+	const probe = new Date(0);
+	probe.setUTCFullYear(year, month - 1, day);
+	return (
+		probe.getUTCFullYear() === year &&
+		probe.getUTCMonth() === month - 1 &&
+		probe.getUTCDate() === day
+	);
+}
+
+function normaliseKickoff(value: string | Date): string {
+	let date: Date;
+	if (value instanceof Date) {
+		date = value;
+	} else {
+		const parts = INSTANT_WITH_OFFSET.exec(value);
+		date = parts && isRealWallClock(parts) ? new Date(value) : new Date(Number.NaN);
+	}
+	if (Number.isNaN(date.getTime())) {
+		throw new InvalidMatchError(
+			`kickoffAt must be an ISO 8601 instant with Z or an offset, got ${String(value)}`
+		);
+	}
+	return date.toISOString();
+}
+
+/**
+ * kickoffAt becomes a normalised UTC instant. match_date is the Europe/Amsterdam date of the
+ * kickoff: derived when only the kickoff is given, checked when both are.
+ */
+function resolveDates(
+	input: { kickoffAt?: string | Date | null; matchDate?: string | null },
+	current?: { kickoffAt: string | null; matchDate: string | null }
+): { kickoffAt?: string | null; matchDate?: string | null } {
+	const result: { kickoffAt?: string | null; matchDate?: string | null } = {};
+	if (input.kickoffAt !== undefined) {
+		result.kickoffAt = input.kickoffAt === null ? null : normaliseKickoff(input.kickoffAt);
+	}
+	if (input.matchDate !== undefined) result.matchDate = input.matchDate;
+
+	const kickoff = result.kickoffAt !== undefined ? result.kickoffAt : (current?.kickoffAt ?? null);
+	if (kickoff) {
+		const derived = amsterdamDate(kickoff);
+		if (result.matchDate === undefined && result.kickoffAt) result.matchDate = derived;
+		const matchDate =
+			result.matchDate !== undefined ? result.matchDate : (current?.matchDate ?? null);
+		if (matchDate !== null && matchDate !== derived) {
+			throw new InvalidMatchError(
+				`matchDate ${matchDate} is not the Europe/Amsterdam date of kickoffAt ${kickoff} (${derived})`
+			);
+		}
+	}
+	return result;
+}
+
+function write<T>(
+	db: AppDatabase,
+	options: WriteOptions,
+	run: (tx: DbTransaction, context: RevisionContext) => T
+): T {
+	const context: RevisionContext = {
+		now: (options.now ?? nowIso)(),
+		changedBy: options.changedBy ?? null
+	};
+	return db.transaction((tx) => run(tx, context), { behavior: 'immediate' });
+}
+
+function loadMatch(tx: DbTransaction, id: string): MatchRow {
+	const row = tx.select().from(match).where(eq(match.id, id)).get();
+	if (!row) throw new MatchNotFoundError(`No match with id ${id}`);
+	return row;
+}
+
+function loadLiveMatch(tx: DbTransaction, id: string): MatchRow {
+	const row = loadMatch(tx, id);
+	if (row.deletedAt !== null) {
+		throw new MatchDeletedError(`Match ${id} is deleted; restore it before changing it`);
+	}
+	return row;
+}
+
+/**
+ * Creates a match and its first revision ('create'). With an `id` that already exists nothing is
+ * written and the existing match is returned, so a retried create never makes a duplicate.
+ * Throws InvalidMatchError for a field that cannot be set (timestamps, unknown keys), an `id` that
+ * is not a UUID v7, or a bad kickoff.
+ */
+export function createMatch(
+	db: AppDatabase,
+	input: NewMatchInput,
+	options: WriteOptions = {}
+): MatchRow {
+	// The types already forbid these, but input can arrive untyped (a parsed body, an imported row):
+	// an unknown or managed key such as deletedAt must not slip into the insert.
+	for (const key of Object.keys(input)) {
+		if (!CREATABLE_FIELDS.has(key)) throw new InvalidMatchError(`Field cannot be set: ${key}`);
+	}
+	if (input.id !== undefined && !isUuidV7(input.id)) {
+		throw new InvalidMatchError('id must be a lowercase UUID v7 (see uuidv7())');
+	}
+	return write(db, options, (tx, context) => {
+		if (input.id) {
+			const existing = tx.select().from(match).where(eq(match.id, input.id)).get();
+			if (existing) return existing;
+		}
+		const { id, kickoffAt, matchDate, ...rest } = input;
+		const dates = resolveDates({ kickoffAt, matchDate });
+		const inserted = tx
+			.insert(match)
+			.values({
+				...rest,
+				...dates,
+				...(id ? { id } : {}),
+				createdAt: context.now,
+				updatedAt: context.now
+			})
+			.returning()
+			.get();
+		recordRevision(tx, inserted.id, 'create', context);
+		return inserted;
+	});
+}
+
+/**
+ * Applies a patch ('edit' revision). Only fields that really change are written: a patch that
+ * changes nothing writes no revision and does not touch updated_at. Fields set to undefined are
+ * ignored. Throws InvalidMatchError for a field that cannot be edited (id, timestamps).
+ */
+export function updateMatch(
+	db: AppDatabase,
+	id: string,
+	patch: MatchPatch,
+	options: WriteOptions = {}
+): MatchRow {
+	for (const key of Object.keys(patch)) {
+		if (!EDITABLE_FIELDS.includes(key))
+			throw new InvalidMatchError(`Field cannot be edited: ${key}`);
+	}
+	return write(db, options, (tx, context) => {
+		const current = loadLiveMatch(tx, id);
+		const dates = resolveDates(patch, current);
+		const requested: Record<string, unknown> = { ...patch, ...dates };
+		const changes: Record<string, unknown> = {};
+		for (const key of EDITABLE_FIELDS) {
+			const value = requested[key];
+			if (value !== undefined && value !== (current as Record<string, unknown>)[key]) {
+				changes[key] = value;
+			}
+		}
+		if (Object.keys(changes).length === 0) return current;
+
+		const updated = tx
+			.update(match)
+			.set({ ...changes, updatedAt: context.now })
+			.where(eq(match.id, id))
+			.returning()
+			.get();
+		recordRevision(tx, id, 'edit', context);
+		return updated;
+	});
+}
+
+function setDeletedAt(
+	db: AppDatabase,
+	id: string,
+	deleted: boolean,
+	reason: RevisionReason,
+	options: WriteOptions
+): MatchRow {
+	return write(db, options, (tx, context) => {
+		const current = loadMatch(tx, id);
+		if ((current.deletedAt !== null) === deleted) return current;
+		const updated = tx
+			.update(match)
+			.set({ deletedAt: deleted ? context.now : null, updatedAt: context.now })
+			.where(eq(match.id, id))
+			.returning()
+			.get();
+		recordRevision(tx, id, reason, context);
+		return updated;
+	});
+}
+
+/** Sets deleted_at ('delete' revision). The row and its grades stay. Already deleted: no-op. */
+export function softDeleteMatch(db: AppDatabase, id: string, options: WriteOptions = {}): MatchRow {
+	return setDeletedAt(db, id, true, 'delete', options);
+}
+
+/** Clears deleted_at ('restore' revision). Not deleted: no-op. */
+export function restoreMatch(db: AppDatabase, id: string, options: WriteOptions = {}): MatchRow {
+	return setDeletedAt(db, id, false, 'restore', options);
+}
+
+function gradeValues(input: GradeInput): Partial<GradeRow> {
+	const values: Partial<GradeRow> = { score10: input.score10 };
+	if (input.formVersion !== undefined) values.formVersion = input.formVersion;
+	if (input.itemScores !== undefined) {
+		values.itemScoresJson = input.itemScores === null ? null : JSON.stringify(input.itemScores);
+	}
+	if (input.rawTotal !== undefined) values.rawTotal = input.rawTotal;
+	if (input.rawMax !== undefined) values.rawMax = input.rawMax;
+	if (input.note !== undefined) values.note = input.note;
+	if (input.submittedAt !== undefined) values.submittedAt = input.submittedAt;
+	if (input.authorName !== undefined) values.authorName = input.authorName;
+	if (input.attachmentId !== undefined) values.attachmentId = input.attachmentId;
+	return values;
+}
+
+function loadLiveGrade(tx: DbTransaction, matchId: string, source: GradeRow['source']) {
+	return tx
+		.select()
+		.from(matchGrade)
+		.where(
+			and(
+				eq(matchGrade.matchId, matchId),
+				eq(matchGrade.source, source),
+				isNull(matchGrade.deletedAt)
+			)
+		)
+		.get();
+}
+
+/**
+ * Adds or changes the live grade of one source ('edit' revision of the match). Fields left
+ * undefined keep their value on update and are NULL on create. Setting the same values again
+ * writes nothing.
+ */
+export function setGrade(
+	db: AppDatabase,
+	matchId: string,
+	input: GradeInput,
+	options: WriteOptions = {}
+): GradeRow {
+	return write(db, options, (tx, context) => {
+		loadLiveMatch(tx, matchId);
+		const values = gradeValues(input);
+		const existing = loadLiveGrade(tx, matchId, input.source);
+
+		if (!existing) {
+			const created = tx
+				.insert(matchGrade)
+				.values({
+					...values,
+					score10: input.score10,
+					matchId,
+					source: input.source,
+					createdAt: context.now,
+					updatedAt: context.now
+				})
+				.returning()
+				.get();
+			recordRevision(tx, matchId, 'edit', context);
+			return created;
+		}
+
+		const changes: Partial<GradeRow> = {};
+		for (const key of GRADE_FIELDS) {
+			if (values[key] !== undefined && values[key] !== existing[key]) {
+				Object.assign(changes, { [key]: values[key] });
+			}
+		}
+		if (Object.keys(changes).length === 0) return existing;
+
+		const updated = tx
+			.update(matchGrade)
+			.set({ ...changes, updatedAt: context.now })
+			.where(eq(matchGrade.id, existing.id))
+			.returning()
+			.get();
+		recordRevision(tx, matchId, 'edit', context);
+		return updated;
+	});
+}
+
+/**
+ * Soft deletes the live grade of one source ('edit' revision of the match). The grade row stays,
+ * with deleted_at set; a later setGrade adds a new row. Returns null when there was no live grade.
+ */
+export function softDeleteGrade(
+	db: AppDatabase,
+	matchId: string,
+	source: GradeRow['source'],
+	options: WriteOptions = {}
+): GradeRow | null {
+	return write(db, options, (tx, context) => {
+		loadLiveMatch(tx, matchId);
+		const existing = loadLiveGrade(tx, matchId, source);
+		if (!existing) return null;
+		const updated = tx
+			.update(matchGrade)
+			.set({ deletedAt: context.now, updatedAt: context.now })
+			.where(eq(matchGrade.id, existing.id))
+			.returning()
+			.get();
+		recordRevision(tx, matchId, 'edit', context);
+		return updated;
+	});
+}
