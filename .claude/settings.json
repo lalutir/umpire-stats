@@ -1,0 +1,13 @@
+{
+  "env": {
+    "CLAUDE_CODE_WORKFLOWS": "1"
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./deploy/certs/**)",
+      "Read(./data/**)"
+    ]
+  }
+}

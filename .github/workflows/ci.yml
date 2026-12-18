@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Skips cleanly until the app scaffold (package.json) exists.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect app
+        id: detect
+        run: |
+          if [ -f package.json ]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.app == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.detect.outputs.app == 'true'
+        run: npm ci
+      - if: steps.detect.outputs.app == 'true'
+        run: npm run check
+      - if: steps.detect.outputs.app == 'true'
+        run: npm run lint
+      - if: steps.detect.outputs.app == 'true'
+        run: npm test
+      - if: steps.detect.outputs.app == 'true'
+        run: npm audit --omit=dev --audit-level=high

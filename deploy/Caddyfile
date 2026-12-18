@@ -1,0 +1,31 @@
+{
+	# Port 80 is closed at the firewall and Cloudflare redirects http -> https,
+	# so Caddy must not try ACME or an http redirect listener of its own.
+	auto_https off
+}
+
+knhb-statistieken.lalutir.com {
+	# Cloudflare Origin CA certificate (Full strict). Files are not in git.
+	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# NOTE: the CSP is set by the app (SvelteKit csp config with nonces) so that
+	# it lives in exactly one place. Do not add a second Content-Security-Policy here.
+
+	reverse_proxy app:3000 {
+		# Only safe because the cloud firewall allows 443 from Cloudflare IPs only.
+		header_up X-Forwarded-For {header.CF-Connecting-IP}
+		header_up X-Real-IP {header.CF-Connecting-IP}
+	}
+}

@@ -1,0 +1,55 @@
+# Statistics specification
+
+The statistics screen is the main reason this app exists. This file is the contract for prompt 7 in `PROMPTS.md`. Every statistic is a pure function over matches, grades and people with a hand-computed fixture test.
+
+## Global rules
+
+- **Filters on every view**: season (or all time), discipline (outdoor/indoor/all), scope (national/international/all), class level (e.g. O14, O16, Heren, Dames, Master), and a "from/to" date range. The filter is in the URL.
+- **Every number is clickable** and opens the match list filtered to exactly the matches behind it.
+- **Counting rules**: deleted matches are excluded. A match counts for a team if the team is home or away. Averages ignore missing values (a missing grade or unknown card count is never 0) and always show the number of matches they are based on ("8,2 (n=31)").
+- **Coverage banner**: some statistics need data that only exists for part of the matches (teams, score and date come from the feedback PDFs; cards come from the Excel or manual entry). Each statistic shows "based on X of Y matches" when X is smaller than Y, so a half-filled database never looks complete.
+- Ties in rankings are shown as ties. Tables are sortable; small screens show the top 10 with "show all".
+- Always a text table next to a chart (accessibility), Dutch labels.
+
+## Requested by the owner
+
+1. **Matches per exact team.** Team = the full team name as in RefAssist (`Klein Zwitserland JO14-1`), not the club. Table: team, number of matches, home/away split, last time umpired, average grade in those matches. Toggle "group by club" rolls teams up to the club (`Klein Zwitserland`).
+2. **Scoreline frequency.** How often each result occurred. Two views: *as played* (home-away: `4-6`, `6-4` are different) and *normalised* (higher score first, `6-4`). Plus a heatmap (home goals x away goals). Counting regular results only; shootouts or walkovers flagged if the form shows them.
+3. **Cards.** Totals for green, yellow, red and all cards, and per match (average, plus the maximum and the number of matches without any card). Per season and per class level. Only matches where the card count is known count (see data model: unknown is not zero).
+4. **Average grades.** Overall, per source (self, partner, coach, home team, away team), per season, per class level, per discipline. International tournament grades are listed separately and counted once per tournament. Optionally per item (see below).
+5. **Matches per competition.** Competition = class label without poule (`Jongens O14 - Topklasse`); poule is ignored. Also grouped by age/gender group and by level (parsed from the label).
+6. **Matches per colleague.** Partner umpire frequency table, with the average grade of those matches, the average grade the colleague gave, and the last time together.
+
+## Extra statistics (proposed from the forms and the Excel)
+
+Mark any you do not want and prompt 7 leaves them out.
+
+**Grades and development**
+7. **Item scores**: average per item (Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken, Positionering) per source, as a table and radar chart. Shows strengths and what to work on. Positionering exists only on coach forms.
+8. **Grade trend**: grade per match over time with a rolling average, per source, per season. Includes a marker where the form version changed (1-3 to 1-5 scale) so the trend is not misread.
+9. **Calibration**: self grade versus coach, colleague and team grades (average gap per item). Positive means you rate yourself above others.
+10. **Level progression**: the first match at each class level, matches per level over time, and the average grade by level.
+11. **Personal bests**: highest and lowest grade, best and weakest item, longest run of matches with every source at or above 3 (expected level), milestones (50th, 100th match).
+12. **Feedback log**: all free-text comments (tips and tops from coaches, teams, colleagues) in one searchable, filterable list, newest first, with the match context. A simple word list of the most frequent terms is optional later.
+
+**Teams, scores and context**
+13. **Team feedback versus the result**: do teams grade higher when they win? Average team grade split by won/drawn/lost for the grading team. Useful to see how much results colour the feedback.
+14. **Goals and match character**: goals per match, goal difference distribution, share of home wins, draws, away wins, highest-scoring matches, and cards versus goal difference (do lopsided games get more cards?).
+15. **Venues**: matches per venue and per hall or pitch (`TU Delft - Sportcentrum [Hal X2]`).
+16. **Load and rhythm**: matches per month and per season, busiest day, matches per weekday and kick-off time, number of days with two or more matches, and the gap between matches. Indoor versus outdoor split per season.
+17. **Teams meeting again**: teams umpired three or more times, and pairings (the same two teams meeting twice).
+
+**People**
+18. **Coaches**: how often each umpire coach observed you, and the average grade and gap with your self grade per coach.
+19. **Colleague detail page**: for one colleague, all matches together, grades in both directions, and cards per match.
+
+**Data quality (useful while the import is running)**
+20. **Feedback completeness**: per match, which of the five forms are present; response rate per source (e.g. team feedback received for 60 percent of matches). Also a to-do list: matches without cards, without teams, without a partner.
+
+**International**
+21. **International overview**: tournaments, matches per country, per competition and per category, tournament grades over time.
+
+## Not included (and why)
+
+- Fees and travel kilometres: not in the Excel or the forms. The schema keeps room for them if wanted later.
+- Anything that ranks or evaluates other people (colleagues, coaches) beyond counts and the grades they gave you: the app is a personal log.

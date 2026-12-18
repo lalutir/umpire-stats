@@ -1,0 +1,72 @@
+# knhb-statistieken
+
+A private, installable web app (PWA) for a KNHB hockey umpire to log every match officiated, outdoor and indoor, and to see statistics per season, competition, level, partner and team. It replaces an Excel sheet and is not tied to any one spreadsheet or device.
+
+Live at: https://knhb-statistieken.lalutir.com (login required)
+
+> Unofficial personal project. Not affiliated with or endorsed by the KNHB. No KNHB branding is used.
+
+## Goals
+
+- Log a match in seconds from a phone, even with poor reception in a sports hall.
+- Cover the national competitions as well as the ones already in the Excel sheet.
+- A statistics screen (teams, scorelines, cards, grades, competitions, colleagues and more, see `docs/STATISTICS.md`). Per match, track the grades received (self, partner, umpire coach, home and away team), cards and partner, with statistics per season, national vs international, competition and partner (exact list in `docs/DATA-MODEL.md`).
+- **All data is kept forever**: nothing is hard-deleted, every edit is versioned, backups are continuous and off-site.
+- Everything is behind a secure login. There is no public sign-up.
+
+## Status
+
+Scaffold only: docs and deployment config. The application is built step by step with Claude Code and the `/implement` skill. Follow `docs/PROMPTS.md` in order.
+
+## Stack
+
+TypeScript, SvelteKit (Node adapter), SQLite with Drizzle, PWA via vite-pwa, Vitest and Playwright. Served by Caddy in Docker Compose on a DigitalOcean droplet, DNS and proxy by Cloudflare, Litestream replication to DigitalOcean Spaces. Rationale in `docs/decisions/`.
+
+## Repository layout
+
+```
+CLAUDE.md                 rules and context for Claude Code (kept short)
+README.md                 this file
+docs/
+  ARCHITECTURE.md         components and request flow
+  DATA-MODEL.md           entities, fields, what "kept forever" means in the schema
+  SECURITY.md             auth design, threat model, hardening checklist
+  FORMS.md                the RefAssist feedback forms and how they are read
+  STATISTICS.md           the statistics screen specification
+  IMPORT.md               Excel, feedback-PDF and RefAssist import design
+  DEPLOYMENT.md           droplet, Cloudflare, Caddy, firewall, backups, restore
+  PROMPTS.md              starter prompts for Claude Code + /implement
+  decisions/              architecture decision records
+deploy/
+  docker-compose.yml      app + caddy + litestream
+  Caddyfile
+  litestream.yml
+  backup.sh               local dated SQLite snapshots (never pruned)
+  deploy.sh               run on the droplet to update
+  certs/                  Cloudflare Origin certificate (gitignored)
+import/private/           your Excel and RefAssist exports (gitignored)
+data/                     SQLite database in development (gitignored)
+.claude/settings.json     enables the Workflow tool, protects secrets
+.github/workflows/ci.yml  runs checks once the app exists
+```
+
+## Getting started
+
+1. Create a **private** GitHub repository, then from this folder:
+   ```bash
+   git init -b main
+   git add . && git commit -m "Initial scaffold"
+   gh repo create knhb-statistieken --private --source . --push
+   ```
+2. Install the `/implement` skill (https://github.com/lalutir/implement-skill-claude), make sure `gh auth status` is green, and start a new Claude Code session in this folder. `.claude/settings.json` already sets `CLAUDE_CODE_WORKFLOWS=1`.
+3. Put your Excel file in `import/private/` (its layout is already documented in `docs/EXCEL-LAYOUT.md`) (it is gitignored: it contains personal data).
+4. Open `docs/PROMPTS.md` and run the prompts in order.
+5. Before the first deploy, follow `docs/DEPLOYMENT.md` (Cloudflare, droplet, firewall, Spaces bucket).
+
+## Data policy
+
+Data is never deleted: "delete" sets `deleted_at`, edits create revisions, migrations are additive, and the database is replicated continuously to a versioned Spaces bucket plus droplet backups. A full export (CSV and JSON) is always available from the app so the data is never locked in. Details: `docs/DATA-MODEL.md` and `docs/DEPLOYMENT.md`.
+
+## License
+
+Private, all rights reserved, unless you decide otherwise.
