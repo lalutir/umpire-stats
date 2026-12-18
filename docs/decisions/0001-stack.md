@@ -1,6 +1,6 @@
 # 0001. Application stack
 
-Status: proposed (confirm or change at the plan gate of prompt 1)
+Status: accepted (confirmed by the scaffold step)
 
 ## Context
 
@@ -8,14 +8,66 @@ Single-user PWA, mobile first, runs on one small droplet, must stay maintainable
 
 ## Decision
 
-TypeScript end to end. SvelteKit with `adapter-node` (UI and server in one deployable), `@vite-pwa/sveltekit` for the manifest and service worker, Drizzle ORM with committed SQL migrations, zod or valibot for validation, Vitest and Playwright for tests, ESLint and Prettier.
+TypeScript end to end. SvelteKit 2 with `adapter-node` (UI and server in one deployable), `@vite-pwa/sveltekit` for the web app manifest, Drizzle ORM with committed SQL migrations on better-sqlite3, Vitest and Playwright for tests, ESLint and Prettier. The choice between zod and valibot is deferred to the first server boundary that needs validation (the auth step); neither is installed yet.
+
+### Pinned versions
+
+| Package | Version | Why this version |
+| --- | --- | --- |
+| Node | 22 (`engines` `>=22.12.0`, `.nvmrc` 22, Docker `node:22-bookworm-slim`) | Vite 7 needs 22.12 or newer |
+| `@sveltejs/kit` | `^2.70.4` | Latest 2.x, see "SvelteKit 2, not 3" below |
+| `@sveltejs/adapter-node` | `^5.5.8` | adapter-node 6 requires Kit 3 |
+| `svelte` | `^5.61.1` | Svelte 5 (runes) |
+| `vite` | `^7.3.8` | Highest Vite that `@vite-pwa/sveltekit` 1.x and vite-plugin-svelte 6 allow |
+| `@sveltejs/vite-plugin-svelte` | `^6.2.4` | Matches Vite 7 |
+| `typescript` | `~5.9.3` | typescript-eslint 8.x supports TypeScript below 6.1 only; npm `latest` (7.x) is outside that |
+| `vitest` | `^4.1.12` | First 4.x without the published vitest advisories |
+| `eslint` + `typescript-eslint` + `eslint-plugin-svelte` | `^9.39.5`, `^8.76.0`, `^3.24.1` | Flat config |
+| `prettier` + `prettier-plugin-svelte` | `^3.10.3`, `^4.2.0` | |
+| `@vite-pwa/sveltekit` | `^1.1.0` | Manifest plugin, see "PWA" below |
+| `@vite-pwa/assets-generator` | `^1.0.4` | PNG icons from one SVG |
+| `drizzle-orm` / `drizzle-kit` | `^0.45.4` / `^0.31.11` | |
+| `better-sqlite3` | `^13.2.0` | Ships prebuilt binaries, no compiler needed in the image |
+| `@playwright/test` | `^1.66.1` | Chromium only, 390x844 |
+
+Exact resolved versions are in `package-lock.json`.
+
+### SvelteKit 2, not 3
+
+npm `latest` tags do not match "SvelteKit 2": `@sveltejs/kit` `latest` is 3.x, `@sveltejs/adapter-node` 6.x needs Kit 3, and TypeScript `latest` is outside the ranges of Kit 2 and typescript-eslint. The versions above are one coherent, peer-checked set. Moving to Kit 3 is a separate, reviewed upgrade (adapter-node 6, newer vite-plugin-svelte, possibly `@vite-pwa/sveltekit` 2.x), not part of the scaffold.
+
+Known consequence: `npm audit` (full, including devDependencies) reports one high finding in `@sveltejs/kit` below 3.2: a denial of service when parsing form data in experimental remote functions `form` (GHSA-3r8g-jcqq-3p5j), fixed only in Kit 3. The app does not enable `kit.experimental.remoteFunctions`, so the code path is not reachable. Revisit when upgrading to Kit 3.
+
+The same `npm audit` entry also lists advisories that are fixed only in Kit 3 (or in `cookie` 0.7, which Kit 2 pins to 0.6). None is reachable in the scaffold, but two will matter in later steps:
+
+- GHSA-pfhg-q3qv-9q6r (low): an enhanced form (`use:enhance`) on a route that accepts paths starting with `//`, such as a catch-all route, can navigate to another origin. The auth step adds the login form, so it must reject requests whose pathname starts with `//` in `handle` (the advisory's workaround) and must not add catch-all routes without that guard.
+- GHSA-pxg6-pf52-xh8x (`cookie` below 0.7, low): cookie name, path and domain are not validated. Never pass request-derived values as the name, path or domain of `cookies.set`; use fixed names (the session cookie is `__Host-` prefixed).
+- Not reachable at all: GHSA-27mw-82g8-phjj (prerendered pages with an untrusted `cache-control` from `setHeaders`; nothing is prerendered) and GHSA-6cf5-gc4q-fm3x (remote functions `query.batch`; remote functions are not enabled).
+
+CI runs `npm audit --omit=dev --audit-level=high`, which covers only the runtime dependencies (`better-sqlite3`, `drizzle-orm`) and is clean; Kit and Svelte are bundled into `build/` from devDependencies, so run the full `npm audit` before releases.
+
+### PWA
+
+`@vite-pwa/sveltekit` 1.x with `strategies: 'injectManifest'` supplies the manifest (`/manifest.webmanifest`, generated from `src/lib/pwa/manifest.ts`). SvelteKit itself builds `src/service-worker.ts` to `/service-worker.js`; the plugin runs `injectManifest` over that output with `injectionPoint: undefined`, so the worker contains **no precache manifest and no workbox**: it only calls `skipWaiting()` and `clients.claim()`. Registration is manual (`src/lib/pwa/register.ts`), production only. Offline behaviour (app shell, IndexedDB outbox) is a later step and will replace this worker.
+
+Gate result in the scaffold: the first build of this configuration passed (build output has `service-worker.js` of 145 bytes, `manifest.webmanifest`, exactly one `<link rel="manifest">` in the rendered HTML, and the e2e test sees an empty `caches.keys()` after activation). Do not use `strategies: 'generateSW'` on 1.x: even with `globPatterns: []` it precaches the client assets.
+
+Fallbacks if a future Kit release breaks this combination, in order: (A) adjust the options on 1.x; (B) `@vite-pwa/sveltekit` 2.x with `withPwa` (the plugin's recommended path for Kit 2.63+; it ignores `svelte.config.js`, so the adapter must be passed inline, the option key is `strategies`, building a worker with `buildSW` needs rolldown and a `swDest` ending in `.js`, and it needs Node 22.14 or newer); (C) drop the plugin and serve the manifest from a `src/routes/manifest.webmanifest/+server.ts` route built from `manifest.ts`. The 1.x line is labelled legacy for Kit 2.63 and newer by the plugin's own README, which is why B and C are written down.
+
+### Tooling notes
+
+- `vitest` 4.1.x cannot be resolved from scratch by npm 10.9.x (arborist fails with `Cannot read properties of null (reading 'edgesOut')`). `package-lock.json` was therefore generated with npm 11 (`npx npm@11 install`). `npm ci` and incremental `npm install <pkg>` work with npm 10.9 (checked); only deleting the lockfile and resolving again needs npm 11.
+- Vitest uses its own `vitest.config.ts` (SvelteKit plugin only) so the PWA plugin stays out of unit test runs. Unit and integration tests live in `tests/`, end-to-end tests in `tests/e2e` (Playwright, against the production build).
+- `.npmrc` sets `ignore-scripts=true`. better-sqlite3 13 ships prebuilt binaries but also a `binding.gyp`; with a lockfile, npm 10 does not see the package's `gypfile: false` and runs `node-gyp rebuild`, which fails without Python and a C++ toolchain (Windows without Visual Studio, the Docker slim image). Skipping install scripts avoids that, and also keeps third-party code from running on install. Consequence: the `prepare` script (`svelte-kit sync`) does not run on install; `dev`, `build`, `check` and `test` sync on their own. A future dependency that truly needs an install script must be handled explicitly (for example `npm rebuild <pkg>`), not by lifting this setting.
+- Line endings are LF everywhere (`.gitattributes` `eol=lf`, Prettier `endOfLine: lf`), also on Windows checkouts.
 
 ## Alternatives considered
 
 - Next.js: heavier, more moving parts for a single-user app, PWA support less direct.
 - Separate SPA plus API: two deployables and an extra auth surface for no benefit here.
 - Python (FastAPI) plus a JS front end: two languages to maintain.
+- SvelteKit 3 straight away: see above; deferred to its own upgrade.
 
 ## Consequences
 
-One container, one language, small bundles. The team of one needs to know SvelteKit conventions; Claude Code handles that well. If SvelteKit is swapped, only `docs/ARCHITECTURE.md` and the commands in `CLAUDE.md` change, the data model and deployment stay the same.
+One container, one language, small bundles. The team of one needs to know SvelteKit conventions; Claude Code handles that well. If SvelteKit is swapped, only `docs/ARCHITECTURE.md` and the commands in `CLAUDE.md` change, the data model and deployment stay the same. The pins above must be moved together (Kit, adapter, Vite, plugin-svelte, TypeScript, typescript-eslint).

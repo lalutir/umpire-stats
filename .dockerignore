@@ -1,0 +1,40 @@
+# Keep the build context small and free of secrets and personal data.
+.git
+.gitattributes
+.github
+.claude
+.vscode
+.idea
+
+**/node_modules
+.svelte-kit
+build
+coverage
+playwright-report
+test-results
+
+# secrets and local config
+.env
+**/.env*
+deploy
+.DS_Store
+
+# personal data: never part of an image or the build context. The first two are the usual
+# locations; the patterns mirror .gitignore, so a stray database, spreadsheet or form PDF in any
+# folder cannot end up in a build layer either.
+data
+import
+backups
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.sqlite
+**/*.xlsx
+**/*.xls
+**/*.xlsm
+**/*.pdf
+
+# not needed to build or run
+docs
+tests
+*.md

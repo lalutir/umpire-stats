@@ -44,7 +44,7 @@ src/
       matches/ competitions/ teams/ venues/ stats/ import/ settings/
     api/             only what the PWA sync needs
   hooks.server.ts    session check for every request
-static/              icons, manifest source
+static/              icons (generated from static/icons/icon.svg); the manifest source is src/lib/pwa/manifest.ts
 tests/               unit, integration, e2e
 ```
 
@@ -54,7 +54,7 @@ Reading: the service worker caches the app shell and the last-viewed lists. Writ
 
 ## Cross-cutting rules
 
-- Auth check in `hooks.server.ts` for every request; allow-list for `/login`, manifest, icons, service worker.
+- Auth check in `hooks.server.ts` for every request; allow-list for `/login`, `/healthz`, manifest, icons, service worker (see `docs/decisions/0004-public-routes.md`).
 - All input validated with a schema at the boundary; output encoded by the framework; strict CSP set by Caddy or the app (one place only).
 - Time: store UTC instants plus the Europe/Amsterdam local date; display in Amsterdam time.
 - Money: integer cents.

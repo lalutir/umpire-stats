@@ -1,0 +1,70 @@
+:root {
+	--color-primary: #14532d;
+	--color-background: #f4f7f5;
+	--color-surface: #ffffff;
+	--color-text: #14201a;
+	--color-text-muted: #3f4f46;
+	--color-focus: #1d4ed8;
+	--tap-target: 2.75rem;
+	--space: 1rem;
+
+	color-scheme: light;
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		sans-serif;
+	line-height: 1.5;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--color-background);
+	color: var(--color-text);
+}
+
+main {
+	max-width: 40rem;
+	margin: 0 auto;
+	padding: calc(var(--space) * 1.5) var(--space);
+}
+
+h1 {
+	margin: 0 0 var(--space);
+	color: var(--color-primary);
+	font-size: 1.75rem;
+	line-height: 1.2;
+}
+
+/* Comfortable touch targets. Checkboxes and radios are left out: a 44px minimum height
+   stretches the native control and pushes its label onto the next line. Give their <label>
+   the tap target instead. */
+button,
+select,
+textarea,
+input:not([type='checkbox'], [type='radio']) {
+	min-height: var(--tap-target);
+}
+
+:focus-visible {
+	outline: 3px solid var(--color-focus);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+}

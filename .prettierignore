@@ -1,0 +1,15 @@
+build
+.svelte-kit
+package-lock.json
+drizzle
+static
+data
+import
+deploy
+docs
+*.md
+.claude
+.github
+coverage
+playwright-report
+test-results

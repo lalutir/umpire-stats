@@ -1,0 +1,82 @@
+import { existsSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const root = resolve(import.meta.dirname, '../..');
+const exists = (path: string) => existsSync(resolve(root, path));
+const isDirectory = (path: string) => exists(path) && statSync(resolve(root, path)).isDirectory();
+
+// Folder layout from docs/ARCHITECTURE.md. Route folders for later steps only hold a .gitkeep:
+// no stub login or match pages.
+describe('folder layout', () => {
+	it.each([
+		'src/lib/server/db',
+		'src/lib/server/auth',
+		'src/lib/server/import',
+		'src/lib/server/stats',
+		'src/lib/i18n',
+		'src/lib/components',
+		'src/routes/(app)/matches',
+		'src/routes/(app)/competitions',
+		'src/routes/(app)/teams',
+		'src/routes/(app)/venues',
+		'src/routes/(app)/stats',
+		'src/routes/(app)/import',
+		'src/routes/(app)/settings',
+		'src/routes/api',
+		'static',
+		'tests/unit',
+		'tests/integration',
+		'tests/e2e',
+		'drizzle'
+	])('has the directory %s', (path) => {
+		expect(isDirectory(path), path).toBe(true);
+	});
+
+	it.each([
+		'src/hooks.server.ts',
+		'src/lib/i18n/nl.ts',
+		'src/lib/server/db/schema.ts',
+		'src/app.html',
+		'src/service-worker.ts',
+		'src/routes/healthz/+server.ts',
+		'src/routes/(app)/+page.svelte',
+		'static/icons/icon.svg'
+	])('has the file %s', (path) => {
+		expect(exists(path), path).toBe(true);
+	});
+
+	// DATABASE_PATH defaults to ./data/app.db: a fresh checkout needs the data/ folder to exist.
+	it('keeps data/ in the checkout (via .gitkeep) for the default database path', () => {
+		expect(exists('data/.gitkeep')).toBe(true);
+	});
+
+	it('serves /healthz from outside the (app) group, the home page from inside it', () => {
+		// The (app) group is where the auth step puts its session guard; health checks stay public.
+		expect(exists('src/routes/healthz/+server.ts')).toBe(true);
+		expect(exists('src/routes/(app)/healthz')).toBe(false);
+		expect(exists('src/routes/+page.svelte')).toBe(false);
+	});
+});
+
+describe('configuration files', () => {
+	it.each([
+		'svelte.config.js',
+		'vite.config.ts',
+		'vitest.config.ts',
+		'playwright.config.ts',
+		'drizzle.config.ts',
+		'pwa-assets.config.ts',
+		'eslint.config.js',
+		'tsconfig.json',
+		'.prettierrc',
+		'.prettierignore',
+		'.npmrc',
+		'.nvmrc',
+		'.dockerignore',
+		'Dockerfile',
+		'.env.example'
+	])('has %s', (path) => {
+		expect(exists(path), path).toBe(true);
+	});
+});
