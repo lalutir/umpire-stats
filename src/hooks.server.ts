@@ -1,7 +1,15 @@
-import type { Handle } from '@sveltejs/kit';
+import { dev } from '$app/environment';
+import { env } from '$env/dynamic/private';
+import type { Handle, ServerInit } from '@sveltejs/kit';
+import { createHandle } from '$lib/server/auth/handle';
+import { getAuthContext, setAuthContext, startApp } from '$lib/server/auth/context';
 
-// Placeholder. The auth step replaces this with the session check for every request, with an
-// allow-list for /login, /healthz, the manifest, icons and the service worker (see
-// docs/decisions/0004-public-routes.md). Enforcing nothing here is deliberate: there is no
-// /login page to redirect to yet.
-export const handle: Handle = ({ event, resolve }) => resolve(event);
+// Runs once when the server starts, not during `vite build`. A throw (missing APP_SECRET, a failing
+// migration) stops the server instead of serving without auth.
+export const init: ServerInit = async () => {
+	setAuthContext(await startApp(env, { production: !dev }));
+};
+
+// Default deny for every request; see src/lib/server/auth/handle.ts and
+// docs/decisions/0004-public-routes.md.
+export const handle: Handle = createHandle(getAuthContext);

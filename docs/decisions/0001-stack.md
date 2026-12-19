@@ -8,7 +8,7 @@ Single-user PWA, mobile first, runs on one small droplet, must stay maintainable
 
 ## Decision
 
-TypeScript end to end. SvelteKit 2 with `adapter-node` (UI and server in one deployable), `@vite-pwa/sveltekit` for the web app manifest, Drizzle ORM with committed SQL migrations on better-sqlite3, Vitest and Playwright for tests, ESLint and Prettier. The choice between zod and valibot is deferred to the first server boundary that needs validation (the auth step); neither is installed yet.
+TypeScript end to end. SvelteKit 2 with `adapter-node` (UI and server in one deployable), `@vite-pwa/sveltekit` for the web app manifest, Drizzle ORM with committed SQL migrations on better-sqlite3, Vitest and Playwright for tests, ESLint and Prettier. Validation at every server boundary: zod, chosen and installed by the auth step (see "Dependencies added by the auth step").
 
 ### Pinned versions
 
@@ -29,6 +29,10 @@ TypeScript end to end. SvelteKit 2 with `adapter-node` (UI and server in one dep
 | `drizzle-orm` / `drizzle-kit` | `^0.45.4` / `^0.31.11` | |
 | `better-sqlite3` | `^13.2.0` | Ships prebuilt binaries, no compiler needed in the image |
 | `@playwright/test` | `^1.66.1` | Chromium only, 390x844 |
+| `@node-rs/argon2` | `^2.2.2` | Runtime. See "Dependencies added by the auth step" |
+| `zod` | `^4.6.7` | Runtime. See below |
+| `tsx` | `^4.23.16` | Dev. See below |
+| `esbuild` | `^0.25.12` | Dev. See below |
 
 Exact resolved versions are in `package-lock.json`.
 
@@ -46,6 +50,17 @@ The same `npm audit` entry also lists advisories that are fixed only in Kit 3 (o
 
 CI runs `npm audit --omit=dev --audit-level=high`, which covers only the runtime dependencies (`better-sqlite3`, `drizzle-orm`) and is clean; Kit and Svelte are bundled into `build/` from devDependencies, so run the full `npm audit` before releases.
 
+### Dependencies added by the auth step
+
+One line of reason each (CLAUDE.md: no new dependency without one):
+
+- `@node-rs/argon2` (runtime): argon2id password hashing that runs on the thread pool, with prebuilt binaries for Windows, macOS and Linux (`@node-rs/argon2-linux-x64-gnu` is what the Docker image uses), so no compiler is needed. The lockfile records that optional binary and a test pins it.
+- `zod` (runtime): schema validation on every server boundary (login forms, settings actions, the CLI argument). zod over valibot: server-only use where bundle size does not matter, more widely documented, and its inferred types are simple to read.
+- `tsx` (dev): runs `npm run user:create` straight from TypeScript, with the same relative imports the bundle uses.
+- `esbuild` (dev, `^0.25.12`): `scripts/build-cli.mjs` bundles the owner CLI into `build/scripts/create-user.js` for the image, where there is no tsx. It is pinned to the esbuild 0.25.x that `drizzle-kit` already hoists to the top of `node_modules`, so no extra copy and no churn in the lockfile (Vite 7 and `tsx` use their own nested 0.28.x, which is what builds the app; the CLI bundle uses the hoisted one). Fallback if that ever causes trouble: a Vite SSR build of the same entry.
+
+TOTP is implemented on `node:crypto` (about 30 lines, tested against the RFC 6238 vectors) instead of adding an OTP library, and there is no QR-code library: the setup page shows the secret as a grouped manual key and an `otpauth://` link, which is what a phone needs.
+
 ### PWA
 
 `@vite-pwa/sveltekit` 1.x with `strategies: 'injectManifest'` supplies the manifest (`/manifest.webmanifest`, generated from `src/lib/pwa/manifest.ts`). SvelteKit itself builds `src/service-worker.ts` to `/service-worker.js`; the plugin runs `injectManifest` over that output with `injectionPoint: undefined`, so the worker contains **no precache manifest and no workbox**: it only calls `skipWaiting()` and `clients.claim()`. Registration is manual (`src/lib/pwa/register.ts`), production only. Offline behaviour (app shell, IndexedDB outbox) is a later step and will replace this worker.
@@ -56,7 +71,7 @@ Fallbacks if a future Kit release breaks this combination, in order: (A) adjust 
 
 ### Tooling notes
 
-- `vitest` 4.1.x cannot be resolved from scratch by npm 10.9.x (arborist fails with `Cannot read properties of null (reading 'edgesOut')`). `package-lock.json` was therefore generated with npm 11 (`npx npm@11 install`). `npm ci` and incremental `npm install <pkg>` work with npm 10.9 (checked); only deleting the lockfile and resolving again needs npm 11.
+- `vitest` 4.1.x cannot be resolved from scratch by npm 10.9.x (arborist fails with `Cannot read properties of null (reading 'edgesOut')`). `package-lock.json` was therefore generated with npm 11 (`npx npm@11 install`). `npm ci` works with npm 10.9 (checked). An incremental `npm install <pkg>` with npm 10.9 rewrites existing lockfile entries (it drops their `libc` fields, which changes which optional Linux binary npm picks), so add dependencies with `npx npm@11 install <pkg>` and check that `git diff package-lock.json` only adds entries. The auth step did exactly that.
 - Vitest uses its own `vitest.config.ts` (SvelteKit plugin only) so the PWA plugin stays out of unit test runs. Unit and integration tests live in `tests/`, end-to-end tests in `tests/e2e` (Playwright, against the production build).
 - `.npmrc` sets `ignore-scripts=true`. better-sqlite3 13 ships prebuilt binaries but also a `binding.gyp`; with a lockfile, npm 10 does not see the package's `gypfile: false` and runs `node-gyp rebuild`, which fails without Python and a C++ toolchain (Windows without Visual Studio, the Docker slim image). Skipping install scripts avoids that, and also keeps third-party code from running on install. Consequence: the `prepare` script (`svelte-kit sync`) does not run on install; `dev`, `build`, `check` and `test` sync on their own. A future dependency that truly needs an install script must be handled explicitly (for example `npm rebuild <pkg>`), not by lifting this setting.
 - Line endings are LF everywhere (`.gitattributes` `eol=lf`, Prettier `endOfLine: lf`), also on Windows checkouts.

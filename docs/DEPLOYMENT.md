@@ -50,13 +50,32 @@ cd /opt/knhb-statistieken
 cp deploy/.env.example deploy/.env && chmod 600 deploy/.env   # fill in the values; APP_SECRET: openssl rand -base64 48
 # place deploy/certs/origin.pem and origin.key
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
-docker compose -f deploy/docker-compose.yml exec app node build/scripts/create-user.js you@example.com   # exact command is set by the auth prompt
+docker compose -f deploy/docker-compose.yml exec app node build/scripts/create-user.js you@example.com
 ```
-Then open the site, log in, enable TOTP, store the recovery codes.
+`exec` allocates a terminal by default, which the command needs: it asks for the password twice with echo off and refuses to run without a TTY (do not add `-T`, and never pass the password as an argument or variable). It applies pending migrations first, so it also works before the app has ever started. Without Docker, from a checkout: `npm run user:create -- you@example.com`.
+
+Then open the site **right away**, log in, set up the authenticator on the page that follows and store the recovery codes in a password manager (they are shown once). Until the first login finishes, the account has a password but no TOTP; see ADR 0003 (first-use window).
+
+### `APP_SECRET`
+
+The app refuses to start in production without an `APP_SECRET` of at least 32 characters (and not `change-me`). It encrypts the stored TOTP secrets and keys the recovery-code and IP hashes. **Back it up outside the server** (password manager). If it is lost or changed, every enrolled authenticator and recovery code stops working and the account has to be re-created (below).
+
+### Client address behind Caddy
+
+`deploy/docker-compose.yml` sets `ADDRESS_HEADER=X-Forwarded-For` and `XFF_DEPTH=1` for the app so that login rate limiting sees the real client address (Caddy sends `CF-Connecting-IP` as `X-Forwarded-For`). Check `docker compose logs app` after the first login attempt from outside. If the header is missing, the app treats all requests as one address; the per-account limit still works.
+
+### Locked out or lost the authenticator
+
+- Too many failed attempts (your own typos): wait. One lock is at most 15 minutes and ends by itself.
+- Locked again right after it ends, over and over: someone who knows your login email is guessing, and the first guess after every lock renews it (one wrong password per second from anywhere keeps you out for as long as they continue; it ends by itself 15 minutes after their last guess, and it is not a way into the account). Options, in order: block or challenge the source in Cloudflare (a WAF custom rule or a rate limiting rule on the path `/login`; see step 1.4, it does not help against a source that rotates addresses), or log in under a different email: the attempt counter belongs to the email text and `audit_log` is append-only, so soft-deleting the user and running `user:create` again with the **same** email does not clear it. With a different email (it is only a login name, the app never sends mail) the counter starts at zero; this means re-enrolling the authenticator, as in the last bullet.
+- Lost the authenticator: each recovery code logs you in once (type it in the code field). There is no way yet to enrol a new authenticator on an existing account, and regenerating recovery codes needs a current authenticator code, so use the recovery codes to get in and, before they run out, re-create the account as below.
+- Lost the authenticator and the recovery codes, or lost `APP_SECRET`: nothing is deleted. On the server, soft-delete the user (`UPDATE user SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE email = 'you@example.com'` in `sqlite3 /data/app.db`), then run the create-user command again and enrol again (with a different email address if the account is locked out, see the second bullet). The match data is untouched.
 
 ## 5. Updating
 
 `./deploy/deploy.sh` (fast-forward to `origin/main`, snapshot, rebuild, restart). Automating this from GitHub Actions over SSH is a later prompt; keep deploys manual until the app is stable.
+
+The new container applies pending database migrations when it starts, after the snapshot that `deploy.sh` just took. If one fails, or `APP_SECRET` is missing, short or still `change-me`, the app does not start (it keeps restarting; Caddy answers 502): read `docker compose -f deploy/docker-compose.yml logs app` and fix the cause. To go back to the previous version, check it out and run `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build` yourself (`deploy.sh` would fast-forward to `origin/main` again). The pending migrations run in one transaction, so one that fails in SQL leaves the data as it was; restore the snapshot only if the data looks wrong (see the restore drill above).
 
 ## 6. Monitoring (light)
 

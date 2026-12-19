@@ -44,15 +44,18 @@ const TABLES = [
 	'match_grade',
 	'match_revision',
 	'person',
+	'recovery_code',
 	'season',
+	'session',
 	'team',
 	'team_alias',
 	'tournament_grade',
+	'user',
 	'venue'
 ];
 
 describe('tables', () => {
-	it('are exactly the twelve tables of the database layer', () => {
+	it('are exactly the fifteen tables of the database and auth layers', () => {
 		const names = (
 			t.sqlite
 				.prepare(
@@ -139,7 +142,7 @@ describe('foreign keys', () => {
 			total += fks.length;
 			for (const fk of fks) expect(fk.on_delete, table).toBe('RESTRICT');
 		}
-		expect(total).toBeGreaterThanOrEqual(12);
+		expect(total).toBeGreaterThanOrEqual(14);
 	});
 
 	it('block physically deleting a referenced row', () => {

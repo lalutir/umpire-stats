@@ -24,13 +24,16 @@ import {
 	MATCH_SOURCES,
 	MATCH_STATUSES,
 	REVISION_REASONS,
+	SESSION_STATES,
 	TOURNAMENT_GRADE_SOURCES
 } from '../../enums';
 import { uuidv7 } from '../../uuid';
 import {
 	checkOf,
+	hexDigest,
 	inList,
 	intAtLeast,
+	isoUtc,
 	jsonArrayOrObject,
 	jsonObject,
 	nullOrInList,
@@ -386,5 +389,105 @@ export const auditLog = sqliteTable(
 		checkOf('audit_log_detail_json_valid', jsonArrayOrObject('detail_json', { nullable: true })),
 		index('audit_log_entity_idx').on(t.entity, t.entityId),
 		index('audit_log_created_at_idx').on(t.createdAt)
+	]
+);
+
+/**
+ * The owner account(s). Created by the command line only (src/lib/server/auth/cli.ts); there is no
+ * sign-up route. The password hash is argon2id; the TOTP secret is AES-256-GCM ciphertext keyed
+ * from APP_SECRET (docs/decisions/0003-auth.md). A user is never physically deleted.
+ */
+export const user = sqliteTable(
+	'user',
+	{
+		...baseColumns(),
+		/** Trimmed and lower-cased before it is stored and before it is looked up. */
+		email: text('email').notNull(),
+		passwordHash: text('password_hash').notNull(),
+		/** 'v1:' + base64url(iv + ciphertext + tag). NULL until enrolment starts. */
+		totpSecretEncrypted: text('totp_secret_encrypted'),
+		/** 0 until the first TOTP code is confirmed, then 1. Enrolment is mandatory. */
+		totpEnabled: integer('totp_enabled').notNull().default(0),
+		/** Time step (unix seconds / 30) of the last accepted code: replay protection. */
+		totpLastStep: integer('totp_last_step'),
+		lastLoginAt: text('last_login_at')
+	},
+	(t) => [
+		timestampsCheck('user'),
+		checkOf(
+			'user_email_valid',
+			`(typeof("email") = 'text' AND "email" = lower(trim("email")) AND length("email") BETWEEN 3 AND 254 AND instr("email", '@') > 1)`
+		),
+		checkOf(
+			'user_password_hash_argon2id',
+			`(typeof("password_hash") = 'text' AND "password_hash" GLOB '$argon2id$*')`
+		),
+		checkOf(
+			'user_totp_secret_valid',
+			`("totp_secret_encrypted" IS NULL OR typeof("totp_secret_encrypted") = 'text')`
+		),
+		checkOf(
+			'user_totp_enabled_valid',
+			`(typeof("totp_enabled") = 'integer' AND "totp_enabled" IN (0, 1))`,
+			// Enabled without a stored secret would be a user nobody can log in as.
+			`("totp_enabled" = 0 OR "totp_secret_encrypted" IS NOT NULL)`
+		),
+		checkOf('user_totp_last_step_valid', intAtLeast('totp_last_step', 0, { nullable: true })),
+		checkOf('user_last_login_at_valid', nullableIsoUtc('last_login_at')),
+		uniqueIndex('user_email_live').on(t.email).where(whereLive)
+	]
+);
+
+/**
+ * A login session. Only the SHA-256 hash of the cookie token is stored. Revoking sets deleted_at;
+ * expiry is a comparison with absolute_expires_at and last_seen_at at request time. Rows are kept.
+ */
+export const session = sqliteTable(
+	'session',
+	{
+		...baseColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, restrict),
+		/** Hex SHA-256 of the 256-bit cookie token. Unique over all rows, revoked ones included. */
+		tokenHash: text('token_hash').notNull(),
+		/** 'pending' (password only, minutes) or 'active' (after TOTP). */
+		state: text('state').notNull(),
+		absoluteExpiresAt: text('absolute_expires_at').notNull(),
+		lastSeenAt: text('last_seen_at').notNull(),
+		/** Coarse label such as 'Chrome op Android'. The raw user agent is never stored. */
+		deviceLabel: text('device_label')
+	},
+	(t) => [
+		timestampsCheck('session'),
+		checkOf('session_token_hash_valid', hexDigest('token_hash', 64)),
+		checkOf('session_state_valid', inList('state', SESSION_STATES)),
+		checkOf('session_times_valid', isoUtc('absolute_expires_at'), isoUtc('last_seen_at')),
+		uniqueIndex('session_token_hash_unique').on(t.tokenHash),
+		index('session_user_id_idx').on(t.userId)
+	]
+);
+
+/**
+ * One-time recovery codes for a lost authenticator. Only the keyed hash is stored. A used code
+ * gets used_at (it stays); regenerating soft-deletes the old set.
+ */
+export const recoveryCode = sqliteTable(
+	'recovery_code',
+	{
+		...baseColumns(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, restrict),
+		/** Hex HMAC-SHA-256 (key derived from APP_SECRET) of the normalised code. */
+		codeHash: text('code_hash').notNull(),
+		usedAt: text('used_at')
+	},
+	(t) => [
+		timestampsCheck('recovery_code'),
+		checkOf('recovery_code_hash_valid', hexDigest('code_hash', 64)),
+		checkOf('recovery_code_used_at_valid', nullableIsoUtc('used_at')),
+		uniqueIndex('recovery_code_hash_live').on(t.codeHash).where(whereLive),
+		index('recovery_code_user_id_idx').on(t.userId)
 	]
 );

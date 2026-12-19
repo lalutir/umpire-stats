@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { createOwner, expect, logIn, test } from './helpers';
 
 interface ManifestIcon {
 	src: string;
@@ -40,7 +41,7 @@ test.describe('health check', () => {
 		expect(await response.text()).toBe('ok');
 	});
 
-	// Uptime monitors often probe with HEAD; the auth guard added later must keep this open.
+	// Uptime monitors often probe with HEAD; the auth guard keeps /healthz open for every method.
 	test('answers HEAD with 200 and no body', async ({ request }) => {
 		const response = await request.head('/healthz');
 		expect(response.status()).toBe(200);
@@ -55,7 +56,12 @@ test.describe('health check', () => {
 	});
 });
 
+// The app pages sit behind the login (docs/decisions/0004-public-routes.md): log in first.
 test.describe('home page', () => {
+	test.beforeEach(async ({ page }) => {
+		await logIn(page, await createOwner());
+	});
+
 	test('renders Dutch placeholder text', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
@@ -123,7 +129,7 @@ test.describe('PWA manifest', () => {
 		const response = await request.get('/manifest.webmanifest');
 		expect(response.headers()['content-type']).toMatch(/json/);
 
-		await page.goto('/');
+		await page.goto('/login');
 		await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
 			'href',
 			'/manifest.webmanifest'
@@ -134,7 +140,7 @@ test.describe('PWA manifest', () => {
 		page,
 		request
 	}) => {
-		await page.goto('/');
+		await page.goto('/login');
 
 		const appleHref = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
 		const apple = await request.get(appleHref!);
@@ -173,7 +179,7 @@ test.describe('service worker', () => {
 	});
 
 	test('registers, activates and caches nothing', async ({ page }) => {
-		await page.goto('/');
+		await page.goto('/login');
 
 		const scriptURL = await page.evaluate(async () => {
 			const registration = await navigator.serviceWorker.ready;

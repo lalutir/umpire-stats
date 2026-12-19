@@ -91,10 +91,13 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 				'match_grade',
 				'match_revision',
 				'person',
+				'recovery_code',
 				'season',
+				'session',
 				'team',
 				'team_alias',
 				'tournament_grade',
+				'user',
 				'venue'
 			]);
 			expect(names('trigger')).toEqual([
@@ -127,7 +130,7 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 		const journal = JSON.parse(journalBefore) as { dialect: string };
 		expect(journal.dialect).toBe('sqlite');
 		const entries = journalEntries();
-		expect(entries.length).toBeGreaterThanOrEqual(2);
+		expect(entries.length).toBeGreaterThanOrEqual(3);
 		for (const [index, entry] of entries.entries()) {
 			expect(entry.idx, entry.tag).toBe(index);
 			expect(entry.tag, entry.tag).toMatch(/^\d{4}_[a-z0-9_]+$/);
@@ -135,12 +138,15 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 			const snapshot = `${entry.tag.slice(0, 4)}_snapshot.json`;
 			expect(existsSync(resolve(root, 'drizzle/meta', snapshot)), snapshot).toBe(true);
 		}
-		// the first migration creates the schema, the second the append-only triggers
+		// the first migration creates the schema, the second the append-only triggers, the third the auth tables
 		expect(readFileSync(resolve(root, 'drizzle', `${entries[0].tag}.sql`), 'utf8')).toContain(
 			'CREATE TABLE `match`'
 		);
 		expect(readFileSync(resolve(root, 'drizzle', `${entries[1].tag}.sql`), 'utf8')).toContain(
 			'CREATE TRIGGER'
+		);
+		expect(readFileSync(resolve(root, 'drizzle', `${entries[2].tag}.sql`), 'utf8')).toContain(
+			'CREATE TABLE `user`'
 		);
 	});
 });

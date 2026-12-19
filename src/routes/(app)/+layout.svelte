@@ -1,0 +1,75 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { nl } from '$lib/i18n/nl';
+
+	let { children } = $props();
+
+	// Marks the link of the page that is open, for screen readers and (as a thicker underline) for
+	// everyone else; colour alone never carries it.
+	const here = $derived(page.url.pathname);
+</script>
+
+<a class="skip-link" href="#main">{nl.nav.skipToContent}</a>
+
+<header class="bar">
+	<nav aria-label={nl.nav.label}>
+		<a href={resolve('/')} aria-current={here === '/' ? 'page' : undefined}>{nl.nav.home}</a>
+		<a href={resolve('/settings')} aria-current={here === '/settings' ? 'page' : undefined}>
+			{nl.nav.settings}
+		</a>
+	</nav>
+	<!-- Logout is a POST (a link would let any page log you out). -->
+	<form method="POST" action="/logout">
+		<button class="button secondary" type="submit">{nl.nav.logout}</button>
+	</form>
+</header>
+
+<div id="main" tabindex="-1">
+	{@render children()}
+</div>
+
+<style>
+	.bar {
+		display: flex;
+		/* At 320px the menu and the logout button do not fit within the padding: wrap, so the button
+		   does not end up against the screen edge. */
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem var(--space);
+		padding: 0.5rem var(--space);
+		background: var(--color-surface);
+		border-bottom: 1px solid var(--color-text-muted);
+	}
+
+	nav {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	nav a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--tap-target);
+		padding: 0 0.75rem;
+		color: var(--color-primary);
+		border-radius: 0.5rem;
+		font-weight: 600;
+		text-underline-offset: 0.25em;
+	}
+
+	nav a[aria-current='page'] {
+		text-decoration-thickness: 0.25rem;
+	}
+
+	@media (hover: hover) {
+		nav a:hover {
+			background: var(--color-tint);
+		}
+	}
+
+	#main:focus {
+		outline: none;
+	}
+</style>

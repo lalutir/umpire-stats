@@ -26,3 +26,29 @@ export function amsterdamDate(instant: Date | string | number): string {
 	);
 	return `${parts.year}-${parts.month}-${parts.day}`;
 }
+
+const localDateTimeParts = new Intl.DateTimeFormat('nl-NL', {
+	timeZone: LOCAL_TIME_ZONE,
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23'
+});
+
+/**
+ * An instant as Dutch local date and time for display, e.g. "12-09-2026 15:05" (Europe/Amsterdam,
+ * 24-hour clock). Built from the parts so the output does not depend on the ICU version.
+ * Throws RangeError if the instant is invalid.
+ */
+export function formatLocalDateTime(instant: Date | string | number): string {
+	const date = instant instanceof Date ? instant : new Date(instant);
+	if (Number.isNaN(date.getTime())) {
+		throw new RangeError(`formatLocalDateTime: not a valid instant: ${String(instant)}`);
+	}
+	const parts = Object.fromEntries(
+		localDateTimeParts.formatToParts(date).map((part) => [part.type, part.value])
+	);
+	return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}`;
+}

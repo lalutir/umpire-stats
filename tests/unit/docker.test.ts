@@ -145,6 +145,39 @@ describe('Dockerfile runtime contract', () => {
 		expect(compose).toMatch(/read_only:\s*true/);
 		expect(compose).toMatch(/dockerfile:\s*Dockerfile\b/);
 	});
+
+	it('reads the client address from X-Forwarded-For behind Caddy (login rate limiting)', () => {
+		const compose = readText('deploy/docker-compose.yml');
+		expect(compose).toMatch(/ADDRESS_HEADER:\s*X-Forwarded-For/);
+		expect(compose).toMatch(/XFF_DEPTH:\s*"1"/);
+		// Caddy replaces the header with the single address Cloudflare reports
+		expect(readText('deploy/Caddyfile')).toMatch(
+			/header_up X-Forwarded-For \{header\.CF-Connecting-IP\}/
+		);
+	});
+
+	it('requires APP_SECRET for the app and keeps the container read-only and non-root', () => {
+		const compose = readText('deploy/docker-compose.yml');
+		expect(compose).toMatch(/APP_SECRET:\s*\$\{APP_SECRET:\?/);
+		expect(compose).toMatch(/no-new-privileges:true/);
+		expect(compose).not.toMatch(/user:\s*["']?(root|0)\b/);
+	});
+
+	it('documents the variables in .env.example', () => {
+		const example = readText('.env.example');
+		for (const name of [
+			'APP_SECRET',
+			'ADDRESS_HEADER',
+			'XFF_DEPTH',
+			'PORT',
+			'HOST',
+			'DATABASE_PATH'
+		]) {
+			expect(example, name).toMatch(new RegExp(`^#? ?${name}=`, 'm'));
+		}
+		expect(example).toMatch(/BACK IT UP/);
+		expect(readText('deploy/.env.example')).toMatch(/^APP_SECRET=$/m);
+	});
 });
 
 describe('.dockerignore', () => {
@@ -179,7 +212,9 @@ describe('.dockerignore', () => {
 			'tsconfig.json',
 			'src',
 			'static',
-			'drizzle'
+			'drizzle',
+			// scripts/build-cli.mjs bundles the owner CLI during `npm run build`
+			'scripts'
 		];
 		for (const path of needed) {
 			expect(existsSync(resolve(root, path)), `${path} exists`).toBe(true);

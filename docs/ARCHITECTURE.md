@@ -34,17 +34,19 @@ src/
     server/
       db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
                      matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts
-      auth/          sessions, password hashing, TOTP, rate limiting
+      auth/          guard.ts (allow-list, classify) + handle.ts (the one default-deny hook), sessions, password
+                     hashing, TOTP, recovery codes, rate limiting from audit_log, login/enrolment flows,
+                     cli.ts (owner creation; relative imports only so the CLI runs outside Vite)
       import/        excel.ts, refassist.ts, shared pipeline
       stats/         pure query/aggregation functions, one file per report
     i18n/nl.ts
     components/
   routes/
-    login/ logout/
+    login/ logout/ setup/totp/
     (app)/           everything behind auth
       matches/ competitions/ teams/ venues/ stats/ import/ settings/
     api/             only what the PWA sync needs
-  hooks.server.ts    session check for every request
+  hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg); the manifest source is src/lib/pwa/manifest.ts
 tests/               unit, integration, e2e
 ```
@@ -55,8 +57,9 @@ Reading: the service worker caches the app shell and the last-viewed lists. Writ
 
 ## Cross-cutting rules
 
-- Auth check in `hooks.server.ts` for every request; allow-list for `/login`, `/healthz`, manifest, icons, service worker (see `docs/decisions/0004-public-routes.md`).
-- All input validated with a schema at the boundary; output encoded by the framework; strict CSP set by Caddy or the app (one place only).
+- Auth check in `hooks.server.ts` for every request, default-deny; exact allow-list for `/login`, `/logout` (POST), `/healthz`, manifest, icons, service worker and the built assets (see `docs/decisions/0004-public-routes.md`). A route-enumeration test fails when a new route is neither allow-listed nor rejected.
+- All input validated with a schema (zod) at the boundary; output encoded by the framework; the strict CSP is set by the app (`kit.csp`, nonce mode), not by Caddy.
+- Pending migrations are applied once when the server starts (the `init` hook, and the owner CLI); a failing migration stops the server.
 - Time: store UTC instants plus the Europe/Amsterdam local date; display in Amsterdam time.
 - Money: integer cents.
 - Statistics are pure functions over query results so they are unit-testable with fixtures.

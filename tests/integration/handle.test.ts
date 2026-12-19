@@ -1,0 +1,342 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHandle } from '../../src/lib/server/auth/handle';
+import { issueSession } from '../../src/lib/server/auth/session';
+import { fakeEvent, fakeResolve, ORIGIN, type FakeEventOptions } from '../helpers/event';
+import { createTestAuth, seedUser, type TestAuth } from '../helpers/auth';
+
+let a: TestAuth;
+const getContext = vi.fn(() => a.ctx);
+beforeEach(() => {
+	a = createTestAuth();
+	getContext.mockClear();
+});
+afterEach(() => a.close());
+
+const HTML = { accept: 'text/html,application/xhtml+xml' };
+
+async function run(options: FakeEventOptions) {
+	const handle = createHandle(getContext);
+	const resolve = fakeResolve();
+	const fake = fakeEvent(options);
+	const response = await handle({ event: fake.event, resolve });
+	return { response, resolve, getContext, ...fake };
+}
+
+/** A session cookie value for a user, at the given level. */
+async function cookieFor(level: 'full' | 'enrol' | 'pending') {
+	const seeded = await seedUser(a.ctx, { totp: level !== 'enrol' });
+	const issued = issueSession(a.ctx.db, a.clock(), {
+		userId: seeded.user.id,
+		state: level === 'full' ? 'active' : 'pending',
+		deviceLabel: null
+	});
+	return { ...seeded, token: issued.token };
+}
+
+describe('open paths', () => {
+	it.each([
+		['GET', '/healthz'],
+		['HEAD', '/healthz'],
+		['POST', '/healthz'],
+		['GET', '/manifest.webmanifest'],
+		['GET', '/icons/pwa-192x192.png'],
+		['GET', '/service-worker.js'],
+		['GET', '/_app/immutable/entry/start.js']
+	])(
+		'%s %s is resolved untouched: no cookie, database or client address lookup',
+		async (method, path) => {
+			const result = await run({ method, path, sessionCookie: 'x'.repeat(43) });
+			expect(result.resolve).toHaveBeenCalledTimes(1);
+			expect(result.response.status).toBe(200);
+			expect(result.cookies.get).not.toHaveBeenCalled();
+			expect(result.cookies.set).not.toHaveBeenCalled();
+			expect(result.getClientAddress).not.toHaveBeenCalled();
+			expect(result.getContext).not.toHaveBeenCalled();
+		}
+	);
+
+	it('does not add cookies or no-store of its own to /healthz', async () => {
+		const { response } = await run({ path: '/healthz' });
+		expect(response.headers.get('set-cookie')).toBeNull();
+		expect(response.headers.get('cache-control')).toBeNull();
+	});
+
+	it('ignores a foreign Origin on an open path (nothing there changes state)', async () => {
+		const { resolve } = await run({
+			method: 'POST',
+			path: '/healthz',
+			headers: { origin: 'https://evil.example' }
+		});
+		expect(resolve).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('not logged in', () => {
+	it('redirects an HTML navigation to /login with 303, remembering the page, and never resolves', async () => {
+		const home = await run({ path: '/', headers: HTML });
+		expect(home.response.status).toBe(303);
+		expect(home.response.headers.get('location')).toBe('/login');
+		expect(home.resolve).not.toHaveBeenCalled();
+
+		const settings = await run({ path: '/settings?tab=1', headers: HTML });
+		expect(settings.response.headers.get('location')).toBe(
+			'/login?redirectTo=%2Fsettings%3Ftab%3D1'
+		);
+		expect(settings.response.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it('answers 401 text for non-HTML requests and for anything under /api', async () => {
+		for (const options of [
+			{ path: '/settings', headers: { accept: 'application/json' } },
+			{ path: '/settings' },
+			{ path: '/api/matches', headers: HTML },
+			{ path: '/api', headers: HTML },
+			{ method: 'POST', path: '/settings', headers: HTML },
+			{ method: 'DELETE', path: '/anything' },
+			{ method: 'OPTIONS', path: '/settings' },
+			{ method: 'GET', path: '/logout', headers: { accept: 'application/json' } }
+		]) {
+			const { response, resolve } = await run(options);
+			expect(response.status, JSON.stringify(options)).toBe(401);
+			expect(response.headers.get('content-type')).toMatch(/^text\/plain/);
+			expect(response.headers.get('cache-control')).toBe('no-store');
+			expect(await response.text()).toBe('Unauthorized');
+			expect(resolve).not.toHaveBeenCalled();
+		}
+	});
+
+	it('treats a //double-slash path like any other protected path, without an open redirect', async () => {
+		const { response, resolve } = await run({ path: '//evil.example/x', headers: HTML });
+		expect(response.status).toBe(303);
+		expect(response.headers.get('location')).toBe('/login');
+		expect(resolve).not.toHaveBeenCalled();
+	});
+
+	it('does not look up a session without a cookie, and treats a bad token as no session', async () => {
+		const none = await run({ path: '/', headers: HTML });
+		expect(none.getContext).not.toHaveBeenCalled();
+		const bad = await run({ path: '/', headers: HTML, sessionCookie: 'not-a-token' });
+		expect(bad.response.status).toBe(303);
+		const unknown = await run({ path: '/', headers: HTML, sessionCookie: 'A'.repeat(43) });
+		expect(unknown.response.status).toBe(303);
+		expect(unknown.resolve).not.toHaveBeenCalled();
+	});
+
+	it('never sets cookies and never reads the client address while denying', async () => {
+		const { cookies, getClientAddress } = await run({ path: '/', headers: HTML });
+		expect(cookies.set).not.toHaveBeenCalled();
+		expect(getClientAddress).not.toHaveBeenCalled();
+	});
+});
+
+describe('login and logout routes', () => {
+	it('serves /login to anyone, with no-store, and puts the session level in locals', async () => {
+		const anonymous = await run({ path: '/login', headers: HTML });
+		expect(anonymous.resolve).toHaveBeenCalledTimes(1);
+		expect(anonymous.response.status).toBe(200);
+		expect(anonymous.response.headers.get('cache-control')).toBe('no-store');
+		expect(anonymous.event.locals).toMatchObject({ level: 'anonymous', user: null, session: null });
+
+		const { token, email } = await cookieFor('full');
+		const full = await run({ path: '/login', sessionCookie: token });
+		expect(full.event.locals.level).toBe('full');
+		expect(full.event.locals.user?.email).toBe(email);
+	});
+
+	it('serves POST /logout in every session state, but not GET /logout', async () => {
+		for (const level of ['full', 'enrol', 'pending'] as const) {
+			const { token } = await cookieFor(level);
+			const post = await run({ method: 'POST', path: '/logout', sessionCookie: token });
+			expect(post.resolve, level).toHaveBeenCalledTimes(1);
+			// GET /logout is not public: without a full session it never reaches a handler (a full
+			// session reaches SvelteKit, which has no GET handler there and answers 405; see the e2e test)
+			if (level !== 'full') {
+				const get = await run({ path: '/logout', headers: HTML, sessionCookie: token });
+				expect(get.resolve, level).not.toHaveBeenCalled();
+			}
+		}
+		const anonymous = await run({ method: 'POST', path: '/logout' });
+		expect(anonymous.resolve).toHaveBeenCalledTimes(1);
+		const anonymousGet = await run({ path: '/logout', headers: HTML });
+		expect(anonymousGet.resolve).not.toHaveBeenCalled();
+	});
+});
+
+describe('CSRF: the Origin header on state-changing requests', () => {
+	it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+		'refuses a foreign Origin on %s with 403',
+		async (method) => {
+			const { token } = await cookieFor('full');
+			for (const path of ['/login', '/logout', '/settings']) {
+				const result = await run({
+					method,
+					path,
+					headers: { origin: 'https://evil.example' },
+					sessionCookie: token
+				});
+				expect(result.response.status, `${method} ${path}`).toBe(403);
+				expect(result.resolve).not.toHaveBeenCalled();
+			}
+		}
+	);
+
+	it("refuses the opaque Origin 'null' (sandboxed frames, some redirects)", async () => {
+		const result = await run({ method: 'POST', path: '/login', headers: { origin: 'null' } });
+		expect(result.response.status).toBe(403);
+		expect(result.resolve).not.toHaveBeenCalled();
+	});
+
+	it('refuses an origin that differs only by scheme, port or sub-domain', async () => {
+		for (const origin of [
+			'http://knhb.example.test',
+			'https://knhb.example.test:8443',
+			'https://sub.knhb.example.test',
+			'https://knhb.example.test.evil.example'
+		]) {
+			const result = await run({ method: 'POST', path: '/login', headers: { origin } });
+			expect(result.response.status, origin).toBe(403);
+		}
+	});
+
+	it('lets the same Origin through, and a request without Origin falls through to the session check', async () => {
+		const same = await run({ method: 'POST', path: '/login', headers: { origin: ORIGIN } });
+		expect(same.resolve).toHaveBeenCalledTimes(1);
+		const none = await run({ method: 'POST', path: '/login' });
+		expect(none.resolve).toHaveBeenCalledTimes(1);
+		// a protected path without Origin: 401 from the session check, not 403
+		const protectedPath = await run({ method: 'POST', path: '/settings' });
+		expect(protectedPath.response.status).toBe(401);
+	});
+
+	it('does not check Origin on GET', async () => {
+		const { token } = await cookieFor('full');
+		const result = await run({
+			path: '/settings',
+			headers: { origin: 'https://evil.example' },
+			sessionCookie: token
+		});
+		expect(result.resolve).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a full session', () => {
+	it('is resolved with no-store and its user in locals', async () => {
+		const { token, email } = await cookieFor('full');
+		const { response, resolve, event } = await run({
+			path: '/settings',
+			headers: HTML,
+			sessionCookie: token
+		});
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(event.locals.user?.email).toBe(email);
+		expect(event.locals.session?.state).toBe('active');
+	});
+
+	it('answers 404 for a path that starts with // (SvelteKit advisory GHSA-pfhg-q3qv-9q6r)', async () => {
+		const { token } = await cookieFor('full');
+		const { response, resolve } = await run({ path: '//evil.example/x', sessionCookie: token });
+		expect(response.status).toBe(404);
+		expect(resolve).not.toHaveBeenCalled();
+	});
+
+	it('needs Origin and X-Requested-With: fetch for state-changing /api requests', async () => {
+		const { token } = await cookieFor('full');
+		const fine = { origin: ORIGIN, 'x-requested-with': 'fetch' };
+		for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+			const ok = await run({ method, path: '/api/matches', headers: fine, sessionCookie: token });
+			expect(ok.resolve, method).toHaveBeenCalledTimes(1);
+
+			const noHeader = await run({
+				method,
+				path: '/api/matches',
+				headers: { origin: ORIGIN },
+				sessionCookie: token
+			});
+			expect(noHeader.response.status, `${method} without header`).toBe(403);
+
+			const wrongHeader = await run({
+				method,
+				path: '/api/matches',
+				headers: { origin: ORIGIN, 'x-requested-with': 'XMLHttpRequest' },
+				sessionCookie: token
+			});
+			expect(wrongHeader.response.status).toBe(403);
+
+			const noOrigin = await run({
+				method,
+				path: '/api/matches',
+				headers: { 'x-requested-with': 'fetch' },
+				sessionCookie: token
+			});
+			expect(noOrigin.response.status, `${method} without Origin`).toBe(403);
+			expect(noOrigin.resolve).not.toHaveBeenCalled();
+		}
+	});
+
+	it('lets GET under /api through without the custom header', async () => {
+		const { token } = await cookieFor('full');
+		const result = await run({ path: '/api/matches', sessionCookie: token });
+		expect(result.resolve).toHaveBeenCalledTimes(1);
+	});
+
+	it('a revoked or expired cookie is anonymous again', async () => {
+		const { token } = await cookieFor('full');
+		a.clock.advance(31 * 24 * 60 * 60_000);
+		const result = await run({ path: '/settings', headers: HTML, sessionCookie: token });
+		expect(result.response.status).toBe(303);
+		expect(result.resolve).not.toHaveBeenCalled();
+	});
+});
+
+describe('a session that is not complete yet', () => {
+	it('TOTP setup pending (enrol): only /setup/totp, /login and /logout; the rest goes to /setup/totp', async () => {
+		const { token } = await cookieFor('enrol');
+		const setup = await run({ path: '/setup/totp', headers: HTML, sessionCookie: token });
+		expect(setup.resolve).toHaveBeenCalledTimes(1);
+		expect(setup.response.headers.get('cache-control')).toBe('no-store');
+		const confirm = await run({ method: 'POST', path: '/setup/totp', sessionCookie: token });
+		expect(confirm.resolve).toHaveBeenCalledTimes(1);
+
+		for (const path of ['/', '/settings', '/matches', '/stats']) {
+			const other = await run({ path, headers: HTML, sessionCookie: token });
+			expect(other.response.status, path).toBe(303);
+			expect(other.response.headers.get('location'), path).toBe('/setup/totp');
+			expect(other.resolve).not.toHaveBeenCalled();
+		}
+		const api = await run({ method: 'POST', path: '/api/matches', sessionCookie: token });
+		expect(api.response.status).toBe(401);
+		const login = await run({ path: '/login', headers: HTML, sessionCookie: token });
+		expect(login.resolve).toHaveBeenCalledTimes(1);
+	});
+
+	it('second factor pending (pending): only /login and /logout, never the app or /setup/totp', async () => {
+		const { token } = await cookieFor('pending');
+		for (const path of ['/', '/settings', '/setup/totp']) {
+			const result = await run({ path, headers: HTML, sessionCookie: token });
+			expect(result.response.status, path).toBe(303);
+			expect(result.resolve).not.toHaveBeenCalled();
+		}
+		const settings = await run({ path: '/settings', headers: HTML, sessionCookie: token });
+		expect(settings.response.headers.get('location')).toBe('/login?redirectTo=%2Fsettings');
+		const login = await run({ path: '/login', headers: HTML, sessionCookie: token });
+		expect(login.resolve).toHaveBeenCalledTimes(1);
+		expect(login.event.locals.level).toBe('pending');
+	});
+});
+
+describe('failing closed', () => {
+	it('lets an error from the session lookup surface instead of serving the page', async () => {
+		const handle = createHandle(() => {
+			throw new Error('auth context is not initialised');
+		});
+		const resolve = fakeResolve();
+		const { event } = fakeEvent({
+			path: '/settings',
+			headers: HTML,
+			sessionCookie: 'A'.repeat(43)
+		});
+		await expect(handle({ event, resolve })).rejects.toThrow('not initialised');
+		expect(resolve).not.toHaveBeenCalled();
+	});
+});

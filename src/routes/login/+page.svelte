@@ -1,0 +1,96 @@
+<script lang="ts">
+	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
+	import { nl } from '$lib/i18n/nl';
+
+	let { data, form } = $props();
+
+	// After a failed submit the action's answer decides which step to show again.
+	const step = $derived(form?.step ?? data.step);
+	const redirectTo = $derived(form?.redirectTo ?? data.redirectTo);
+	const email = $derived(form?.email ?? '');
+	const copy = $derived(step === 'second_factor' ? nl.login.secondFactor : nl.login);
+</script>
+
+<svelte:head>
+	<title>{copy.title} - {nl.app.name}</title>
+</svelte:head>
+
+<main>
+	<h1>{copy.heading}</h1>
+	<p>{copy.intro}</p>
+
+	{#if form?.message}
+		<ErrorSummary
+			problems={[
+				{ field: step === 'second_factor' ? 'login-code' : 'login-email', text: form.message }
+			]}
+		/>
+	{/if}
+
+	{#if step === 'second_factor'}
+		<form method="POST" action="?/code">
+			<input type="hidden" name="redirectTo" value={redirectTo} />
+			<div class="field">
+				<label for="login-code">{nl.login.secondFactor.code}</label>
+				<input
+					id="login-code"
+					name="code"
+					type="text"
+					autocomplete="one-time-code"
+					autocapitalize="characters"
+					autocorrect="off"
+					spellcheck="false"
+					required
+					aria-describedby="login-code-hint"
+				/>
+				<p class="hint" id="login-code-hint">{nl.login.secondFactor.hint}</p>
+			</div>
+			<button class="button block" type="submit">{nl.login.secondFactor.submit}</button>
+		</form>
+		<form method="POST" action="/logout" class="again">
+			<button class="button secondary block" type="submit">{nl.login.secondFactor.restart}</button>
+		</form>
+	{:else}
+		<form method="POST" action="?/password">
+			<input type="hidden" name="redirectTo" value={redirectTo} />
+			<div class="field">
+				<label for="login-email">{nl.login.email}</label>
+				<input
+					id="login-email"
+					name="email"
+					type="email"
+					autocomplete="username"
+					inputmode="email"
+					autocapitalize="none"
+					spellcheck="false"
+					{...email ? { value: email } : {}}
+					required
+				/>
+			</div>
+			<div class="field">
+				<label for="login-password">{nl.login.password}</label>
+				<input
+					id="login-password"
+					name="password"
+					type="password"
+					autocomplete="current-password"
+					required
+				/>
+			</div>
+			<button class="button block" type="submit">{nl.login.submit}</button>
+		</form>
+	{/if}
+
+	<p class="note"><small>{nl.app.tagline}</small></p>
+</main>
+
+<style>
+	.again {
+		margin-top: var(--space);
+	}
+
+	.note {
+		margin-top: calc(var(--space) * 2);
+		color: var(--color-text-muted);
+	}
+</style>

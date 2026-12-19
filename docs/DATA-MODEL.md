@@ -17,14 +17,20 @@
 
 The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment` (metadata only), `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
-Still to come with their own steps: `user` and `session` (auth step), `import_run` and `import_row` (import steps), `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` are plain text columns until the `user` table exists; they get no foreign key then, because SQLite cannot add one without rebuilding the table.
+The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`, 15 tables in all.
+
+Still to come with their own steps: `import_run` and `import_row` (import steps), `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
 
 Every table has `id` (UUID v7 as text), `created_at`, `updated_at` (ISO 8601 UTC, set by default and by the repository) and `deleted_at`.
 
 ## Entities
 
-### user, session
-As in `SECURITY.md`: `user(id, email, password_hash, totp_secret_encrypted, totp_enabled, last_login_at)`, `session(id=hash, user_id, expires_at, last_seen_at, ...)`.
+### user, session, recovery_code
+All three follow the conventions of ADR 0005 (UUID v7 `id`, `created_at`, `updated_at`, `deleted_at`, named CHECKs, `ON DELETE RESTRICT`). Design in `SECURITY.md` and `decisions/0003-auth.md`.
+
+- `user(id, email, password_hash, totp_secret_encrypted, totp_enabled, totp_last_step, last_login_at)`. Email is stored trimmed and lowercase (CHECK) and is unique among live rows. `password_hash` is an argon2id string (CHECK `$argon2id$%`). `totp_secret_encrypted` is AES-256-GCM ciphertext (`v1:` prefix), never the base32 secret. `totp_enabled = 1` requires a secret. `totp_last_step` is the last accepted TOTP time step, used to reject a replayed code. Only the owner CLI creates users.
+- `session(id, user_id, token_hash, state, absolute_expires_at, last_seen_at, device_label)`. `id` is its own UUID v7; `token_hash` is the SHA-256 of the cookie token (64 lowercase hex, unique), the token itself is never stored. `state` is `pending` (password done, 15 minutes) or `active` (second factor done). Idle expiry is computed from `last_seen_at` (30 days), absolute expiry from `absolute_expires_at` (90 days). Revoking or rotating sets `deleted_at`; rows are kept. `device_label` is a coarse label such as "Chrome op Android", never the raw user agent.
+- `recovery_code(id, user_id, code_hash, used_at)`. `code_hash` is a keyed hash (64 hex), unique among live rows. A used code gets `used_at`; regenerating the set soft-deletes the old rows.
 
 ### season
 `id, label ('2026-2027'), start_date, end_date`. The sheet writes `2026/2027`; the importer normalises. Unique on label (format `YYYY-YYYY`, checked). `start_date` and `end_date` are optional local dates.

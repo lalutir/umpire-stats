@@ -40,10 +40,11 @@ describe('CLAUDE.md commands', () => {
 		}
 	});
 
-	it('marks user:create as arriving with the auth step', () => {
-		const line = section.split('\n').find((l) => l.includes('user:create'));
-		expect(line).toMatch(/coming with the auth step/i);
-		expect(scripts['user:create']).toBeUndefined();
+	it('documents user:create now that the auth step has built it, with the container command', () => {
+		const line = section.split('\n').find((l) => l.includes('user:create')) ?? '';
+		expect(line).not.toMatch(/coming with/i);
+		expect(scripts['user:create']).toMatch(/scripts\/create-user\.ts/);
+		expect(line).toContain('node build/scripts/create-user.js');
 	});
 });
 
@@ -69,12 +70,65 @@ describe('ADR 0001 (stack)', () => {
 
 describe('ADR 0004 (public routes)', () => {
 	// CLAUDE.md rule 2: opting a route out of the login needs an ADR.
-	it('is accepted and names every public path of the scaffold', () => {
+	it('is accepted and names every public path, including login and logout', () => {
 		const adr = readText('docs/decisions/0004-public-routes.md');
 		expect(adr).toMatch(/^Status: accepted/m);
-		for (const path of ['/healthz', '/manifest.webmanifest', '/icons/', '/service-worker.js']) {
+		for (const path of [
+			'/healthz',
+			'/manifest.webmanifest',
+			'/icons/',
+			'/service-worker.js',
+			'/_app/',
+			'/login',
+			'/logout'
+		]) {
 			expect(adr, path).toContain(`\`${path}\``);
 		}
+	});
+
+	it('no longer carries the interim exception for the placeholder home page', () => {
+		const adr = readText('docs/decisions/0004-public-routes.md');
+		expect(adr).not.toMatch(/interim exception for the placeholder home page, which (is|stays)/i);
+		expect(adr).toMatch(/`\/logout`[^\n]*`POST` only/);
+	});
+});
+
+describe('ADR 0003 (authentication)', () => {
+	const adr = readText('docs/decisions/0003-auth.md');
+
+	it('records the limits that the owner has to know about', () => {
+		for (const topic of [
+			'First-use window',
+			'No reset flow',
+			'APP_SECRET',
+			'Lockout lives in `audit_log`',
+			'Refusals are coalesced',
+			'Serial login gate'
+		]) {
+			expect(adr, topic).toContain(topic);
+		}
+		// Losing APP_SECRET voids the TOTP secrets and the recovery codes: say it where it is acted on.
+		for (const file of ['docs/DEPLOYMENT.md', 'docs/SECURITY.md', '.env.example']) {
+			expect(readText(file), file).toMatch(/APP_SECRET/);
+		}
+		expect(readText('docs/DEPLOYMENT.md')).toMatch(/Back it up/i);
+	});
+
+	it('says that a sustained probe keeps the owner locked out, and where to read the ways out', () => {
+		// The behaviour itself is pinned in tests/integration/rate-limit.test.ts; here only that the
+		// documents do not go back to promising the owner can never be kept out.
+		expect(adr).toContain('A sustained probe keeps the owner locked out');
+		expect(adr).not.toMatch(/never lock the owner out for good/i);
+		expect(adr).toMatch(/does \*\*not\*\* clear it/);
+
+		const deployment = readText('docs/DEPLOYMENT.md');
+		expect(deployment).toMatch(/renews it/);
+		expect(deployment).toMatch(/different email/i);
+		expect(deployment).toMatch(/block or challenge the source in Cloudflare/);
+
+		expect(readText('docs/SECURITY.md')).toMatch(
+			/Known limit: the first attempt after a lock ends/
+		);
 	});
 });
 
@@ -126,12 +180,22 @@ describe('DATA-MODEL.md (database layer)', () => {
 		return model.slice(start, next === -1 ? undefined : next);
 	};
 
-	it('lists every table the first migration creates under "What exists in the schema"', () => {
-		const sql = readText('drizzle/0000_initial_schema.sql');
-		const tables = [...sql.matchAll(/CREATE TABLE `(\w+)`/g)].map((m) => m[1]);
-		expect(tables).toHaveLength(12);
+	it('lists every table the migrations create under "What exists in the schema"', () => {
+		const tables = ['drizzle/0000_initial_schema.sql', 'drizzle/0002_auth_tables.sql'].flatMap(
+			(file) => [...readText(file).matchAll(/CREATE TABLE `(\w+)`/g)].map((m) => m[1])
+		);
+		expect(tables).toHaveLength(15);
+		expect(tables).toEqual(expect.arrayContaining(['user', 'session', 'recovery_code']));
 		const section = model.match(/## What exists in the schema\n([\s\S]*?)\n## /)?.[1] ?? '';
 		for (const table of tables) expect(section, table).toContain(`\`${table}\``);
+	});
+
+	it('describes the auth tables without storing tokens or plaintext secrets', () => {
+		const auth = sectionOf('user, session, recovery_code');
+		for (const column of ['token_hash', 'totp_secret_encrypted', 'totp_last_step', 'code_hash']) {
+			expect(auth, column).toContain(column);
+		}
+		expect(auth).toMatch(/token itself is never stored/);
 	});
 
 	it('documents the revision reasons of the code (including delete) and the snapshot shape', () => {
