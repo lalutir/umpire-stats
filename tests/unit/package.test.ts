@@ -16,11 +16,21 @@ interface PackageJson {
 
 interface Lockfile {
 	lockfileVersion: number;
-	packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
+	packages: Record<
+		string,
+		{
+			version?: string;
+			resolved?: string;
+			integrity?: string;
+			hasInstallScript?: boolean;
+			libc?: string[];
+		}
+	>;
 }
 
 const pkg = JSON.parse(readText('package.json')) as PackageJson;
 const lock = JSON.parse(readText('package-lock.json')) as Lockfile;
+const installedVersion = (name: string) => lock.packages[`node_modules/${name}`]?.version ?? '';
 
 /** "^2.70.4" -> [2, 70, 4]; also handles "~5.9.3" and "2.70.4". */
 function parseVersion(spec: string): [number, number, number] {
@@ -41,7 +51,9 @@ describe('package.json scripts', () => {
 		'test:e2e',
 		'db:generate',
 		'db:migrate',
-		'icons:generate'
+		'icons:generate',
+		'user:create',
+		'build:cli'
 	])('defines "%s"', (name) => {
 		expect(pkg.scripts[name], name).toBeTruthy();
 	});
@@ -58,6 +70,13 @@ describe('package.json scripts', () => {
 	it('runs unit tests with Vitest and end-to-end tests with Playwright', () => {
 		expect(pkg.scripts.test).toMatch(/vitest run/);
 		expect(pkg.scripts['test:e2e']).toMatch(/playwright test/);
+	});
+
+	it('builds the owner CLI as part of the production build', () => {
+		expect(pkg.scripts.build).toMatch(/vite build/);
+		expect(pkg.scripts.build).toMatch(/build:cli/);
+		expect(pkg.scripts['build:cli']).toMatch(/scripts\/build-cli\.mjs/);
+		expect(pkg.scripts['user:create']).toMatch(/^tsx scripts\/create-user\.ts/);
 	});
 
 	it('uses the Drizzle CLI for migrations', () => {
@@ -109,10 +128,32 @@ describe('stack pins (docs/decisions/0001-stack.md)', () => {
 		expect(parseVersion(pkg.devDependencies['vite'])[0]).toBe(7);
 	});
 
-	it('has not installed zod or valibot yet (deferred to the first server boundary)', () => {
+	// ADR 0001, "Dependencies added by the auth step": each has a one-line reason there.
+	it('has the auth dependencies: argon2 and zod at runtime, tsx and esbuild for the CLI', () => {
+		expect(pkg.dependencies['@node-rs/argon2']).toBeTruthy();
+		expect(pkg.dependencies['zod']).toBeTruthy();
+		expect(pkg.devDependencies['tsx']).toBeTruthy();
+		expect(pkg.devDependencies['esbuild']).toBeTruthy();
+		// One validation library only, and no OTP or QR library (TOTP is on node:crypto).
 		const all = { ...pkg.dependencies, ...pkg.devDependencies };
-		expect(all['zod']).toBeUndefined();
 		expect(all['valibot']).toBeUndefined();
+		for (const name of ['otplib', 'otpauth', 'speakeasy', 'qrcode']) {
+			expect(all[name], name).toBeUndefined();
+		}
+	});
+
+	it('keeps esbuild on the 0.25 copy drizzle-kit already hoists, so there is no extra copy', () => {
+		expect(parseVersion(pkg.devDependencies['esbuild'])).toEqual([0, 25, 12]);
+		expect(parseVersion(installedVersion('esbuild'))[1]).toBe(25);
+	});
+
+	it('explains each auth dependency in ADR 0001', () => {
+		const adr = readText('docs/decisions/0001-stack.md');
+		const section =
+			adr.match(/### Dependencies added by the auth step\n([\s\S]*?)\n### /)?.[1] ?? '';
+		for (const name of ['@node-rs/argon2', 'zod', 'tsx', 'esbuild']) {
+			expect(section, name).toContain(`\`${name}\``);
+		}
 	});
 });
 
@@ -132,9 +173,27 @@ describe('package-lock.json', () => {
 		'@rollup/rollup-linux-x64-gnu',
 		'@esbuild/linux-x64',
 		'@img/sharp-linux-x64',
-		'@img/sharp-libvips-linux-x64'
+		'@img/sharp-libvips-linux-x64',
+		// The Docker image runs on Linux x64 (glibc): argon2 needs this binary to be recorded.
+		'@node-rs/argon2-linux-x64-gnu'
 	])('records the Linux optional binary %s', (name) => {
 		expect(installed(name), name).toBeDefined();
+	});
+
+	// The Docker image is Debian (glibc): the gnu build is the one that gets loaded there.
+	it('records the glibc build of the argon2 binary for Linux x64', () => {
+		expect(installed('@node-rs/argon2-linux-x64-gnu').libc).toEqual(['glibc']);
+	});
+
+	// .npmrc keeps install scripts off (ADR 0001). The password hashing package must work without
+	// them: it ships prebuilt binaries as optional packages and needs no install step.
+	it('does not need an install script for argon2, zod or the optional argon2 binaries', () => {
+		const names = Object.keys(lock.packages).filter((path) =>
+			/node_modules\/(@node-rs\/argon2(-[\w-]+)?|zod)$/.test(path)
+		);
+		expect(names).toContain('node_modules/@node-rs/argon2');
+		expect(names).toContain('node_modules/zod');
+		for (const path of names) expect(lock.packages[path].hasInstallScript, path).toBeFalsy();
 	});
 
 	it('records better-sqlite3 and drizzle-orm', () => {
@@ -151,5 +210,25 @@ describe('package-lock.json', () => {
 			})
 			.map(([path]) => path);
 		expect(bad).toEqual([]);
+	});
+});
+
+// Acceptance criterion: no install scripts are enabled in .npmrc. npm ci runs no third party code
+// (the native modules arrive as prebuilt optional packages), also with the new argon2 dependency.
+describe('.npmrc', () => {
+	const lines = readText('.npmrc')
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith('#'));
+
+	it('keeps ignore-scripts on', () => {
+		expect(lines).toContain('ignore-scripts=true');
+	});
+
+	it('enables no script and no other install hook anywhere', () => {
+		expect(lines.filter((line) => /scripts?\s*=\s*(false|0)/i.test(line))).toEqual([]);
+		expect(
+			lines.filter((line) => /enable-pre-post-scripts|unsafe-perm|foreground-scripts/i.test(line))
+		).toEqual([]);
 	});
 });

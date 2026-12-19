@@ -1,18 +1,42 @@
-import type { RequestEvent } from '@sveltejs/kit';
-import { describe, expect, it, vi } from 'vitest';
-import { handle } from '../../src/hooks.server';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { handle, init } from '../../src/hooks.server';
 
-// The scaffold hook is a pass-through; the auth step replaces it with the session guard (and
-// replaces this test with guard tests). Until then no request may be altered or blocked.
-describe('handle (scaffold placeholder)', () => {
-	it('resolves the event unchanged and returns the response as is', async () => {
-		const event = { url: new URL('http://localhost/') } as RequestEvent;
-		const response = new Response('page', { status: 200 });
-		const resolve = vi.fn().mockResolvedValue(response);
+// The hook file is only wiring: the behaviour lives in src/lib/server/auth/ and is tested in
+// tests/integration/handle.test.ts, start-app.test.ts and the e2e suite. This test keeps the file
+// small and free of side effects, so nothing can sneak a second code path around the guard.
+describe('src/hooks.server.ts', () => {
+	const source = readFileSync(resolve(import.meta.dirname, '../../src/hooks.server.ts'), 'utf8');
 
-		const result = await handle({ event, resolve });
+	it('exports the guard (handle) and the startup hook (init) and nothing else', () => {
+		expect(typeof handle).toBe('function');
+		expect(typeof init).toBe('function');
+		const exported = [...source.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map(
+			(match) => match[1]
+		);
+		expect(exported.sort()).toEqual(['handle', 'init']);
+	});
 
-		expect(resolve).toHaveBeenCalledExactlyOnceWith(event);
-		expect(result).toBe(response);
+	it('only imports the guard factory and the startup helpers from the auth code', () => {
+		const authImports = [...source.matchAll(/from '(\$lib\/server\/auth\/[\w-]+)'/g)].map(
+			(match) => match[1]
+		);
+		expect(authImports.sort()).toEqual(['$lib/server/auth/context', '$lib/server/auth/handle']);
+		expect(source).toMatch(/import \{ createHandle \} from/);
+		expect(source).toMatch(/import \{[^}]*\bstartApp\b[^}]*\} from/);
+	});
+
+	it('builds handle with createHandle and has no side effects at import time', () => {
+		expect(source).toMatch(/export const handle: Handle = createHandle\(getAuthContext\);/);
+		// everything that runs is inside the init function; there are no top-level calls
+		const topLevel = source
+			.split('\n')
+			.filter((line) => /^\w/.test(line) && !/^(import|export|\/\/)/.test(line));
+		expect(topLevel).toEqual([]);
+	});
+
+	it('stays short', () => {
+		expect(source.split('\n').length).toBeLessThan(30);
 	});
 });

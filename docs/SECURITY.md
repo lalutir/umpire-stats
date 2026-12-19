@@ -4,23 +4,26 @@ Single-user app holding personal data (match history, possibly fees and home-rel
 
 ## Authentication
 
-- No public registration. The owner account is created on the server with `npm run user:create -- <email>` (prompts for a password).
-- Passwords: argon2id (`@node-rs/argon2`), minimum 12 characters, checked against a small common-password list.
-- Second factor: TOTP (RFC 6238) required after setup, with one-time recovery codes (hashed). Passkeys (WebAuthn) are a planned upgrade.
-- Sessions: random 256-bit token in an `HttpOnly; Secure; SameSite=Lax` cookie (`__Host-` prefix), only the SHA-256 hash stored server side, idle timeout 30 days, absolute 90 days (PWA on a phone should not log out weekly), rotated on login and on privilege change, revocable from settings.
-- Login rate limiting: per IP and per account, exponential backoff, generic error messages, constant-time comparisons. Failed and successful logins go to `audit_log`.
-- CSRF: SvelteKit origin check on form actions plus `SameSite`; state-changing JSON endpoints require the same origin and a custom header.
+- No public registration. The owner account is created on the server with `npm run user:create -- <email>` (prompts for a password with echo off; in the container see `DEPLOYMENT.md`). No route or form action creates a user; a test enforces that.
+- Passwords: argon2id (`@node-rs/argon2`, m = 19 MiB, t = 2, p = 1), 12 to 256 characters, checked against a small common-password list. An unknown email still costs one hash (dummy hash), so timing does not reveal accounts.
+- Second factor: TOTP (RFC 6238) is mandatory. A password step alone only gives a 15-minute `pending` session; a user without TOTP can reach only `/setup/totp` and `/logout` until the authenticator is confirmed. A code works once (replay is rejected and audited). The TOTP secret is stored AES-256-GCM encrypted under a key derived from `APP_SECRET`. Ten one-time recovery codes are stored as keyed hashes and shown once. Passkeys (WebAuthn) are a planned upgrade.
+- Sessions: random 256-bit token in an `HttpOnly; Secure; SameSite=Lax` cookie named `__Host-session` (`Secure` is set explicitly, so it also works on `http://localhost`), only the SHA-256 hash stored server side, idle timeout 30 days, absolute 90 days (PWA on a phone should not log out weekly), rotated at every step (password, second factor, TOTP enrolment), revocable from settings. Revoked and expired sessions stay in the table (`deleted_at`, timestamps); nothing is purged.
+- Login rate limiting: generic error messages and constant-time comparisons, one argon2 verify per attempt (real or dummy), all checks inside a serial in-process gate. After 5 failures for one account (any address) or from one address (any account), further attempts are refused for `min(15 min, 30 s * 2^(n-5))` from the last failure, also when the password is right. The counters are derived from the append-only `audit_log` (failure rows are never merged; the refusal rows are written at most once per address per minute). The address is stored only as a keyed hash. Known limit: the first attempt after a lock ends is a real guess, and a failing one starts the next lock, so someone who knows the owner's email and keeps sending wrong passwords (one per second is enough, from any address) keeps the account locked for as long as they keep at it; it ends by itself 15 minutes after their last guess. That is a denial of service, not a way in (strong password plus mandatory TOTP). Likewise more than 9 simultaneous login requests make the serial gate refuse the owner until the flood stops. Ways out and the reasoning: `decisions/0003-auth.md` and `DEPLOYMENT.md` (blocking the source at Cloudflare, or logging in under a different email, because the counter belongs to the email text).
+- Audit: every login success, password failure, second-factor failure, rate-limited attempt, recovery-code use, logout, session revoke, TOTP enrolment and recovery-code regeneration writes one `audit_log` row, never with a password, code or token.
+- CSRF: SvelteKit's origin check on form posts (left at its default), plus the hook rejects any non-GET request whose `Origin` is not the app's own origin; state-changing JSON requests under `/api` also need `X-Requested-With: fetch`. Logout and session revoke are POST only.
+- Request guard: `hooks.server.ts` is default-deny. Only the paths in `decisions/0004-public-routes.md` are reachable without a session, matched exactly; everything else gets a redirect to `/login` (HTML navigations) or 401. Paths starting with `//` are refused (SvelteKit advisory GHSA-pfhg-q3qv-9q6r).
 
 ## Transport and edge
 
 - Cloudflare SSL mode **Full (strict)** with a Cloudflare Origin CA certificate on Caddy; "Always use HTTPS", HSTS on.
 - The origin accepts 443 only from Cloudflare IP ranges (DigitalOcean Cloud Firewall, not ufw: Docker bypasses ufw for published ports). SSH only from your own IP, key-only.
 - Caddy trusts the client IP from `CF-Connecting-IP` only because the firewall guarantees traffic comes from Cloudflare. If the firewall rule is ever loosened, that header can be forged and IP rate limiting becomes unreliable.
+- The app reads the client address from `X-Forwarded-For` through adapter-node (`ADDRESS_HEADER=X-Forwarded-For`, `XFF_DEPTH=1` in `deploy/docker-compose.yml`), so it takes the last address Caddy added. Caddy must send exactly one value there (`CF-Connecting-IP`); that chain has not been tested against real Cloudflare traffic. If the header is wrong or missing, all clients fall into one address bucket and the per-account limit still holds.
 - Optional extra gate: Cloudflare Access (free for up to 50 users) in front of the whole hostname. It adds a second login in front of the app. Test the PWA service worker and offline sync carefully if you enable it.
 
 ## Headers
 
-Set in one place (Caddy): `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` minimal, `Cross-Origin-Opener-Policy: same-origin`, and a strict CSP (`default-src 'self'`; SvelteKit nonces/hashes for inline scripts). `robots.txt` disallows everything, and pages send `X-Robots-Tag: noindex`.
+Caddy sets `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` minimal and `Cross-Origin-Opener-Policy: same-origin`. The **app, not Caddy, sets the Content-Security-Policy**, in one place (`kit.csp` in `svelte.config.js`, nonce mode), so the nonce and the policy cannot drift apart; Caddy must not add a second CSP header (a test checks the Caddyfile). The policy has `default-src 'self'`, nonce-based `script-src`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` and `frame-ancestors 'none'`, with no `unsafe-inline` and no `unsafe-eval` in any directive. One exception is a hash: SvelteKit's route announcer element carries an inline `style` attribute that the framework generates, which is allowed through `style-src-attr` with `unsafe-hashes` and the SHA-256 of exactly that value (a test recomputes it from SvelteKit's source, so an upgrade that changes it fails loudly). Login and authenticated responses also send `Cache-Control: no-store`. `robots.txt` disallows everything, and pages send `X-Robots-Tag: noindex`.
 
 ## Data protection
 
@@ -40,7 +43,8 @@ Lockfile committed, `npm ci` in CI and Docker, Dependabot weekly, `npm audit --o
 - [ ] DO Cloud Firewall: 443 from Cloudflare only, 22 from your IP only, 80 closed
 - [ ] SSH password login disabled, root login disabled, unattended-upgrades on
 - [ ] TOTP enabled on the owner account and recovery codes stored in a password manager
-- [ ] Login rate limit verified by test
-- [ ] Every route returns 302/401 without a session (automated test enumerates routes)
-- [ ] CSP has no `unsafe-inline`/`unsafe-eval`
+- [ ] `APP_SECRET` (at least 32 characters) set in `deploy/.env` and backed up outside the server; losing it voids the stored TOTP secrets and recovery codes
+- [x] Login rate limit verified by test
+- [x] Every route returns 303/401 without a session (automated test enumerates routes)
+- [x] CSP has no `unsafe-inline`/`unsafe-eval`
 - [ ] Backup restored into a scratch droplet at least once

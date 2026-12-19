@@ -48,3 +48,11 @@ export type AttachmentSource = (typeof ATTACHMENT_SOURCES)[number];
 /** Why a match_revision row was written. A soft delete is 'delete', an undo is 'restore'. */
 export const REVISION_REASONS = ['create', 'edit', 'delete', 'restore', 'import'] as const;
 export type RevisionReason = (typeof REVISION_REASONS)[number];
+
+/**
+ * State of a login session. 'pending' means the password was accepted but the second factor (or
+ * the TOTP enrolment) is still to come: it lives for minutes and opens nothing but the second
+ * step. 'active' is the long-lived session that is only minted after TOTP (docs/decisions/0003).
+ */
+export const SESSION_STATES = ['pending', 'active'] as const;
+export type SessionState = (typeof SESSION_STATES)[number];

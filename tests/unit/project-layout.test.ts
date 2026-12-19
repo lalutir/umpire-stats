@@ -7,7 +7,7 @@ const exists = (path: string) => existsSync(resolve(root, path));
 const isDirectory = (path: string) => exists(path) && statSync(resolve(root, path)).isDirectory();
 
 // Folder layout from docs/ARCHITECTURE.md. Route folders for later steps only hold a .gitkeep:
-// no stub login or match pages.
+// no stub match pages. The auth step added the login, logout and setup routes and the settings page.
 describe('folder layout', () => {
 	it.each([
 		'src/lib/server/db',
@@ -41,6 +41,16 @@ describe('folder layout', () => {
 		'src/service-worker.ts',
 		'src/routes/healthz/+server.ts',
 		'src/routes/(app)/+page.svelte',
+		'src/routes/(app)/+layout.server.ts',
+		'src/routes/(app)/settings/+page.server.ts',
+		'src/routes/login/+page.server.ts',
+		'src/routes/logout/+server.ts',
+		'src/routes/setup/totp/+page.server.ts',
+		'src/lib/server/auth/guard.ts',
+		'src/lib/server/auth/handle.ts',
+		'src/lib/server/auth/cli.ts',
+		'scripts/create-user.ts',
+		'scripts/build-cli.mjs',
 		'static/icons/icon.svg'
 	])('has the file %s', (path) => {
 		expect(exists(path), path).toBe(true);
@@ -52,7 +62,8 @@ describe('folder layout', () => {
 	});
 
 	it('serves /healthz from outside the (app) group, the home page from inside it', () => {
-		// The (app) group is where the auth step puts its session guard; health checks stay public.
+		// The (app) group re-checks the session level (defence in depth behind the hook); health
+		// checks stay public.
 		expect(exists('src/routes/healthz/+server.ts')).toBe(true);
 		expect(exists('src/routes/(app)/healthz')).toBe(false);
 		expect(exists('src/routes/+page.svelte')).toBe(false);

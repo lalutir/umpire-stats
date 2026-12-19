@@ -50,6 +50,14 @@ export function nullOrInList(name: string, values: readonly string[]): string {
 	return `(${column(name)} IS NULL OR ${column(name)} IN (${quoteList(values)}))`;
 }
 
+/** Lower-case hexadecimal text of exactly `length` characters (a SHA-256 or HMAC digest is 64). */
+export function hexDigest(name: string, length: number): string {
+	const c = column(name);
+	if (!Number.isInteger(length) || length < 1)
+		throw new Error(`Invalid length in a CHECK: ${length}`);
+	return `(typeof(${c}) = 'text' AND length(${c}) = ${length} AND ${c} NOT GLOB '*[^0-9a-f]*')`;
+}
+
 /** Text in the shape YYYY-MM-DDTHH:MM:SS[.fff]Z that is also a real date and time. */
 export function isoUtc(name: string): string {
 	const c = column(name);

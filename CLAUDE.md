@@ -28,7 +28,7 @@ Keep current as the app grows (the `/implement` run log below is not a substitut
 - DB: `npm run db:generate`, `npm run db:migrate` (read `DATABASE_PATH` from the shell, default `./data/app.db`; Vite dev does not load `.env` into the process environment)
 - Custom SQL migration (triggers and the like): `npm run db:generate -- --custom --name=<name>`. SQL with `DROP TABLE`, `DROP COLUMN` or `DELETE FROM` needs a `-- allow-destructive: <reason>` comment (checked by a test); a rebuild of a referenced table must be applied through `migrateDatabase()`, see ADR 0005
 - PWA icons: `npm run icons:generate` (regenerates `static/icons/*.png` from `static/icons/icon.svg`)
-- Create the owner account: `npm run user:create -- <email>` (coming with the auth step; there is no public sign-up)
+- Create the owner account: `npm run user:create -- <email>` (asks for the password with echo off, needs a terminal; there is no public sign-up; in the container: `node build/scripts/create-user.js <email>`, see `docs/DEPLOYMENT.md`)
 
 ## Conventions
 
@@ -286,3 +286,112 @@ Each question went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/database-layer` (gitignored). Base commit: `34e6b1fd729d92a9fa25bd1441102b410ebaec50`.
 <!-- implement:run:database-layer:end -->
+
+<!-- implement:run:add-authentication:start -->
+### Add authentication: owner login (argon2id + mandatory TOTP), server-side sessions, rate limiting, default-deny guard, CSP and CSRF (add-authentication)
+
+2026-12-19, branch `implement/add-authentication`, base branch `main`, base commit `eaaacfbc0625255a154d8d70f52824f8534c9fe0`.
+
+### Request
+
+> Add authentication as specified in docs/SECURITY.md and docs/decisions/0003-auth.md: login page in Dutch, argon2id passwords, mandatory TOTP with hashed one-time recovery codes and a setup flow after first login, server-side sessions with hashed tokens in a __Host- HttpOnly Secure SameSite=Lax cookie, rotation on login, idle and absolute expiry, a settings page that lists and revokes sessions, per-IP and per-account login rate limiting with backoff reading the client IP from X-Forwarded-For, audit_log entries for every login, failure, logout and TOTP change, logout, and an owner-creation CLI "npm run user:create -- <email>" that prompts for the password (there must be no public registration route). Enforce auth in hooks.server.ts for every request with an explicit allow-list (login, logout, /healthz, manifest, icons, service worker, static assets) so new routes are protected by default. Set the Content-Security-Policy in SvelteKit (nonce/hash based, no unsafe-inline or unsafe-eval) plus CSRF protection. Tests: an automated test that enumerates every route in the app and asserts it redirects or returns 401 without a session; brute-force lockout; cookie flags; session fixation; TOTP replay rejected; expired session rejected.
+
+### What was built
+
+The whole authentication layer on top of the database layer: migration 0002 (`user`, `session`, `recovery_code`), argon2id passwords, in-house TOTP with an encrypted secret and hashed one-time recovery codes, server-side sessions in a `__Host-` cookie, per-IP and per-account login lockout, `audit_log` writes, Dutch login, second-factor, TOTP setup and settings pages, and the owner CLI. `hooks.server.ts` is now a default-deny guard with an exact allow-list, so the home page is no longer public. The Content-Security-Policy is set by SvelteKit (nonce mode) and CSRF checks are added. The server applies pending migrations at start and refuses to start in production with a missing, short or `change-me` `APP_SECRET`. There is no registration route, no reset flow and no QR code.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.3): one `/login` route for both factors, three additive tables, lockout derived from the append-only `audit_log`, one pure guard plus `createHandle`, an esbuild-bundled CLI.
+- Idiomatic, rejected: about 100 files for the same coverage, and a separate second-factor route breaks the exact ADR 0004 allow-list match.
+- Robust, rejected: extra throttle table with purge logic and the largest scope, too much for a single-owner app.
+- Charge-before-verify attempt rows, rejected: new audit action and changed lockout semantics; an in-process serial login gate fixes the race with less code.
+- Synchronous argon2 `verifySync`, rejected: blocks the event loop on every attempt.
+- One audit row per refused request, rejected: unbounded growth under attack; refusals are coalesced.
+
+### How it works
+
+Start at `docs/decisions/0003-auth.md` and `docs/decisions/0004-public-routes.md`, then `src/lib/server/auth/handle.ts`.
+
+- `src/hooks.server.ts`: the `init` hook runs `startApp()` (config check, `migrateDatabase()` from `./drizzle`); `handle` is `createHandle(getAuthContext)`.
+- `guard.ts` classifies paths; `PUBLIC_PATHS` equals the ADR 0004 table (a test pins both). `handle.ts` order: open paths pass untouched; foreign `Origin` is refused; the session cookie resolves into `event.locals.level` (anonymous, pending, enrol, full); `/login` and POST `/logout` are served to anyone; everything else needs a full session (303 to `/login` for HTML, 401 otherwise); partial sessions reach only second-factor, `/setup/totp` and logout; `//` paths are 404; state-changing `/api` requests need the same Origin and `X-Requested-With: fetch`.
+- Sessions: 256-bit token, only the SHA-256 hash is stored, cookie `__Host-` with HttpOnly, Secure, SameSite=Lax, Path=/. The token rotates on password success, TOTP success and TOTP enrolment. Idle 30 days, absolute 90 days, pending (password-only) 15 minutes. Revoking soft-deletes the row.
+- `/login` handles email and password, then a TOTP or recovery code. A user without TOTP is sent to `/setup/totp` (manual key plus `otpauth://` link, 10 recovery codes shown once). `/settings` lists and revokes sessions and regenerates recovery codes (needs a current TOTP code).
+- Lockout: five failures, then a refusal of `min(15 min, 30 s * 2^(n-5))` counted from the last failure, per account and per IP, even for the right password. Counters come from `audit_log`; client IP via `event.getClientAddress()` (compose sets `ADDRESS_HEADER=X-Forwarded-For`, `XFF_DEPTH=1`), stored only as a keyed hash. TOTP is RFC 6238 on `node:crypto` with the last used step stored (replay rejected); the secret is AES-256-GCM encrypted with a key derived from `APP_SECRET`.
+- CSP lives in `svelte.config.js` (`kit.csp`, nonce mode, no `unsafe-inline` or `unsafe-eval`); one `style-src-attr` hash covers SvelteKit's route announcer and is pinned by a test. Caddy sets no CSP.
+- CLI: `scripts/create-user.ts` (`npm run user:create`, via tsx) and `build/scripts/create-user.js` (bundled by `scripts/build-cli.mjs`, part of `npm run build`) share `src/lib/server/auth/cli.ts`.
+
+### Files
+
+36 tracked files modified, 3 deleted (`.gitkeep`) and 63 new files (git); nothing staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `drizzle/0002_auth_tables.sql`, `drizzle/meta/{0002_snapshot,_journal}.json` | new, modified | additive migration: `user`, `session`, `recovery_code` |
+| `src/lib/server/db/{schema,checks}.ts`, `src/lib/{enums,time}.ts` | modified | three tables, checks, enums, Amsterdam date-time formatting |
+| `src/lib/server/auth/*.ts` (18 modules) | new | config, password, TOTP, recovery, session, rate limit, audit, users, login, enrolment, guard, handle, context, CLI core |
+| `src/hooks.server.ts`, `src/app.d.ts`, `src/app.html`, `svelte.config.js` | modified | init and handle hooks, typed locals, no inline style, CSP |
+| `src/routes/{login,logout,setup/totp}`, `src/routes/(app)/{+layout*,settings}` | new | Dutch pages and actions; POST-only logout |
+| `src/lib/components/{ErrorSummary,RecoveryCodes}.svelte`, `src/lib/i18n/nl.ts`, `src/app.css` | new, modified | accessible forms and all Dutch strings |
+| `scripts/{create-user.ts,build-cli.mjs}`, `package.json`, `package-lock.json` | new, modified | CLI, `build:cli`, `user:create`; adds `@node-rs/argon2`, `zod`, dev `tsx`, `esbuild` |
+| `Dockerfile`, `deploy/docker-compose.yml`, `.env.example`, `deploy/.env.example`, `playwright.config.ts` | modified | prod deps comment, `ADDRESS_HEADER`/`XFF_DEPTH`, env docs, fresh e2e database, fewer workers |
+| `docs/{SECURITY,DATA-MODEL,ARCHITECTURE,DEPLOYMENT}.md`, `docs/decisions/{0001,0003,0004}-*.md`, `README.md`, `CLAUDE.md` | modified | allow-list, lockout, CSP owner, create-user command, `APP_SECRET` backup |
+| `tests/unit` (11 new), `tests/integration` (12 new), `tests/e2e` (4 new), `tests/helpers` (3 new) and 9 updated test files | new, modified | route enumeration, lockout, cookies, fixation, replay, expiry, CSP, CLI bundle, e2e |
+
+### How to run and test
+
+Setup: `npm ci`, once `npx playwright install chromium`. Run on Windows, Node 22.23.1, npm 10.9.8, `APP_SECRET` unset (final tree, test stage run 2).
+
+- `npm run lint`: exit 0. `npm run check`: 912 files, 0 errors, 0 warnings.
+- `npm test`: exit 0, 51 files, 1170 tests. `npm run build`: exit 0, writes `build/scripts/create-user.js`.
+- `npm run test:e2e`: 37 passed on the production build with a fresh temp database.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities. `npm run db:generate`: no schema changes, `drizzle/` unchanged.
+- Mutation checks at build time (five: accept `/loginx`, drop the foreign-Origin rule, drop the TOTP compare-and-set, skip the dummy verify, drop the action filter) each failed the matching tests; files restored byte-identical.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Six small fixes to the auth pages and styles; e2e selector updated for one string |
+| Backend | engineering-skills:senior-backend | no | Refusal rows coalesce per IP, not per typed email; non-form POSTs return 400 instead of 500; a third fix was reverted (premise did not hold) |
+| Data and migrations | engineering-advanced-skills:database-designer | no | Migration 0002 is additive and safe; dropped a redundant predicate that scanned all login audit rows (query only) |
+| DevOps | docker-development:docker-development | no | No defect; image contract simulated without Docker; three comment and doc corrections |
+| Security | security-review | no | No finding at confidence 8 or higher; no code change |
+| Simplicity | simplify | no (single pass, not the 4-agent fan-out) | Duplication removed in auth modules and routes, no behaviour change |
+
+### Verification
+
+- Verified: the commands above; all acceptance criteria are mapped to tests (route enumeration, lockout, cookie flags, fixation, TOTP replay, expiry, CSP header, CSRF, no registration route, CLI bundle). Test confidence: high (ledger).
+- NOT verified: Docker image build and read-only non-root run, Linux `npm ci` with the `@node-rs/argon2` binary (only recorded in the lockfile and pinned by a test), the real Caddy and Cloudflare `X-Forwarded-For` chain, a real authenticator app, CI (runs neither build nor e2e; `ci.yml` unchanged), non-Chromium browsers, installed-PWA behaviour, real phones and screen readers, timing side channels (only `timingSafeEqual` use is pinned).
+
+### Review
+
+- Round 1 (correctness, maintainability, risk; engineering-skills:code-reviewer, karpathy-coder:karpathy-check, engineering-skills:adversarial-reviewer): 18 findings, one confirmed major (F15). A sustained wrong-guess probe keeps the owner locked out while the ADR claimed otherwise. Fixed by making ADR 0003 and `docs/DEPLOYMENT.md` state it and pinning it with sustained-probe tests; the property itself is accepted, not removed.
+- Round 2 (same lenses): 21 findings, none confirmed. Open, minor: `/_app/` is an open prefix and a remote request can choose its own pathname (latent, remote functions unused); a form POST with an expired or revoked session gets a bare English 401; the break-glass SQL in `docs/DEPLOYMENT.md` is not runnable as written; a fresh checkout needs `APP_SECRET` for `npm run dev` and this is undocumented; a missing client address becomes one shared IP bucket; the production start-up refusal is untested at the hook; session activation is written three times; `session.ts` mixes concerns and stores a Dutch device label; stale statements in docs.
+- Open, nit: two names for the database handle type, duplicated test helpers, tests that pin source text, hard-coded error colours, `reset-db.mjs` deletes whatever `DATABASE_PATH` names, failure rows never coalesce and the IPv6 key is the full address, no upgrade test of migration 0002 on a populated database.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- No reset flow: if the authenticator, recovery codes or `APP_SECRET` are lost the owner is locked out; a `user:reset-totp` CLI is a follow-up. Back up `APP_SECRET`.
+- The first-use window between `user:create` and the first login stays open (mitigated by the 12-character password, lockout and audit rows; recorded in ADR 0003).
+- Recovery-code regeneration added to settings; zod chosen for validation; no QR dependency; rate-limit state derived from `audit_log`; the CLI is bundled to JS for the image.
+- Multiple users are possible in the schema, but only the CLI creates one.
+
+### Honesty flags
+
+- Restarts 1 (cause not recorded in the ledger; the test stage ran twice, the second run includes the sustained-probe tests from fix 1). Debug attempts 0, degraded none, caveats none.
+- Ledger and git differ: the ledger lists `.claude/runs/add-authentication/*.md` as changed, but `.claude/runs/` is gitignored, so audit notes and `pr-body.md` are not in the diff. Its test list omits files git has (`auth-routes`, `non-form-requests`, `client-info`, `constant-time`, `ui-strings`, three `tests/helpers`, `tests/e2e/{helpers,reset-db}`). Git is trusted. The ledger assumes 10-minute pending sessions; the code and ADR 0003 say 15 minutes.
+- The ledger invocation contains `--gate-plan` while `flags.gate_plan` is false; whether a plan gate ran is not established here.
+- Dependencies were added with npm 11 (npm 10 rewrites existing lockfile entries); recorded in ADR 0001. The CSP has one `style-src-attr` `unsafe-hashes` entry for SvelteKit's announcer; no `unsafe-inline`.
+- Needs owner awareness: lockout cap of 15 minutes still allows about 100 TOTP guesses a day for someone who knows the password; the in-process login gate assumes one process and refuses the owner while more than 9 login requests are in flight; vitest prints a harmless "Cannot find base config file ./.svelte-kit/tsconfig.json" warning because the worktree sits inside the main checkout.
+
+### Reproduce
+
+```
+/implement --gate-plan Add authentication as specified in docs/SECURITY.md and docs/decisions/0003-auth.md: login page in Dutch, argon2id passwords, mandatory TOTP with hashed one-time recovery codes and a setup flow after first login, server-side sessions with hashed tokens in a __Host- HttpOnly Secure SameSite=Lax cookie, rotation on login, idle and absolute expiry, a settings page that lists and revokes sessions, per-IP and per-account login rate limiting with backoff reading the client IP from X-Forwarded-For, audit_log entries for every login, failure, logout and TOTP change, logout, and an owner-creation CLI "npm run user:create -- <email>" that prompts for the password (there must be no public registration route). Enforce auth in hooks.server.ts for every request with an explicit allow-list (login, logout, /healthz, manifest, icons, service worker, static assets) so new routes are protected by default. Set the Content-Security-Policy in SvelteKit (nonce/hash based, no unsafe-inline or unsafe-eval) plus CSRF protection. Tests: an automated test that enumerates every route in the app and asserts it redirects or returns 401 without a session; brute-force lockout; cookie flags; session fixation; TOTP replay rejected; expired session rejected.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/add-authentication` (gitignored). Base commit: `eaaacfbc0625255a154d8d70f52824f8534c9fe0`.
+<!-- implement:run:add-authentication:end -->

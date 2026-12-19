@@ -13,6 +13,11 @@ services:
       ORIGIN: https://knhb-statistieken.lalutir.com
       DATABASE_PATH: /data/app.db
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in deploy/.env}
+      # Behind Caddy the client address is the last value of X-Forwarded-For (Caddy overwrites the
+      # header with CF-Connecting-IP). adapter-node reads these two for event.getClientAddress(),
+      # which the login rate limiting uses. See docs/DEPLOYMENT.md.
+      ADDRESS_HEADER: X-Forwarded-For
+      XFF_DEPTH: "1"
       TZ: Europe/Amsterdam
     volumes:
       - appdata:/data

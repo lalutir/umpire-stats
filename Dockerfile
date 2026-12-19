@@ -5,7 +5,7 @@
 # (a volume), runs as a non-root user, and the root filesystem may be read-only. The app writes
 # only to /data and /tmp.
 
-# Stage 1: production dependencies only (better-sqlite3, drizzle-orm).
+# Stage 1: production dependencies only (better-sqlite3, drizzle-orm, @node-rs/argon2, zod).
 FROM node:22-bookworm-slim AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
@@ -38,7 +38,9 @@ RUN mkdir -p /data && chown node:node /data
 COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
-# SQL migrations; applied by the database step.
+# SQL migrations, found relative to WORKDIR (./drizzle). The server applies the pending ones when
+# it starts (a failing migration stops it) and the owner CLI (build/scripts/create-user.js, built
+# by `npm run build`) applies them before it creates a user.
 COPY drizzle ./drizzle
 
 # Application files stay root-owned and read-only for the node user.
