@@ -14,6 +14,9 @@ import { match, matchGrade, matchRevision } from './schema';
 /** The transaction handle drizzle passes to db.transaction(). */
 export type DbTransaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
+/** What the repository writes functions accept: the connection, or a transaction in progress. */
+export type Database = AppDatabase | DbTransaction;
+
 /** Bump when the shape of snapshot_json changes, so old revisions stay readable. */
 export const SNAPSHOT_VERSION = 1;
 

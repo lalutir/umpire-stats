@@ -12,6 +12,11 @@ services:
       NODE_ENV: production
       ORIGIN: https://knhb-statistieken.lalutir.com
       DATABASE_PATH: /data/app.db
+      # Original PDFs of imports, next to the database on the same volume (docs/DEPLOYMENT.md).
+      ATTACHMENTS_DIR: /data/attachments
+      # adapter-node refuses request bodies above 512 kB by default; a batch of PDFs is larger.
+      # Must stay above MAX_TOTAL_BYTES in src/lib/server/import/limits.ts.
+      BODY_SIZE_LIMIT: 80M
       APP_SECRET: ${APP_SECRET:?set APP_SECRET in deploy/.env}
       # Behind Caddy the client address is the last value of X-Forwarded-For (Caddy overwrites the
       # header with CF-Connecting-IP). adapter-node reads these two for event.getClientAddress(),

@@ -13,4 +13,9 @@ mkdir -p "$DEST"
 docker run --rm -v "$VOLUME":/data:ro -v "$DEST":/out alpine:3 sh -c \
   "apk add --no-cache sqlite >/dev/null && sqlite3 /data/app.db \"VACUUM INTO '/out/app-$STAMP.db'\" && gzip /out/app-$STAMP.db"
 
+# Original PDFs of imports live next to the database but are not in the Litestream replica. They are
+# stored under their SHA-256 and never change, so copying the new ones is enough (no overwrite, no prune).
+docker run --rm -v "$VOLUME":/data:ro -v "$DEST":/out alpine:3 sh -c \
+  "if [ -d /data/attachments ]; then mkdir -p /out/attachments && cp -a -n /data/attachments/. /out/attachments/; fi"
+
 echo "Wrote $DEST/app-$STAMP.db.gz"

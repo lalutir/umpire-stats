@@ -19,6 +19,9 @@ import {
 	DISCIPLINES,
 	FORM_VERSIONS,
 	GRADE_SOURCES,
+	IMPORT_ROW_STATUSES,
+	IMPORT_RUN_STATUSES,
+	IMPORT_SOURCES,
 	MATCH_ROLES,
 	MATCH_SCOPES,
 	MATCH_SOURCES,
@@ -37,6 +40,7 @@ import {
 	jsonArrayOrObject,
 	jsonObject,
 	nullOrInList,
+	nullableHexDigest,
 	nullableIsoDate,
 	nullableIsoUtc,
 	numberAtLeast,
@@ -489,5 +493,111 @@ export const recoveryCode = sqliteTable(
 		checkOf('recovery_code_used_at_valid', nullableIsoUtc('used_at')),
 		uniqueIndex('recovery_code_hash_live').on(t.codeHash).where(whereLive),
 		index('recovery_code_user_id_idx').on(t.userId)
+	]
+);
+
+/**
+ * A spelling of a person's name that belongs to a person: what the alias review screen records, so
+ * the next import resolves the same spelling without asking. One alias belongs to one person
+ * (unique among live rows), compared on the normalised form (src/lib/names.ts).
+ */
+export const personAlias = sqliteTable(
+	'person_alias',
+	{
+		...baseColumns(),
+		personId: text('person_id')
+			.notNull()
+			.references(() => person.id, restrict),
+		/** The spelling as written in the source. */
+		alias: text('alias').notNull(),
+		normalizedAlias: text('normalized_alias').notNull()
+	},
+	(t) => [
+		timestampsCheck('person_alias'),
+		uniqueIndex('person_alias_normalized_live').on(t.normalizedAlias).where(whereLive),
+		index('person_alias_person_id_idx').on(t.personId)
+	]
+);
+
+/**
+ * One import: an upload of PDFs, or one spreadsheet. It is created when the files are parsed
+ * ('previewed') and stays when it is applied, discarded or undone: runs are never removed (triggers,
+ * migration 0003). `decisions_json` records what the owner decided at confirmation.
+ */
+export const importRun = sqliteTable(
+	'import_run',
+	{
+		...baseColumns(),
+		source: text('source').notNull(),
+		status: text('status').notNull().default('previewed'),
+		/** Set when the run is one file (a spreadsheet); NULL for an upload of several PDFs. */
+		filename: text('filename'),
+		fileSha256: text('file_sha256'),
+		startedAt: text('started_at').notNull(),
+		finishedAt: text('finished_at'),
+		rowsTotal: integer('rows_total').notNull().default(0),
+		rowsCreated: integer('rows_created').notNull().default(0),
+		rowsUpdated: integer('rows_updated').notNull().default(0),
+		rowsSkipped: integer('rows_skipped').notNull().default(0),
+		rowsFailed: integer('rows_failed').notNull().default(0),
+		/** The user id; plain text like match_revision.changed_by. */
+		createdBy: text('created_by'),
+		decisionsJson: text('decisions_json')
+	},
+	(t) => [
+		timestampsCheck('import_run'),
+		checkOf('import_run_source_valid', inList('source', IMPORT_SOURCES)),
+		checkOf('import_run_status_valid', inList('status', IMPORT_RUN_STATUSES)),
+		checkOf('import_run_started_at_valid', isoUtc('started_at')),
+		checkOf('import_run_finished_at_valid', nullableIsoUtc('finished_at')),
+		checkOf('import_run_file_sha256_valid', nullableHexDigest('file_sha256', 64)),
+		checkOf(
+			'import_run_counts_valid',
+			intAtLeast('rows_total', 0),
+			intAtLeast('rows_created', 0),
+			intAtLeast('rows_updated', 0),
+			intAtLeast('rows_skipped', 0),
+			intAtLeast('rows_failed', 0)
+		),
+		checkOf('import_run_decisions_json_valid', jsonObject('decisions_json', { nullable: true })),
+		index('import_run_status_idx').on(t.status),
+		index('import_run_started_at_idx').on(t.startedAt)
+	]
+);
+
+/**
+ * One raw row of an import: one PDF, or one spreadsheet row. `raw_json` is what was read and is
+ * kept forever; it never changes (trigger). `result_json` is the journal of what applying the row
+ * wrote, which is what an undo walks back.
+ */
+export const importRow = sqliteTable(
+	'import_row',
+	{
+		...baseColumns(),
+		runId: text('run_id')
+			.notNull()
+			.references(() => importRun.id, restrict),
+		/** Sheet name for spreadsheets; NULL for PDFs. */
+		sheet: text('sheet'),
+		/** 1-based position in the upload or sheet. */
+		rowNo: integer('row_no').notNull(),
+		/** A stable key of the source row: the SHA-256 of a PDF, the external_id of a sheet row. */
+		sourceKey: text('source_key'),
+		rawJson: text('raw_json').notNull(),
+		status: text('status').notNull().default('pending'),
+		matchId: text('match_id').references(() => match.id, restrict),
+		/** Short machine code plus text, for a failed row. */
+		error: text('error'),
+		resultJson: text('result_json')
+	},
+	(t) => [
+		timestampsCheck('import_row'),
+		checkOf('import_row_row_no_valid', intAtLeast('row_no', 1)),
+		checkOf('import_row_status_valid', inList('status', IMPORT_ROW_STATUSES)),
+		checkOf('import_row_raw_json_valid', jsonObject('raw_json')),
+		checkOf('import_row_result_json_valid', jsonArrayOrObject('result_json', { nullable: true })),
+		index('import_row_run_id_idx').on(t.runId),
+		index('import_row_source_key_idx').on(t.sourceKey),
+		index('import_row_match_id_idx').on(t.matchId)
 	]
 );

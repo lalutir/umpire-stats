@@ -40,10 +40,13 @@ const TABLES = [
 	'attachment',
 	'audit_log',
 	'competition',
+	'import_row',
+	'import_run',
 	'match',
 	'match_grade',
 	'match_revision',
 	'person',
+	'person_alias',
 	'recovery_code',
 	'season',
 	'session',
@@ -55,7 +58,7 @@ const TABLES = [
 ];
 
 describe('tables', () => {
-	it('are exactly the fifteen tables of the database and auth layers', () => {
+	it('are exactly the eighteen tables of the database, auth and import layers', () => {
 		const names = (
 			t.sqlite
 				.prepare(

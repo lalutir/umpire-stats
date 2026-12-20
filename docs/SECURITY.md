@@ -33,6 +33,16 @@ Caddy sets `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Refe
 - Personal data (Excel, RefAssist exports) never enters git; `.gitignore` and `.claude/settings.json` enforce this.
 - The app is private personal software, but it still processes personal data of others (names of fellow umpires, teams). Keep it to what is needed for the statistics, do not publish it, and delete nothing silently (see data policy).
 
+## Uploaded files
+
+The only upload is the feedback PDF import (`/import`, behind the login like every route).
+
+- Limits are enforced before anything is parsed: 300 files, 2 MB each, 64 MB in total, `%PDF` header and at most 6 pages; the server refuses larger bodies (`BODY_SIZE_LIMIT`).
+- A file is only read for text and font information with `pdfjs-dist` (no rendering, no scripts run). A file that cannot be read is recorded as failed and nothing of it is imported.
+- Originals are stored on the data volume under their SHA-256 (`pdf/ab/cd/<sha256>.pdf`). The uploader's file name never becomes part of a path; it is kept only as text (control characters removed, at most 200 characters) and escaped when shown.
+- The attachments folder is outside `static/` and no route serves it. Whenever a download route is added it must sit behind the session check and send `Content-Disposition: attachment`.
+- Import runs, confirmations and undos are written to the audit log (`import.applied`, `import.discarded`, `import.undone`).
+
 ## Dependency and supply chain
 
 Lockfile committed, `npm ci` in CI and Docker, Dependabot weekly, `npm audit --omit=dev` in CI, minimal dependency list, pinned base images by digest or tag.
