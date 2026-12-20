@@ -181,10 +181,12 @@ describe('DATA-MODEL.md (database layer)', () => {
 	};
 
 	it('lists every table the migrations create under "What exists in the schema"', () => {
-		const tables = ['drizzle/0000_initial_schema.sql', 'drizzle/0002_auth_tables.sql'].flatMap(
-			(file) => [...readText(file).matchAll(/CREATE TABLE `(\w+)`/g)].map((m) => m[1])
-		);
-		expect(tables).toHaveLength(15);
+		const tables = [
+			'drizzle/0000_initial_schema.sql',
+			'drizzle/0002_auth_tables.sql',
+			'drizzle/0003_import_pipeline.sql'
+		].flatMap((file) => [...readText(file).matchAll(/CREATE TABLE `(\w+)`/g)].map((m) => m[1]));
+		expect(tables).toHaveLength(18);
 		expect(tables).toEqual(expect.arrayContaining(['user', 'session', 'recovery_code']));
 		const section = model.match(/## What exists in the schema\n([\s\S]*?)\n## /)?.[1] ?? '';
 		for (const table of tables) expect(section, table).toContain(`\`${table}\``);
@@ -223,6 +225,44 @@ describe('DATA-MODEL.md (database layer)', () => {
 		const line = model.split('\n').find((l) => l.startsWith('- **Enums**')) ?? '';
 		for (const scope of [...COMPETITION_SCOPES, ...MATCH_SCOPES]) {
 			expect(line, scope).toContain(`\`${scope}\``);
+		}
+	});
+});
+
+describe('ADR 0006 (import pipeline)', () => {
+	const adr = readText('docs/decisions/0006-import-pipeline.md');
+
+	it('is accepted and says what was not verified', () => {
+		expect(adr).toMatch(/^Status: accepted/m);
+		expect(adr).toMatch(/## Not verified/);
+		expect(adr).toMatch(/not been run on the owner's real PDFs/);
+	});
+
+	it('names the rules the importer follows', () => {
+		for (const rule of [
+			'rolled back',
+			'savepoint',
+			'never half-imported',
+			'Cards are never written',
+			'BODY_SIZE_LIMIT',
+			'UndoBlockedError',
+			'import.applied'
+		]) {
+			expect(adr, rule).toContain(rule);
+		}
+	});
+
+	it('is backed by the files it names', () => {
+		const named: Array<[mention: string, file: string]> = [
+			['execute.ts', 'src/lib/server/import/execute.ts'],
+			['extract.ts', 'src/lib/server/import/pdf/extract.ts'],
+			['limits.ts', 'src/lib/server/import/limits.ts'],
+			['0003_import_pipeline', 'drizzle/0003_import_pipeline.sql'],
+			['0004_import_raw_rows_kept', 'drizzle/0004_import_raw_rows_kept.sql']
+		];
+		for (const [mention, file] of named) {
+			expect(adr, mention).toContain(mention);
+			expect(existsSync(resolve(root, file)), file).toBe(true);
 		}
 	});
 });

@@ -15,6 +15,15 @@
 <header class="bar">
 	<nav aria-label={nl.nav.label}>
 		<a href={resolve('/')} aria-current={here === '/' ? 'page' : undefined}>{nl.nav.home}</a>
+		<a href={resolve('/import')} aria-current={here.startsWith('/import') ? 'page' : undefined}>
+			{nl.nav.import}
+		</a>
+		<a
+			href={resolve('/matches/cards-missing')}
+			aria-current={here === '/matches/cards-missing' ? 'page' : undefined}
+		>
+			{nl.nav.cards}
+		</a>
 		<a href={resolve('/settings')} aria-current={here === '/settings' ? 'page' : undefined}>
 			{nl.nav.settings}
 		</a>

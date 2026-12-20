@@ -3,15 +3,20 @@
 // and its revision commit together or not at all. Nothing here deletes a row: "delete" sets
 // deleted_at. Reads live in match-queries.ts.
 //
-// Known limitation: functions take the top-level AppDatabase, not a transaction handle, so they
-// cannot yet be composed in an outer transaction. The importer step widens this (ADR 0005).
+// Every function takes the connection or a transaction handle (Database). Given a transaction, the
+// write nests as a savepoint: a failure rolls back that write only, and the caller's transaction
+// decides about the rest. The importer uses this to make one import run one transaction.
 
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type { RevisionReason } from '../../enums';
 import { amsterdamDate, nowIso } from '../../time';
 import { isUuidV7 } from '../../uuid';
-import type { AppDatabase } from './client';
-import { recordRevision, type DbTransaction, type RevisionContext } from './revisions';
+import {
+	recordRevision,
+	type Database,
+	type DbTransaction,
+	type RevisionContext
+} from './revisions';
 import { match, matchGrade } from './schema';
 
 export type MatchRow = typeof match.$inferSelect;
@@ -63,6 +68,8 @@ export interface WriteOptions {
 	now?: () => string;
 	/** Recorded in match_revision.changed_by (the user id, once there is a user table). */
 	changedBy?: string | null;
+	/** Reason of the revision, instead of the usual one for the call ('import' for the importer). */
+	reason?: RevisionReason;
 }
 
 const NOT_EDITABLE = new Set<string>(['id', 'createdAt', 'updatedAt', 'deletedAt']);
@@ -149,8 +156,13 @@ function resolveDates(
 	return result;
 }
 
+/** Only a transaction handle has rollback(); the connection does not. */
+function isTransaction(db: Database): db is DbTransaction {
+	return typeof (db as { rollback?: unknown }).rollback === 'function';
+}
+
 function write<T>(
-	db: AppDatabase,
+	db: Database,
 	options: WriteOptions,
 	run: (tx: DbTransaction, context: RevisionContext) => T
 ): T {
@@ -158,6 +170,8 @@ function write<T>(
 		now: (options.now ?? nowIso)(),
 		changedBy: options.changedBy ?? null
 	};
+	// Inside a transaction a nested transaction is a savepoint.
+	if (isTransaction(db)) return db.transaction((tx) => run(tx, context));
 	return db.transaction((tx) => run(tx, context), { behavior: 'immediate' });
 }
 
@@ -182,7 +196,7 @@ function loadLiveMatch(tx: DbTransaction, id: string): MatchRow {
  * is not a UUID v7, or a bad kickoff.
  */
 export function createMatch(
-	db: AppDatabase,
+	db: Database,
 	input: NewMatchInput,
 	options: WriteOptions = {}
 ): MatchRow {
@@ -212,7 +226,7 @@ export function createMatch(
 			})
 			.returning()
 			.get();
-		recordRevision(tx, inserted.id, 'create', context);
+		recordRevision(tx, inserted.id, options.reason ?? 'create', context);
 		return inserted;
 	});
 }
@@ -223,7 +237,7 @@ export function createMatch(
  * ignored. Throws InvalidMatchError for a field that cannot be edited (id, timestamps).
  */
 export function updateMatch(
-	db: AppDatabase,
+	db: Database,
 	id: string,
 	patch: MatchPatch,
 	options: WriteOptions = {}
@@ -251,13 +265,13 @@ export function updateMatch(
 			.where(eq(match.id, id))
 			.returning()
 			.get();
-		recordRevision(tx, id, 'edit', context);
+		recordRevision(tx, id, options.reason ?? 'edit', context);
 		return updated;
 	});
 }
 
 function setDeletedAt(
-	db: AppDatabase,
+	db: Database,
 	id: string,
 	deleted: boolean,
 	reason: RevisionReason,
@@ -272,18 +286,18 @@ function setDeletedAt(
 			.where(eq(match.id, id))
 			.returning()
 			.get();
-		recordRevision(tx, id, reason, context);
+		recordRevision(tx, id, options.reason ?? reason, context);
 		return updated;
 	});
 }
 
 /** Sets deleted_at ('delete' revision). The row and its grades stay. Already deleted: no-op. */
-export function softDeleteMatch(db: AppDatabase, id: string, options: WriteOptions = {}): MatchRow {
+export function softDeleteMatch(db: Database, id: string, options: WriteOptions = {}): MatchRow {
 	return setDeletedAt(db, id, true, 'delete', options);
 }
 
 /** Clears deleted_at ('restore' revision). Not deleted: no-op. */
-export function restoreMatch(db: AppDatabase, id: string, options: WriteOptions = {}): MatchRow {
+export function restoreMatch(db: Database, id: string, options: WriteOptions = {}): MatchRow {
 	return setDeletedAt(db, id, false, 'restore', options);
 }
 
@@ -322,7 +336,7 @@ function loadLiveGrade(tx: DbTransaction, matchId: string, source: GradeRow['sou
  * writes nothing.
  */
 export function setGrade(
-	db: AppDatabase,
+	db: Database,
 	matchId: string,
 	input: GradeInput,
 	options: WriteOptions = {}
@@ -345,7 +359,7 @@ export function setGrade(
 				})
 				.returning()
 				.get();
-			recordRevision(tx, matchId, 'edit', context);
+			recordRevision(tx, matchId, options.reason ?? 'edit', context);
 			return created;
 		}
 
@@ -363,7 +377,7 @@ export function setGrade(
 			.where(eq(matchGrade.id, existing.id))
 			.returning()
 			.get();
-		recordRevision(tx, matchId, 'edit', context);
+		recordRevision(tx, matchId, options.reason ?? 'edit', context);
 		return updated;
 	});
 }
@@ -373,7 +387,7 @@ export function setGrade(
  * with deleted_at set; a later setGrade adds a new row. Returns null when there was no live grade.
  */
 export function softDeleteGrade(
-	db: AppDatabase,
+	db: Database,
 	matchId: string,
 	source: GradeRow['source'],
 	options: WriteOptions = {}
@@ -388,7 +402,7 @@ export function softDeleteGrade(
 			.where(eq(matchGrade.id, existing.id))
 			.returning()
 			.get();
-		recordRevision(tx, matchId, 'edit', context);
+		recordRevision(tx, matchId, options.reason ?? 'edit', context);
 		return updated;
 	});
 }

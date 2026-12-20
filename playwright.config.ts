@@ -8,6 +8,8 @@ const port = 4178;
 const origin = `http://127.0.0.1:${port}`;
 // Never ./data. Removed before every run by tests/e2e/reset-db.mjs.
 const databasePath = join(tmpdir(), 'knhb-statistieken-e2e.db');
+// Originals of imported PDFs. Hash-addressed, so leftovers of an earlier run are harmless.
+const attachmentsDir = join(tmpdir(), 'knhb-statistieken-e2e-attachments');
 
 // Set before the config is exported: the test workers read the same values to seed users into the
 // same database and to encrypt their TOTP secrets with the server's key.
@@ -49,6 +51,9 @@ export default defineConfig({
 			HOST: '127.0.0.1',
 			ORIGIN: origin,
 			DATABASE_PATH: databasePath,
+			ATTACHMENTS_DIR: attachmentsDir,
+			// Like the Docker image: the default of 512 kB is too small for a batch of PDFs.
+			BODY_SIZE_LIMIT: '80M',
 			APP_SECRET: E2E_APP_SECRET,
 			// Like the Docker deployment behind Caddy: the client address is the last value of
 			// X-Forwarded-For. Tests send a different one per test, so the per-IP login limits of

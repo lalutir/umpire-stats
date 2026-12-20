@@ -29,8 +29,10 @@ Alternative to the Origin certificate: build Caddy with the `caddy-dns/cloudflar
 Three independent layers:
 
 1. **Litestream** (container in the compose file) streams the SQLite WAL to a DigitalOcean Space. Create a Space `knhb-statistieken-backup` in AMS3, enable **versioning**, create a Spaces access key limited to that bucket, put the values in `deploy/.env`. Do not configure lifecycle rules that expire objects.
-2. **`deploy/backup.sh`**: dated, consistent local snapshots in `/var/backups/knhb-statistieken`, never pruned (a few MB per year). Add a cron entry: `15 3 * * * /opt/knhb-statistieken/deploy/backup.sh`. `deploy.sh` also runs it before every update.
+2. **`deploy/backup.sh`**: dated, consistent local snapshots in `/var/backups/knhb-statistieken`, never pruned (a few MB per year). It also copies the original import PDFs (`/data/attachments`, see below) next to them, without overwriting or pruning. Add a cron entry: `15 3 * * * /opt/knhb-statistieken/deploy/backup.sh`. `deploy.sh` also runs it before every update.
 3. **Droplet backups** from DigitalOcean (whole-machine safety net).
+
+**Imported originals.** The PDFs of imports are stored on the data volume in `/data/attachments` (`ATTACHMENTS_DIR`), named after their SHA-256. Litestream replicates only the database, so these files are covered by `backup.sh` and the droplet backups, not by the Space. Everything read from a PDF is also in the database (`import_row.raw_json`), so a lost original loses the file, not the data. `BODY_SIZE_LIMIT=80M` (Dockerfile and compose file) lets an upload of many PDFs through adapter-node, which refuses more than 512 kB by default; keep it above `MAX_TOTAL_BYTES` in `src/lib/server/import/limits.ts` (a test checks).
 
 Plus the in-app full export (CSV/JSON including deleted rows and revisions), which you should download occasionally and keep in your own storage.
 

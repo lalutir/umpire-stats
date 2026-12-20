@@ -27,7 +27,9 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=3000 \
     HOST=0.0.0.0 \
-    DATABASE_PATH=/data/app.db
+    DATABASE_PATH=/data/app.db \
+    ATTACHMENTS_DIR=/data/attachments \
+    BODY_SIZE_LIMIT=80M
 WORKDIR /app
 
 # The data directory must belong to the runtime user before it becomes a volume, so a fresh

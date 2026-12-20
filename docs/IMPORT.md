@@ -24,11 +24,11 @@ file/paste  ->  parse (source specific)  ->  normalise  ->  match to existing  -
                                                                                      (dry run)
 ```
 
-1. **Parse**: a source-specific parser turns the file into raw rows. Raw rows are stored in `import_row.raw_json` and kept forever.
+1. **Parse**: a source-specific parser turns the file into raw rows. Raw rows are stored in `import_row.raw_json` and kept forever (database triggers refuse to change or delete them).
 2. **Normalise**: dates to ISO and Europe/Amsterdam, team and venue names to canonical records via `team_alias` and a venue lookup, competition and season resolved or flagged as "new".
 3. **Match**: a row matches an existing match by `(source, external_id)` first, otherwise by a natural key (`local_date`, home team, away team, competition). Matches found are updated only for empty fields unless the user chooses "overwrite".
 4. **Preview**: the UI shows counts (new / update / unchanged / failed) and every row that needs a decision (unknown team, ambiguous match, suspicious date). Nothing is written yet.
-5. **Confirm and write** in one transaction per import run, with a `match_revision` per change and an `import_run` summary.
+5. **Confirm and write** in one transaction per import run, with a `match_revision` per change and an `import_run` summary. The preview is the same code run inside a transaction that is rolled back, so it cannot disagree with the write (ADR 0006).
 6. **Undo**: an import run can be reverted by soft-deleting what it created and restoring revisions it changed. Nothing is physically removed.
 
 Idempotency test (must exist): importing the same file twice yields zero new rows the second time.
@@ -46,15 +46,21 @@ Idempotency test (must exist): importing the same file twice yields zero new row
 - Importing the unchanged sheet twice yields zero changes. Importing the sheet after adding rows at the end yields only the new rows.
 - Verification: after import, recomputed match count, card totals and per-source averages must equal the sheet's `Totaal` values, except where the sheet's own formula is wrong (see layout doc); the test documents each known exception.
 
-## Feedback PDF import (primary going forward)
+## Feedback PDF import (built, `docs/decisions/0006-import-pipeline.md`)
 
-1. Upload one or many PDFs (drag and drop, or share to the PWA from a phone). Each file is hashed; a file with a known hash is skipped (idempotent) and the original is stored as an `attachment`.
-2. Parse the text layer (see `FORMS.md`): header fields, the people line, and the selected option per item (the bold option). Compute item scores and the 10-scale grade; reject and report PDFs that are not one of the known forms.
-3. Identify the match: `(start datetime, home team, away team)`. Create it if unknown, otherwise attach the form to the existing match and flag mismatching header facts.
-4. Preview with per-file status, then write: one `match_grade` per form with item scores, free text, submitted_at, author and attachment; derive discipline `indoor` when the venue is a hall.
-5. **Linking to the Excel rows**: for matches that already exist from the Excel import (which has no dates), propose a match by season, partner name and grades (e.g. the self grade, coach grade and the card counts) and require confirmation. A PDF's grades must equal the sheet's grade or the preview shows the difference.
-6. Names of other people (partner, coach, team staff) become `person` records via the same alias review screen.
-Tests use anonymised PDFs generated in code or checked-in synthetic PDFs, never the owner's real files.
+Open `/import`, choose one or many PDFs (a phone's file picker works; up to 300 files, 2 MB each) and press "Voorbeeld maken".
+
+1. Each file is hashed and read (text layer, see `FORMS.md`): header fields, the people block, and the selected (bold) option per item. Item scores and the 10-scale grade are computed. A file that is not one of the known forms, is a scan, is damaged, or has an item without exactly one selected option becomes a **failed row** with a reason (`not_a_pdf`, `unreadable`, `unknown_form`, `option_missing`, ...). It is never half-imported: no attachment, match, grade or person. Every file, failed or not, is kept as an `import_row` with what was read.
+2. Readable originals are stored under their hash in the attachments folder (`ATTACHMENTS_DIR`); the `attachment` row is created on confirmation.
+3. The preview runs the real import and rolls it back. It shows, per file, what will happen (added, updated, skipped, already imported, failed) and why, and per match: new or existing, veld/zaal, cards unknown, warnings (unknown discipline, differing header facts between forms, shoot-out result).
+4. The match is identified by `(start, home team, away team)`; unknown means a new match (`source = 'refassist_pdf'`, `status = 'played'`, scope `national`, season from the date, competition = the printed class), known means the forms are added to it and only empty fields are filled. One `match_grade` per form: item scores keyed by item code, free text, `submitted_at`, author, original attached. Discipline: a bracket starting with `Hal` is **indoor**, containing `veld` is **outdoor**, anything else stays empty and is flagged. **Cards stay unknown (NULL), never 0**; `/matches/cards-missing` lists those matches, to fill in or to set "geen kaarten".
+5. **Names**: partner and coach become `person` records, teams `team` records. A name that looks like an existing one is offered as "same as ..." in the preview; the default is a new record; a choice is remembered as an alias (`person_alias`, `team_alias`).
+6. **Linking to Excel rows**: for a match not found by key, existing matches of the same season without a start time (the Excel rows) are offered, ranked by partner and by grades that agree, with a table of both grades and the cards from the sheet. The default is always a new match; linking needs the owner's choice. When a grade of the same source differs, both numbers are shown and the existing one is kept unless "vervangen" is chosen.
+7. **Confirm** writes everything in one transaction (one savepoint per match), with a `match_revision` (reason `import`) per change and an `audit_log` row. **Re-uploading the same PDF changes nothing** (the file is reported as already imported, and the run is closed at once); the same form re-exported with other bytes but the same scores adds nothing either.
+8. **Undo** on the run page hides what the run added and puts back what it filled or replaced; teams and people remain. It refuses when a match of the run was changed since (for example cards were entered), so nothing the owner typed is hidden.
+
+Tests use PDFs generated in code (`tests/helpers/refassist-pdf.ts`), never the owner's real files. To compare the reader with real files, run `npm run pdf:check -- <folder>`: it prints one line per file and a summary (counts per kind, template, season, discipline), with no names unless `--names`.
+
 
 ## RefAssist import
 

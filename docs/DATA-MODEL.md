@@ -15,11 +15,11 @@
 
 ## What exists in the schema
 
-The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment` (metadata only), `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
+The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
-The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`, 15 tables in all.
+The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`: 18 tables in all.
 
-Still to come with their own steps: `import_run` and `import_row` (import steps), `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
+Still to come with their own steps: `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
 
 Every table has `id` (UUID v7 as text), `created_at`, `updated_at` (ISO 8601 UTC, set by default and by the repository) and `deleted_at`.
 
@@ -47,7 +47,10 @@ The competition record for statistics is the class without poule (`Jongens O14 -
 `id, name, city, country, distance_km_from_home (optional), external_ref`.
 
 ### person
-`id, display_name, normalized_name, notes`. Partner umpires; unique-ish on normalized name with a merge tool.
+`id, display_name, normalized_name, notes`. Partner umpires and coaches; unique-ish on normalized name with a merge tool. `normalized_name` is the name without case, accents and extra spaces (`normalizeName` in `src/lib/names.ts`).
+
+### person_alias
+`id, person_id, alias, normalized_alias`. Another spelling of a person, learned from a choice in the import preview. `normalized_alias` is unique among live rows, so one spelling points at one person.
 
 ### match
 ```
@@ -94,16 +97,21 @@ one live row per (competition_id, season_id, source): unique where deleted_at IS
 The importer detects an international tournament (same competition and season) whose rows share one typed `Cijfer` and creates one `tournament_grade` instead of per-match grades; `match.legacy_overall_grade` still keeps what the sheet showed. Statistics count a tournament grade once per tournament, never once per match.
 
 ### attachment
-`id, sha256, filename, mime, size_bytes, stored_path, source ('refassist_pdf'|'excel'|'manual'|'other')`. `sha256` is unique among live rows. Original PDFs and spreadsheets are kept forever on the data volume (hash-addressed, included in backups and in the full export). Content is personal data of the owner and others: never in git, never served without login.
+`id, sha256, filename, mime, size_bytes, stored_path, source ('refassist_pdf'|'excel'|'manual'|'other')`. `sha256` is unique among live rows. Original PDFs and spreadsheets are kept forever on the data volume (hash-addressed under `ATTACHMENTS_DIR`, `pdf/ab/cd/<sha256>.pdf`; copied by `deploy/backup.sh`, not part of the Litestream replica, included in the full export). The row is created when an import is confirmed; undoing the import soft deletes it. Content is personal data of the owner and others: never in git, never served without login.
 
 ### match_revision
 `id, match_id, revision_no, snapshot_json, changed_by, reason ('create'|'edit'|'delete'|'restore'|'import')`. `created_at` is the time of the change. `revision_no` is 1, 2, 3... per match and unique per match.
 
-`snapshot_json` is `{"version":1,"match":{...},"grades":[...]}`: the full `match` row and all its `match_grade` rows, including soft-deleted grades (flagged by `deleted_at`), keyed by SQL column name. `reason`: `create` for a new match, `edit` for a field change or any grade change (add, change, soft-delete), `delete` for a soft delete, `restore` for an undo, `import` is reserved for the importer. A no-op edit writes no revision. The revision is written in the same transaction as the change.
+`snapshot_json` is `{"version":1,"match":{...},"grades":[...]}`: the full `match` row and all its `match_grade` rows, including soft-deleted grades (flagged by `deleted_at`), keyed by SQL column name. `reason`: `create` for a new match, `edit` for a field change or any grade change (add, change, soft-delete), `delete` for a soft delete, `restore` for an undo, `import` is used by the importers for every change they make (including restoring a match an undone run had hidden). A no-op edit writes no revision. The revision is written in the same transaction as the change.
 
 ### import_run / import_row
-`import_run(id, source, filename, file_sha256, started_at, finished_at, rows_total, rows_created, rows_updated, rows_skipped, rows_failed)`;
-`import_row(id, run_id, sheet, row_no, raw_json, status, match_id, error)`. Raw rows kept forever.
+`import_run(id, source ('excel'|'refassist'|'refassist_pdf'), status ('previewed'|'applied'|'discarded'|'undone'), filename, file_sha256, started_at, finished_at, rows_total, rows_created, rows_updated, rows_skipped, rows_failed, created_by, decisions_json)`. `filename` and `file_sha256` are set for a one-file source (a spreadsheet) and empty for an upload of several PDFs. `decisions_json` is what the owner chose in the preview.
+
+`import_row(id, run_id, sheet, row_no, source_key, raw_json, status ('pending'|'duplicate'|'failed'|'created'|'updated'|'skipped'|'undone'), match_id, error, result_json)`. One row per file (PDF) or sheet row. `source_key` is the SHA-256 of a PDF. `raw_json` is what was read and never changes; `result_json` is the journal an undo walks back.
+
+Raw rows are kept forever: triggers reject DELETE and replacing INSERT on both tables, and any change to `run_id`, `sheet`, `row_no`, `source_key` and `raw_json` of a row.
+
+For the PDF source the match is found by `(kickoff_at, home_team_id, away_team_id)` and stored with `external_id = 'pdf:' + first 32 hex digits of SHA-256(kick-off instant, normalised home, normalised away)`. The season of an imported match is the one containing its local date: 1 August to 31 July (`seasonLabelForDate`), created when new.
 
 ### audit_log
 `id, user_id, action, entity, entity_id, detail_json, ip_hash`; `created_at` is the time of the event. Append-only: triggers reject UPDATE, DELETE and an INSERT that would replace a row.

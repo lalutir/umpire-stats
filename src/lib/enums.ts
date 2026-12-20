@@ -56,3 +56,32 @@ export type RevisionReason = (typeof REVISION_REASONS)[number];
  */
 export const SESSION_STATES = ['pending', 'active'] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
+
+/** Where an import run reads from. A match's own `source` has its own list (MATCH_SOURCES). */
+export const IMPORT_SOURCES = ['excel', 'refassist', 'refassist_pdf'] as const;
+export type ImportSource = (typeof IMPORT_SOURCES)[number];
+
+/**
+ * Life of an import run. 'previewed': parsed and stored, nothing written to the match tables yet.
+ * 'applied': written (also set at once when there was nothing to write). 'discarded': the preview
+ * was dropped. 'undone': an applied run was reverted (soft deletes and restores, nothing removed).
+ */
+export const IMPORT_RUN_STATUSES = ['previewed', 'applied', 'discarded', 'undone'] as const;
+export type ImportRunStatus = (typeof IMPORT_RUN_STATUSES)[number];
+
+/**
+ * Status of one raw import row. 'pending': read fine, waits for the confirmation. 'duplicate': the
+ * file or row was imported before. 'failed': unreadable or not a known form, with an error.
+ * 'created' and 'updated': the run wrote a new match or changed an existing one. 'skipped': read
+ * fine and left alone on purpose. 'undone': the run was reverted.
+ */
+export const IMPORT_ROW_STATUSES = [
+	'pending',
+	'duplicate',
+	'failed',
+	'created',
+	'updated',
+	'skipped',
+	'undone'
+] as const;
+export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];

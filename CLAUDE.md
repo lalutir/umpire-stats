@@ -28,6 +28,7 @@ Keep current as the app grows (the `/implement` run log below is not a substitut
 - DB: `npm run db:generate`, `npm run db:migrate` (read `DATABASE_PATH` from the shell, default `./data/app.db`; Vite dev does not load `.env` into the process environment)
 - Custom SQL migration (triggers and the like): `npm run db:generate -- --custom --name=<name>`. SQL with `DROP TABLE`, `DROP COLUMN` or `DELETE FROM` needs a `-- allow-destructive: <reason>` comment (checked by a test); a rebuild of a referenced table must be applied through `migrateDatabase()`, see ADR 0005
 - PWA icons: `npm run icons:generate` (regenerates `static/icons/*.png` from `static/icons/icon.svg`)
+- Check the feedback PDF reader on a folder of files, no database: `npm run pdf:check -- <folder> [--names] [--csv <file>]` (prints a table and a summary; names of people and teams only with `--names`)
 - Create the owner account: `npm run user:create -- <email>` (asks for the password with echo off, needs a terminal; there is no public sign-up; in the container: `node build/scripts/create-user.js <email>`, see `docs/DEPLOYMENT.md`)
 
 ## Conventions

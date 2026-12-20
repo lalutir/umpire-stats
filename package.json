@@ -20,12 +20,14 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"icons:generate": "pwa-assets-generator",
+		"pdf:check": "tsx scripts/check-pdfs.ts",
 		"user:create": "tsx scripts/create-user.ts"
 	},
 	"dependencies": {
 		"@node-rs/argon2": "^2.2.2",
 		"better-sqlite3": "^13.2.0",
 		"drizzle-orm": "^0.45.4",
+		"pdfjs-dist": "6.5.438",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

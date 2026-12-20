@@ -19,7 +19,10 @@ export const AUDIT_ACTIONS = {
 	sessionRevoked: 'auth.session.revoked',
 	totpEnrolled: 'auth.totp.enrolled',
 	recoveryCodesRegenerated: 'auth.recovery_codes.regenerated',
-	userCreated: 'auth.user.created'
+	userCreated: 'auth.user.created',
+	importApplied: 'import.applied',
+	importDiscarded: 'import.discarded',
+	importUndone: 'import.undone'
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

@@ -29,6 +29,8 @@ export const nl = {
 	nav: {
 		label: 'Hoofdmenu',
 		home: 'Start',
+		import: 'Importeren',
+		cards: 'Kaarten',
 		settings: 'Instellingen',
 		logout: 'Uitloggen',
 		skipToContent: 'Naar de inhoud'
@@ -113,5 +115,223 @@ export const nl = {
 		deviceOn: 'op',
 		deviceUnknown: 'Onbekend apparaat',
 		unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+	},
+	import: {
+		title: 'Importeren',
+		heading: 'Feedbackformulieren importeren',
+		intro:
+			'Kies een of meer PDF-formulieren uit RefAssist. Je ziet eerst een voorbeeld. Pas als je bevestigt wordt er iets opgeslagen.',
+		upload: {
+			label: 'PDF-bestanden',
+			hint: 'Je kunt meerdere bestanden tegelijk kiezen. Elk bestand mag maximaal 2 MB zijn.',
+			submit: 'Voorbeeld maken',
+			noFiles: 'Kies minstens één PDF-bestand.',
+			tooMany: 'Je kunt maximaal {max} bestanden tegelijk uploaden.',
+			tooLarge: '{name} is groter dan {mb} MB.',
+			tooBig: 'Alle bestanden samen zijn groter dan {mb} MB.',
+			failed: 'Het uploaden is niet gelukt. Probeer het opnieuw.',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+		},
+		recent: {
+			heading: 'Eerdere imports',
+			none: 'Nog geen imports.',
+			open: 'Bekijken',
+			filesOne: '1 bestand',
+			filesMany: '{count} bestanden'
+		},
+		cardsLinkNone: 'Alle wedstrijden hebben kaartaantallen.',
+		cardsLinkOne: 'Kaartaantallen invullen: 1 wedstrijd',
+		cardsLinkMany: 'Kaartaantallen invullen: {count} wedstrijden',
+		status: {
+			previewed: 'Voorbeeld, nog niet bevestigd',
+			applied: 'Geïmporteerd',
+			discarded: 'Niet geïmporteerd',
+			undone: 'Ongedaan gemaakt'
+		},
+		run: {
+			title: 'Import',
+			heading: 'Import van {when}',
+			back: 'Terug naar importeren',
+			previewIntro: 'Dit is een voorbeeld. Er is nog niets opgeslagen.',
+			appliedIntro: 'Deze import is uitgevoerd.',
+			discardedIntro:
+				'Deze import is niet uitgevoerd. De bestanden zijn wel bewaard als ruwe gegevens.',
+			undoneIntro:
+				'Deze import is ongedaan gemaakt. De wedstrijden, cijfers en formulieren zijn verborgen, niet verwijderd.',
+			totals: 'Samenvatting',
+			files: 'Bestanden',
+			matches: 'Wedstrijden',
+			noMatches: 'Geen enkele wedstrijd wordt aangepast.',
+			grade: 'Cijfer',
+			confirm: 'Bevestigen en importeren',
+			refresh: 'Voorbeeld verversen',
+			discard: 'Niet importeren',
+			undo: 'Import ongedaan maken',
+			undoIntro:
+				'Ongedaan maken verbergt wat deze import heeft toegevoegd en zet aangevulde gegevens terug. Teams en personen blijven bestaan.',
+			done: 'De import is uitgevoerd.',
+			discarded: 'De import is niet uitgevoerd.',
+			undoneOne: 'De import is ongedaan gemaakt. 1 wedstrijd is verborgen.',
+			undoneMany: 'De import is ongedaan gemaakt. {count} wedstrijden zijn verborgen.',
+			alreadyClosed: 'Deze import is al afgerond.',
+			staleChoice:
+				'Een keuze past niet meer bij het voorbeeld. Ververs het voorbeeld en kies opnieuw.',
+			undoBlockedOne: 'Ongedaan maken kan niet: 1 wedstrijd is na de import gewijzigd.',
+			undoBlockedMany: 'Ongedaan maken kan niet: {count} wedstrijden zijn na de import gewijzigd.',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.',
+			notFound: 'Deze import bestaat niet.'
+		},
+		totals: {
+			matchesCreated: 'Nieuwe wedstrijden',
+			matchesExisting: 'Bestaande wedstrijden aangevuld',
+			matchesLinked: 'Gekoppeld aan een wedstrijd uit Excel',
+			gradesAdded: 'Cijfers toegevoegd',
+			gradesReplaced: 'Cijfers vervangen',
+			gradesLinked: 'Bestaande cijfers aangevuld met het formulier',
+			duplicates: 'Al eerder geïmporteerd',
+			skipped: 'Overgeslagen',
+			failed: 'Mislukt'
+		},
+		fileStatus: {
+			preview: {
+				pending: 'Wacht',
+				created: 'Wordt toegevoegd',
+				updated: 'Wordt bijgewerkt',
+				skipped: 'Wordt overgeslagen',
+				duplicate: 'Al eerder geïmporteerd',
+				failed: 'Mislukt',
+				undone: 'Ongedaan gemaakt'
+			},
+			done: {
+				pending: 'Wacht',
+				created: 'Toegevoegd',
+				updated: 'Bijgewerkt',
+				skipped: 'Overgeslagen',
+				duplicate: 'Al eerder geïmporteerd',
+				failed: 'Mislukt',
+				undone: 'Ongedaan gemaakt'
+			}
+		},
+		source: {
+			self: 'Zelf',
+			partner: 'Collega',
+			coach: 'Scheidsrechterscoach',
+			home_team: 'Thuisploeg',
+			away_team: 'Bezoekende ploeg',
+			unknown: 'Onbekend formulier'
+		},
+		target: {
+			new: 'Nieuwe wedstrijd',
+			existing: 'Bestaande wedstrijd, wordt aangevuld',
+			linked: 'Gekoppeld aan een wedstrijd uit Excel',
+			restored: 'Eerder geïmporteerde wedstrijd, wordt hersteld'
+		},
+		discipline: { outdoor: 'Veld', indoor: 'Zaal', unknown: 'Veld of zaal onbekend' },
+		cardsUnknown: 'Kaarten onbekend: de wedstrijd komt op de lijst met ontbrekende kaarten.',
+		reasons: {
+			not_a_pdf: 'Dit is geen PDF-bestand.',
+			too_many_pages: 'Het bestand heeft te veel pagina’s voor een feedbackformulier.',
+			unreadable: 'Het bestand kon niet worden gelezen.',
+			no_text:
+				'Het bestand bevat geen tekst (een scan?). Alleen PDF’s uit RefAssist met tekst kunnen worden gelezen.',
+			unknown_form: 'Dit is geen bekend feedbackformulier.',
+			unknown_item: 'Het formulier bevat een onderdeel dat niet wordt herkend.',
+			item_set_mismatch: 'De onderdelen van het formulier kloppen niet met dit type formulier.',
+			option_missing: 'Bij een onderdeel is geen antwoord geselecteerd.',
+			option_ambiguous: 'Bij een onderdeel zijn meerdere antwoorden geselecteerd.',
+			mixed_templates: 'De antwoorden komen uit verschillende formulierversies.',
+			missing_field: 'Een verplicht veld ontbreekt, bijvoorbeeld de starttijd of een team.',
+			invalid_date: 'De datum of tijd in het formulier is ongeldig.',
+			already_imported: 'Dit bestand is al eerder geïmporteerd. Er verandert niets.',
+			same_file_in_upload: 'Dit bestand zat twee keer in deze upload.',
+			same_source_in_upload:
+				'Er zit al een formulier van dezelfde bron voor deze wedstrijd in deze upload.',
+			grade_differs_kept:
+				'De wedstrijd heeft al een ander cijfer van deze bron. Het bestaande cijfer blijft staan.',
+			grade_exists: 'De wedstrijd heeft dit cijfer al.',
+			write_failed: 'Opslaan is mislukt. Er is niets van deze wedstrijd opgeslagen.',
+			unknown: 'Onbekende reden.'
+		},
+		warnings: {
+			discipline_unknown: 'Veld of zaal is onbekend: de accommodatie zegt het niet.',
+			discipline_differs: 'Veld of zaal wijkt af van wat al bij de wedstrijd stond.',
+			partner_unknown: 'De collega-scheidsrechter is niet bekend.',
+			result_shootout:
+				'De uitslag heeft een tweede stand tussen haakjes (een shoot-out?). Alleen de eerste stand is opgeslagen.',
+			result_unreadable: 'De uitslag is niet te lezen en is niet opgeslagen.',
+			author_role_missing: 'Bij de invuller staat geen rol.',
+			klasse_missing: 'Er staat geen klasse op het formulier.',
+			header_mismatch: 'De formulieren van deze wedstrijd verschillen in: {field}.',
+			fields: {
+				classLabel: 'klasse',
+				poule: 'poule',
+				venueName: 'accommodatie',
+				hallOrPitch: 'veld of hal',
+				homeScore: 'uitslag',
+				awayScore: 'uitslag'
+			}
+		},
+		names: {
+			heading: 'Namen controleren',
+			intro:
+				'Staat een naam hieronder met een andere spelling dan een bestaande? Kies dan de bestaande persoon of het bestaande team. Anders wordt er een nieuwe aangemaakt.',
+			person: 'Persoon',
+			team: 'Team',
+			legend: '{kind}: {printed}',
+			newOne: 'Nieuw, nog niet bekend',
+			candidate: '{name} ({percent}% gelijk)'
+		},
+		link: {
+			heading: 'Koppelen aan een wedstrijd uit Excel',
+			intro:
+				'Bij deze wedstrijd past mogelijk al een regel uit Excel. Kies alleen een koppeling als je zeker weet dat het dezelfde wedstrijd is. Zonder keuze wordt er een nieuwe wedstrijd aangemaakt.',
+			legend: 'Wedstrijd uit Excel',
+			newOne: 'Nieuwe wedstrijd aanmaken',
+			candidate: 'Excel-wedstrijd {seq}',
+			candidateUnnumbered: 'Excel-wedstrijd zonder nummer',
+			partner: 'Collega: {partner}',
+			partnerMatches: 'Dezelfde collega',
+			cards: 'Kaarten in Excel: groen {green}, geel {yellow}, rood {red}',
+			compareCaption: 'Cijfers vergeleken',
+			result: 'Vergelijking',
+			source: 'Bron',
+			inExcel: 'Excel',
+			inForm: 'Formulier',
+			equal: 'Gelijk',
+			differs: 'Verschilt',
+			noOverlap: 'Er zijn nog geen cijfers van dezelfde bron om te vergelijken.'
+		},
+		conflict: {
+			heading: 'Het cijfer verschilt',
+			intro:
+				'Deze wedstrijd heeft al een ander cijfer van dezelfde bron. Het bestaande cijfer blijft staan, tenzij je kiest voor vervangen.',
+			legend: 'Cijfer {source}',
+			existing: 'Bestaand',
+			incoming: 'Formulier',
+			keep: 'Bestaande cijfer houden',
+			replace: 'Vervangen door het formulier'
+		}
+	},
+	cards: {
+		title: 'Kaarten ontbreken',
+		heading: 'Kaarten ontbreken',
+		intro:
+			'De feedbackformulieren bevatten geen kaarten. Vul per wedstrijd in hoeveel kaarten je hebt gegeven. Met “Geen kaarten” sla je 0, 0 en 0 op.',
+		empty: 'Alle wedstrijden hebben kaartaantallen.',
+		remainingOne: '1 wedstrijd.',
+		remainingMany: '{total} wedstrijden.',
+		remainingPartial: '{shown} van {total} wedstrijden getoond.',
+		unknownTeams: 'Teams onbekend',
+		green: 'Groen',
+		yellow: 'Geel',
+		red: 'Rood',
+		save: 'Opslaan',
+		none: 'Geen kaarten',
+		problem: 'Vul voor elke kaartsoort een getal van 0 tot en met 50 in.',
+		saved: 'De kaarten zijn opgeslagen.',
+		gone: 'Deze wedstrijd bestaat niet meer.',
+		unauthorised: 'Je moet ingelogd zijn om dit te doen.',
+		next: 'Volgende wedstrijden',
+		previous: 'Vorige wedstrijden'
 	}
 } as const;

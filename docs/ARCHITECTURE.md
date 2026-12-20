@@ -37,7 +37,10 @@ src/
       auth/          guard.ts (allow-list, classify) + handle.ts (the one default-deny hook), sessions, password
                      hashing, TOTP, recovery codes, rate limiting from audit_log, login/enrolment flows,
                      cli.ts (owner creation; relative imports only so the CLI runs outside Vite)
-      import/        excel.ts, refassist.ts, shared pipeline
+      import/        shared pipeline: runs.ts (upload, preview, confirm, discard, undo), execute.ts (match, names,
+                     grades; one function serves preview and write), entities.ts, decisions.ts, storage.ts, types.ts;
+                     pdf/ (extract, layout, forms, parse, normalise) for the feedback PDFs; excel.ts and
+                     refassist.ts to come
       stats/         pure query/aggregation functions, one file per report
     i18n/nl.ts
     components/

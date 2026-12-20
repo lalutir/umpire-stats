@@ -59,6 +59,10 @@ One line of reason each (CLAUDE.md: no new dependency without one):
 - `tsx` (dev): runs `npm run user:create` straight from TypeScript, with the same relative imports the bundle uses.
 - `esbuild` (dev, `^0.25.12`): `scripts/build-cli.mjs` bundles the owner CLI into `build/scripts/create-user.js` for the image, where there is no tsx. It is pinned to the esbuild 0.25.x that `drizzle-kit` already hoists to the top of `node_modules`, so no extra copy and no churn in the lockfile (Vite 7 and `tsx` use their own nested 0.28.x, which is what builds the app; the CLI bundle uses the hoisted one). Fallback if that ever causes trouble: a Vite SSR build of the same entry.
 
+### Dependency added by the PDF import step
+
+- `pdfjs-dist` 6.5.438 (runtime, exact pin, installed with npm 11 so the lockfile diff only adds entries): reads the text layer of the RefAssist feedback PDFs with the position and font of every text item, which is how the selected (bold) option is found. Loaded lazily from `pdfjs-dist/legacy/build/pdf.mjs` in Node, so it costs nothing at start-up and needs no canvas. Alternatives not taken: `pdf-parse` and `pdf2json` expose no reliable font weight; shelling out to a Python tool would add a runtime to the image.
+
 TOTP is implemented on `node:crypto` (about 30 lines, tested against the RFC 6238 vectors) instead of adding an OTP library, and there is no QR-code library: the setup page shows the secret as a grouped manual key and an `otpauth://` link, which is what a phone needs.
 
 ### PWA
