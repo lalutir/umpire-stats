@@ -82,6 +82,21 @@ describe('route enumeration: every route is rejected without a session unless al
 		expect(paths).not.toContain('/(app)/settings');
 	});
 
+	it('finds the routes of the Excel importer and the bulk edit, so they are probed below too', () => {
+		const paths = routes.map((route) => route.path);
+		for (const wanted of [
+			'/import/excel',
+			'/import/excel/dummy-value',
+			'/import/excel/dummy-value/report',
+			'/matches/bulk'
+		]) {
+			expect(paths).toContain(wanted);
+			// None of them is on the public allow-list, whatever the method.
+			for (const method of METHODS)
+				expect(allowListed(wanted, method), `${method} ${wanted}`).toBe(false);
+		}
+	});
+
 	for (const route of routes) {
 		for (const method of METHODS) {
 			it(`${method} ${route.path} (${route.dir || 'root'})`, async () => {

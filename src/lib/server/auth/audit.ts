@@ -22,7 +22,8 @@ export const AUDIT_ACTIONS = {
 	userCreated: 'auth.user.created',
 	importApplied: 'import.applied',
 	importDiscarded: 'import.discarded',
-	importUndone: 'import.undone'
+	importUndone: 'import.undone',
+	matchBulkEdit: 'match.bulk_edit'
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

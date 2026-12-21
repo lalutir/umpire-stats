@@ -48,6 +48,9 @@
 	<p>
 		<a href={resolve('/matches/cards-missing')}>{cardsLinkText(data.cardsMissing)}</a>
 	</p>
+	<p>
+		<a href={resolve('/import/excel')}>{nl.importExcel.linkFromImport}</a>
+	</p>
 
 	<section aria-labelledby="recent-heading">
 		<h2 id="recent-heading">{nl.import.recent.heading}</h2>

@@ -43,6 +43,40 @@ describe('decisionsFrom', () => {
 		expect(decisionsFrom([[key, value]])).toEqual({ names: {}, links: {}, grades: {} });
 	});
 
+	// Excel runs: 'apply' writes a shifted row, 'new' makes a new match instead of the proposed link.
+	it('reads a row decision, and leaves the rows key out when there is none (PDF shapes unchanged)', () => {
+		const decisions = decisionsFrom([
+			[`row.${ref}`, 'apply'],
+			[`row.${other}`, 'new']
+		]);
+		expect(decisions).toEqual({
+			names: {},
+			links: {},
+			grades: {},
+			rows: { [ref]: 'apply', [other]: 'new' }
+		});
+		expect(decisionsFrom([[`name.${ref}`, uuidv7()]])).not.toHaveProperty('rows');
+		expect(decisionsFrom([[`row.${ref}`, 'keep']])).not.toHaveProperty('rows');
+	});
+
+	it('reads the id of a match on a row decision as a link (one radio group per Excel row)', () => {
+		const id = uuidv7();
+		const decisions = decisionsFrom([[`row.${ref}`, id]]);
+		expect(decisions).toEqual({ names: {}, links: { [ref]: id }, grades: {} });
+		expect(decisions).not.toHaveProperty('rows');
+		expect(decisionsToSearch(decisions).toString()).toBe(`link.${ref}=${id}`);
+	});
+
+	it.each([
+		['not a ref', 'row.nothex', 'apply'],
+		['wrong length', `row.${ref}0`, 'apply'],
+		['extra segment', `row.${ref}.x`, 'apply'],
+		['an unknown value', `row.${ref}`, 'overwrite'],
+		['a file instead of text', `row.${ref}`, new Blob(['x'])]
+	])('ignores a malformed row decision: %s', (_label, key, value) => {
+		expect(decisionsFrom([[key, value]])).toEqual({ names: {}, links: {}, grades: {} });
+	});
+
 	it('keeps the last value of a repeated field', () => {
 		const first = uuidv7();
 		const second = uuidv7();
@@ -67,6 +101,18 @@ describe('decisionsToSearch', () => {
 			links: decisions.links,
 			grades: { [`${ref}:coach`]: 'replace' }
 		});
+	});
+
+	it('round-trips row decisions and emits nothing for a decisions object without rows', () => {
+		const decisions = {
+			names: {},
+			links: {},
+			grades: {},
+			rows: { [ref]: 'apply' as const, [other]: 'new' as const }
+		};
+		expect(decisionsToSearch(decisions).toString()).toBe(`row.${ref}=apply&row.${other}=new`);
+		expect(decisionsFrom(decisionsToSearch(decisions).entries())).toEqual(decisions);
+		expect(decisionsToSearch({ names: {}, links: {}, grades: {} }).toString()).toBe('');
 	});
 
 	it('is empty when everything is a default', () => {

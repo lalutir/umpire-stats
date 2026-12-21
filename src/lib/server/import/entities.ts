@@ -3,9 +3,10 @@
 // functions take a connection or a transaction handle. Nothing here deletes; an alias that is
 // withdrawn gets deleted_at.
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { cleanName, nameSimilarity, normalizeName, splitTeamName } from '../../names';
 import type { Database } from '../db/revisions';
+import type { CompetitionScope } from '../../enums';
 import {
 	competition,
 	person,
@@ -13,6 +14,7 @@ import {
 	season,
 	team,
 	teamAlias,
+	tournamentGrade,
 	venue
 } from '../db/schema';
 
@@ -208,31 +210,47 @@ export function findOrCreateSeason(db: Database, label: string, now: string): st
 }
 
 /**
- * The national competition with this name (the class without poule) in the season. A national
- * competition can be played outdoor and indoor, so the discipline stays open on the competition.
+ * The competition with this name in the season and scope (national by default: the class without
+ * poule; an international tournament for the Excel import). A competition can be played outdoor
+ * and indoor, so the discipline stays open on the competition.
+ *
+ * A national name is compared exactly (the feedback PDFs print the class the same way every time).
+ * A tournament name is typed by hand in the sheet, so another scope compares the normalised name
+ * (case, accents, spacing), the rule the tournament grouping and the re-import compare already use:
+ * 'Euro Cup' and 'euro  cup' are one competition, not two with the tournament grade on one of them.
+ * A caller that takes a hand-typed name for any scope (the bulk edit) asks for 'normalised'.
  */
 export function findOrCreateCompetition(
 	db: Database,
 	name: string,
 	seasonId: string,
-	now: string
+	now: string,
+	scope: CompetitionScope = 'national',
+	compare: 'exact' | 'normalised' = scope === 'national' ? 'exact' : 'normalised'
 ): string {
-	const existing = db
-		.select({ id: competition.id })
-		.from(competition)
-		.where(
-			and(
-				eq(competition.name, name),
-				eq(competition.seasonId, seasonId),
-				eq(competition.scope, 'national'),
-				isNull(competition.deletedAt)
-			)
-		)
-		.get();
+	const sameSeasonAndScope = and(
+		eq(competition.seasonId, seasonId),
+		eq(competition.scope, scope),
+		isNull(competition.deletedAt)
+	);
+	const existing =
+		compare === 'exact'
+			? db
+					.select({ id: competition.id })
+					.from(competition)
+					.where(and(eq(competition.name, name), sameSeasonAndScope))
+					.get()
+			: db
+					.select({ id: competition.id, name: competition.name })
+					.from(competition)
+					.where(sameSeasonAndScope)
+					.orderBy(asc(competition.createdAt), asc(competition.id))
+					.all()
+					.find((row) => normalizeName(row.name) === normalizeName(name));
 	if (existing) return existing.id;
 	return db
 		.insert(competition)
-		.values({ name, scope: 'national', seasonId, createdAt: now, updatedAt: now })
+		.values({ name, scope, seasonId, createdAt: now, updatedAt: now })
 		.returning({ id: competition.id })
 		.get().id;
 }
@@ -264,3 +282,54 @@ export function findOrCreateVenue(
 		.get().id;
 }
 
+/** The live tournament grade of the competition and season from this source (committee by default). */
+export function findTournamentGrade(
+	db: Database,
+	competitionId: string,
+	seasonId: string,
+	source: 'tournament_committee' | 'other' = 'tournament_committee'
+) {
+	return (
+		db
+			.select()
+			.from(tournamentGrade)
+			.where(
+				and(
+					eq(tournamentGrade.competitionId, competitionId),
+					eq(tournamentGrade.seasonId, seasonId),
+					eq(tournamentGrade.source, source),
+					isNull(tournamentGrade.deletedAt)
+				)
+			)
+			.get() ?? null
+	);
+}
+
+/** The one grade of an international tournament and season. Returns the new row id. */
+export function createTournamentGrade(
+	db: Database,
+	input: { competitionId: string; seasonId: string; score10: number; note?: string | null },
+	now: string
+): string {
+	return db
+		.insert(tournamentGrade)
+		.values({
+			competitionId: input.competitionId,
+			seasonId: input.seasonId,
+			source: 'tournament_committee',
+			score10: input.score10,
+			note: input.note ?? null,
+			createdAt: now,
+			updatedAt: now
+		})
+		.returning({ id: tournamentGrade.id })
+		.get().id;
+}
+
+/** Sets deleted_at on a tournament grade (an undo withdraws what the run wrote). */
+export function softDeleteTournamentGrade(db: Database, id: string, now: string): void {
+	db.update(tournamentGrade)
+		.set({ deletedAt: now, updatedAt: now })
+		.where(and(eq(tournamentGrade.id, id), isNull(tournamentGrade.deletedAt)))
+		.run();
+}

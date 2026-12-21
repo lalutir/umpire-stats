@@ -34,6 +34,14 @@ describe('storeOriginal', () => {
 		expect(storeOriginal(dir, sha, bytes)).toBe(path);
 	});
 
+	it('stores a spreadsheet under xlsx/ab/cd/<sha256>.xlsx, next to the PDFs', () => {
+		const sheet = new TextEncoder().encode('PK-sheet');
+		const sha = sha256Hex(sheet);
+		const path = storeOriginal(dir, sha, sheet, 'xlsx');
+		expect(path).toBe(`xlsx/${sha.slice(0, 2)}/${sha.slice(2, 4)}/${sha}.xlsx`);
+		expect(readFileSync(join(dir, path))).toEqual(Buffer.from(sheet));
+	});
+
 	it('refuses to overwrite a stored file of another size: the store is damaged', () => {
 		const sha = sha256Hex(bytes);
 		const path = storeOriginal(dir, sha, bytes);
@@ -43,6 +51,12 @@ describe('storeOriginal', () => {
 });
 
 describe('storedPathFor', () => {
+	it('defaults to the PDF folder and only knows pdf and xlsx', () => {
+		const sha = 'a'.repeat(64);
+		expect(storedPathFor(sha)).toBe(`pdf/aa/aa/${sha}.pdf`);
+		expect(storedPathFor(sha, 'xlsx')).toBe(`xlsx/aa/aa/${sha}.xlsx`);
+	});
+
 	it.each(['', 'abc', '../../etc/passwd', `${'a'.repeat(63)}/`, 'A'.repeat(64)])(
 		'refuses %j: only 64 lower-case hex digits make a path',
 		(value) => {
@@ -58,6 +72,12 @@ describe('safeFilename', () => {
 		expect(safeFilename('a\u0000b\nc.pdf')).toBe('abc.pdf');
 		expect(safeFilename('')).toBe('bestand.pdf');
 		expect(safeFilename('x'.repeat(500))).toHaveLength(200);
+	});
+
+	it('takes the fallback name of the caller (a spreadsheet is not bestand.pdf)', () => {
+		expect(safeFilename('', 'bestand.xlsx')).toBe('bestand.xlsx');
+		expect(safeFilename('  ', 'bestand.xlsx')).toBe('bestand.xlsx');
+		expect(safeFilename('stand.xlsx', 'bestand.xlsx')).toBe('stand.xlsx');
 	});
 });
 

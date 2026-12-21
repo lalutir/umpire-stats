@@ -65,6 +65,10 @@ One line of reason each (CLAUDE.md: no new dependency without one):
 
 TOTP is implemented on `node:crypto` (about 30 lines, tested against the RFC 6238 vectors) instead of adding an OTP library, and there is no QR-code library: the setup page shows the secret as a grouped manual key and an `otpauth://` link, which is what a phone needs.
 
+### Dependency added by the Excel import step
+
+- `saxes` 6.0.0 (runtime, exact pin, installed with npm 11 so the lockfile diff only adds `saxes` and its one dependency `xmlchars`, neither has an install script): a small streaming XML parser (namespace aware, refuses a DOCTYPE through its options, no entity expansion) that reads the sheets inside an uploaded `.xlsx`. The ZIP container is read with `node:zlib` in `src/lib/server/import/xlsx/zip.ts`, so there is no ZIP library either. Alternatives not taken: `exceljs` 4.4.0 pulls `unzipper` (a high severity advisory that would fail the CI audit gate) and a large tree; SheetJS (`xlsx` on npm) is unmaintained there and carries open advisories; `fflate`, `jszip` and `adm-zip` would work but a bounded in-house reader (declared sizes checked before inflating, CRC check, no ZIP64, no encryption) is about 150 lines and does exactly what an upload limit needs. See ADR 0007.
+
 ### PWA
 
 `@vite-pwa/sveltekit` 1.x with `strategies: 'injectManifest'` supplies the manifest (`/manifest.webmanifest`, generated from `src/lib/pwa/manifest.ts`). SvelteKit itself builds `src/service-worker.ts` to `/service-worker.js`; the plugin runs `injectManifest` over that output with `injectionPoint: undefined`, so the worker contains **no precache manifest and no workbox**: it only calls `skipWaiting()` and `clients.claim()`. Registration is manual (`src/lib/pwa/register.ts`), production only. Offline behaviour (app shell, IndexedDB outbox) is a later step and will replace this worker.

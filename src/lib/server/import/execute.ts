@@ -64,27 +64,34 @@ interface Prepared {
 	n: NormalisedForm;
 }
 
-interface Run {
+/**
+ * What resolving a name needs of a run. The Excel importer passes its own run state with these
+ * members, so both importers resolve people the same way (and learn the same aliases).
+ */
+export interface NameRun {
 	tx: DbTransaction;
 	now: string;
-	userId: string | null;
 	decisions: Decisions;
 	persons: NameIndex;
 	teams: NameIndex;
 	names: Map<string, NameOutcome & { index: NameIndex }>;
-	claimedLinks: Set<string>;
 	/** Operations (alias created) a name resolution still has to journal, by name ref id. */
 	nameOps: Map<string, Op[]>;
+}
+
+interface Run extends NameRun {
+	userId: string | null;
+	claimedLinks: Set<string>;
 	outcome: Outcome;
 }
 
 /** Two grades are the same grade when they agree to this many points (a sheet rounds). */
-const SAME_GRADE = 0.05;
+export const SAME_GRADE = 0.05;
 /** An Excel match is offered when its partner matches or at least one grade is the same. */
 const MIN_CANDIDATE_SCORE = 2;
 const MAX_CANDIDATES = 8;
 
-function hash12(value: string): string {
+export function hash12(value: string): string {
 	return createHash('sha256').update(value).digest('hex').slice(0, 12);
 }
 
@@ -99,7 +106,11 @@ export function groupIdFor(externalId: string): string {
 
 // --- Names ---------------------------------------------------------------------------------------
 
-function resolveName(run: Run, kind: NameKind, printed: string): NameOutcome & { index: NameIndex } {
+export function resolveName(
+	run: NameRun,
+	kind: NameKind,
+	printed: string
+): NameOutcome & { index: NameIndex } {
 	const refId = nameRefId(kind, printed);
 	const cached = run.names.get(refId);
 	if (cached) {
@@ -164,7 +175,7 @@ function resolveName(run: Run, kind: NameKind, printed: string): NameOutcome & {
 }
 
 /** Operations a name resolution still has to journal (an alias created), handed out once. */
-function takeNameOps(run: Run, name: NameOutcome): Op[] {
+export function takeNameOps(run: Pick<NameRun, 'nameOps'>, name: NameOutcome): Op[] {
 	const ops = run.nameOps.get(name.refId) ?? [];
 	run.nameOps.delete(name.refId);
 	return ops;

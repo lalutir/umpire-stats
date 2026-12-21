@@ -36,6 +36,7 @@ The parser was written from `docs/FORMS.md` and tested on PDFs generated in code
 
 ## Consequences
 
+- The Excel importer (ADR 0007) is the second source on this pipeline: it passes a run source to the shared run functions (default `refassist_pdf`, so nothing changes for the PDFs) and keeps its own parse, execute and life-cycle modules under `src/lib/server/import/excel/`.
 - Every later source (Excel, RefAssist) reuses `import_run`, `import_row`, the run life cycle, the alias review and undo; only parse, normalise and the grouping differ.
 - The first upload of a repeated file still creates an `import_run` and `import_row`: the upload is on record, the data is unchanged.
 - A person created from a name the owner later corrects stays as a record; merging is a later tool.

@@ -3,6 +3,8 @@
 //   name.<12 hex>              'new', or the id of the candidate the printed name is another spelling of
 //   link.<12 hex>              the id of the Excel match the forms of that match belong to ('' = a new match)
 //   grade.<12 hex>.<source>    'keep' or 'replace' when the match already has a different grade
+//   row.<12 hex>               Excel runs, one radio group per sheet row: 'apply' (write a shifted row),
+//                              'new' (no link, a new match) or the id of the match to link the row to
 // Anything that does not fit is ignored: a stale or hand-edited URL falls back to the safe default
 // (a new person, a new match, keep the existing grade), it never fails the page.
 
@@ -25,6 +27,9 @@ export function decisionsFrom(entries: Iterable<[string, unknown]>): Decisions {
 			if (isUuidV7(value)) decisions.links[ref] = value;
 		} else if (kind === 'grade' && (GRADE_SOURCES as readonly string[]).includes(extra ?? '')) {
 			if (value === 'replace') decisions.grades[`${ref}:${extra}`] = 'replace';
+		} else if (kind === 'row' && extra === undefined) {
+			if (value === 'apply' || value === 'new') (decisions.rows ??= {})[ref] = value;
+			else if (isUuidV7(value)) decisions.links[ref] = value;
 		}
 	}
 	return decisions;
@@ -40,5 +45,6 @@ export function decisionsToSearch(decisions: Decisions): URLSearchParams {
 		const [ref, source] = key.split(':');
 		search.set(`grade.${ref}.${source}`, 'replace');
 	}
+	for (const [ref, value] of Object.entries(decisions.rows ?? {})) search.set(`row.${ref}`, value);
 	return search;
 }

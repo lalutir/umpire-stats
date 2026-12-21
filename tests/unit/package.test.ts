@@ -157,6 +157,37 @@ describe('stack pins (docs/decisions/0001-stack.md)', () => {
 	});
 });
 
+// ADR 0001, "Dependency added by the Excel import step": one XML parser, no spreadsheet library.
+describe('Excel import dependencies', () => {
+	it('has saxes as an exact runtime dependency and no spreadsheet or ZIP library', () => {
+		expect(pkg.dependencies['saxes']).toBe('6.0.0');
+		const all = { ...pkg.dependencies, ...pkg.devDependencies };
+		// exceljs pulls unzipper (high advisory); SheetJS on npm has open advisories; the ZIP
+		// container is read in src/lib/server/import/xlsx/zip.ts on node:zlib.
+		for (const name of ['exceljs', 'xlsx', 'jszip', 'unzipper', 'fflate', 'adm-zip', 'node-xlsx']) {
+			expect(all[name], name).toBeUndefined();
+		}
+	});
+
+	it('explains saxes in ADR 0001', () => {
+		const adr = readText('docs/decisions/0001-stack.md');
+		const section =
+			adr.match(/### Dependency added by the Excel import step\n([\s\S]*?)\n### /)?.[1] ?? '';
+		expect(section).toContain('`saxes`');
+		expect(section).toContain('exceljs');
+		expect(section).toContain('unzipper');
+	});
+
+	it('records saxes and xmlchars in the lockfile without an install script', () => {
+		for (const name of ['saxes', 'xmlchars']) {
+			const entry = lock.packages[`node_modules/${name}`];
+			expect(entry, name).toBeDefined();
+			expect(entry.hasInstallScript, name).toBeFalsy();
+		}
+		expect(installedVersion('saxes')).toBe('6.0.0');
+	});
+});
+
 describe('package-lock.json', () => {
 	const installed = (name: string) => lock.packages[`node_modules/${name}`];
 

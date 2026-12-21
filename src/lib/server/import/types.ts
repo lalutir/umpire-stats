@@ -14,6 +14,11 @@ export interface Decisions {
 	links: Record<string, string>;
 	/** `${group id}:${grade source}` -> what to do when the match already has another grade. */
 	grades: Record<string, 'keep' | 'replace'>;
+	/**
+	 * Excel runs only, absent for PDF runs: row reference -> 'apply' to write a shifted row over
+	 * its match, or 'new' to make a new match instead of the proposed link.
+	 */
+	rows?: Record<string, 'apply' | 'new'>;
 }
 
 export const NO_DECISIONS: Decisions = { names: {}, links: {}, grades: {} };
@@ -148,7 +153,7 @@ export type Op =
 			gradeId: string;
 			source: GradeSource;
 			before: Record<string, unknown>;
-			after: { score10: number; attachmentId: string };
+			after: { score10: number; attachmentId: string | null };
 	  }
 	| {
 			op: 'grade_linked';
@@ -161,4 +166,6 @@ export type Op =
 	/** Last revision of the match after the run wrote to it: an undo refuses when it has moved on. */
 	| { op: 'revision_mark'; matchId: string; revisionNo: number }
 	| { op: 'attachment_created'; attachmentId: string }
+	/** A tournament grade (Excel import) written by the run; an undo soft deletes it. */
+	| { op: 'tournament_grade_added'; id: string }
 	| { op: 'alias_created'; table: 'person_alias' | 'team_alias'; id: string };

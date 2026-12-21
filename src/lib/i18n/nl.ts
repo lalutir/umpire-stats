@@ -31,6 +31,7 @@ export const nl = {
 		home: 'Start',
 		import: 'Importeren',
 		cards: 'Kaarten',
+		bulk: 'Bulk bewerken',
 		settings: 'Instellingen',
 		logout: 'Uitloggen',
 		skipToContent: 'Naar de inhoud'
@@ -310,6 +311,374 @@ export const nl = {
 			incoming: 'Formulier',
 			keep: 'Bestaande cijfer houden',
 			replace: 'Vervangen door het formulier'
+		}
+	},
+	importExcel: {
+		title: 'Excel importeren',
+		heading: 'Excel-sheet importeren',
+		intro:
+			'Kies je Excel-bestand (.xlsx) met de bladen Nationaal en Internationaal. Je ziet eerst een voorbeeld. Pas als je bevestigt wordt er iets opgeslagen.',
+		linkFromImport: 'Excel-sheet importeren',
+		linkToForms: 'Feedbackformulieren (PDF) importeren',
+		bulkLink: 'Veld of zaal en competitie instellen voor meerdere wedstrijden',
+		upload: {
+			label: 'Excel-bestand',
+			hint: 'Eén .xlsx-bestand van maximaal {mb} MB, zonder macro’s.',
+			submit: 'Voorbeeld maken',
+			noFile: 'Kies een Excel-bestand (.xlsx).',
+			tooLarge: 'Het bestand is groter dan {mb} MB.',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+		},
+		errors: {
+			no_file: 'Kies een Excel-bestand (.xlsx).',
+			not_xlsx: 'Dit is geen Excel-bestand. Kies een bestand met de extensie .xlsx.',
+			too_large: 'Het bestand is groter dan {mb} MB.',
+			bad_zip: 'Het bestand is beschadigd of is geen Excel-bestand.',
+			unsupported_zip:
+				'Dit bestand gebruikt een opslagvorm die niet wordt ondersteund, bijvoorbeeld versleuteling. Sla het opnieuw op als gewoon .xlsx-bestand.',
+			too_many_entries: 'Het bestand bevat te veel onderdelen voor een Excel-bestand.',
+			too_big_unpacked: 'Het bestand is uitgepakt veel te groot (meer dan {mb} MB).',
+			bad_entry: 'Het bestand is beschadigd en kan niet worden gelezen.',
+			macros: 'Dit bestand bevat macro’s. Sla het op als .xlsx zonder macro’s.',
+			xml_invalid: 'Een blad in het bestand kon niet worden gelezen.',
+			doctype: 'Het bestand bevat een niet-toegestaan onderdeel en wordt niet gelezen.',
+			not_a_workbook: 'Dit bestand is geen Excel-werkmap.',
+			too_many_rows: 'Een blad heeft meer dan {max} rijen.',
+			too_many_columns: 'Een blad heeft meer dan {max} kolommen.',
+			missing_sheet: 'Het blad {detail} ontbreekt in het bestand.',
+			missing_column: 'In het bestand ontbreekt een kolom ({detail}).',
+			no_rows: 'Er staan geen wedstrijden in de bladen Nationaal en Internationaal.',
+			unknown: 'Het bestand kon niet worden gelezen.'
+		},
+		recent: {
+			heading: 'Eerdere Excel-imports',
+			none: 'Nog geen Excel-imports.',
+			open: 'Bekijken',
+			rowsOne: '1 rij',
+			rowsMany: '{count} rijen'
+		},
+		scope: { national: 'Nationaal', international: 'Internationaal' },
+		run: {
+			title: 'Excel-import',
+			heading: 'Excel-import van {when}',
+			back: 'Terug naar Excel importeren',
+			previewIntro: 'Dit is een voorbeeld. Er is nog niets opgeslagen.',
+			appliedIntro: 'Deze import is uitgevoerd.',
+			discardedIntro:
+				'Deze import is niet uitgevoerd. Het bestand en de rijen zijn wel bewaard als ruwe gegevens.',
+			undoneIntro:
+				'Deze import is ongedaan gemaakt. De wedstrijden en cijfers zijn verborgen, niet verwijderd.',
+			nothingNew: 'Er was niets nieuws: alles uit dit bestand stond er al.',
+			totals: 'Samenvatting',
+			warnings: 'Let op',
+			report: 'Controle tegen de Totaal-bladen bekijken',
+			bulk: 'Veld of zaal en competitie instellen voor meerdere wedstrijden',
+			undoIntro:
+				'Ongedaan maken verbergt wat deze import heeft toegevoegd en zet aangevulde gegevens terug. Personen blijven bestaan. Het lukt niet meer als een van de wedstrijden daarna is gewijzigd.'
+		},
+		totals: {
+			rows: 'Rijen met een wedstrijd',
+			created: 'Nieuwe wedstrijden',
+			updated: 'Bijgewerkte wedstrijden',
+			unchanged: 'Ongewijzigd',
+			failed: 'Mislukt',
+			linked: 'Gekoppeld aan een wedstrijd uit de formulieren',
+			shifted: 'Vastgehouden (mogelijk verschoven)',
+			gradesAdded: 'Cijfers toegevoegd',
+			gradesChanged: 'Cijfers gewijzigd',
+			tournamentGrades: 'Nieuwe toernooicijfers',
+			needsDecision: 'Rijen en namen met een keuze'
+		},
+		warningTexts: {
+			many_changes:
+				'{scope} {season}: {changed} van de {total} bekende rijen veranderen. Is er een rij ingevoegd of verwijderd? Dan zijn de nummers verschoven. Controleer het voorbeeld goed voordat je bevestigt.',
+			similar_names:
+				'Twee nieuwe namen lijken op elkaar: {a} en {b}. Is dat een typfout? Kies dan niet bevestigen, verbeter de sheet en upload opnieuw.',
+			tournament_failed:
+				'Het toernooicijfer van {competition} ({season}) kon niet worden opgeslagen.',
+			unknown: 'Onbekende waarschuwing.'
+		},
+		decisions: {
+			heading: 'Rijen met een keuze',
+			intro:
+				'Bij deze rijen kun je kiezen wat er gebeurt. Doe je niets, dan geldt de veilige keuze: de bestaande gegevens blijven staan.',
+			rowLabel: '{sheet}, rij {row} ({season}, nummer {seq})',
+			autoHeading: 'Gekoppeld aan wedstrijden uit de formulieren',
+			autoSummary: 'Rijen die automatisch aan een wedstrijd zijn gekoppeld ({count})',
+			partner: 'Collega2: {partner}',
+			shifted: {
+				intro:
+					'Onder dit nummer stond eerst een andere collega ({existing}). In de sheet staat nu {sheet}. Is er een rij ingevoegd of verwijderd, dan zijn de nummers verschoven.',
+				legend: 'Wat moet er met deze rij gebeuren?',
+				keep: 'De bestaande wedstrijd laten zoals hij is',
+				apply: 'De wedstrijd toch bijwerken met de gegevens uit de sheet'
+			},
+			link: {
+				intro:
+					'Deze rij past mogelijk bij een wedstrijd uit de feedbackformulieren. Bij een koppeling krijgt die wedstrijd alleen de kaarten en de cijfers die hij nog mist. Zonder koppeling wordt er een nieuwe wedstrijd aangemaakt.',
+				legend: 'Koppelen aan een wedstrijd?',
+				newOne: 'Een nieuwe wedstrijd aanmaken',
+				strict: 'Zelfde collega, cijfers komen overeen',
+				near: 'Zelfde seizoen en collega, cijfers niet vergelijkbaar',
+				noDate: 'Datum onbekend',
+				unknownTeams: 'Teams onbekend',
+				cards: 'Kaarten bij die wedstrijd: groen {green}, geel {yellow}, rood {red}',
+				inSheet: 'Excel',
+				inMatch: 'Wedstrijd',
+				equal: 'Gelijk',
+				differs: 'Verschilt',
+				noOverlap: 'Er zijn geen cijfers van dezelfde bron om te vergelijken.'
+			}
+		},
+		diffs: {
+			heading: 'Wijzigingen',
+			line: '{field}: {before} wordt {after}',
+			empty: 'leeg'
+		},
+		fields: {
+			cards_green: 'Groene kaarten',
+			cards_yellow: 'Gele kaarten',
+			cards_red: 'Rode kaarten',
+			legacy: 'Cijfer in Excel',
+			home_country: 'Land thuis',
+			away_country: 'Land uit',
+			category: 'Categorie',
+			competition: 'Competitie',
+			partner: 'Collega2',
+			grade_self: 'Cijfer Zelf',
+			grade_partner: 'Cijfer Collega',
+			grade_coach: 'Cijfer Scheidsrechterscoach',
+			grade_home_team: 'Cijfer Thuisploeg',
+			grade_away_team: 'Cijfer Bezoekende ploeg'
+		},
+		cardColours: { green: 'groen', yellow: 'geel', red: 'rood' },
+		flags: {
+			grade_error: 'Cijfer {source}: de cel bevat een fout. Het cijfer is niet geïmporteerd.',
+			grade_not_a_number:
+				'Cijfer {source}: de cel bevat geen getal. Het cijfer is niet geïmporteerd.',
+			grade_out_of_range:
+				'Cijfer {source}: geen cijfer tussen 1 en 10. Het cijfer is niet geïmporteerd.',
+			formula_unrecognised:
+				'Cijfer {source}: de formule is niet herkend. Alleen het cijfer is geïmporteerd.',
+			unknown_divider:
+				'Cijfer {source}: onbekende deler in de formule. Alleen het cijfer is geïmporteerd, zonder formuliergegevens.',
+			formula_cached_differs:
+				'Cijfer {source}: de formule geeft een ander getal dan Excel toont. Het getal uit Excel is gebruikt, zonder formuliergegevens.',
+			item_count:
+				'Cijfer {source}: het aantal onderdelen in de formule klopt niet. Alleen het cijfer is geïmporteerd.',
+			item_out_of_range:
+				'Cijfer {source}: een onderdeel ligt buiten de schaal. Alleen het cijfer is geïmporteerd.',
+			raw_out_of_range:
+				'Cijfer {source}: het totaal ligt boven het maximum van het formulier. Alleen het cijfer is geïmporteerd.',
+			cards_missing: 'Kaarten {colour}: de cel is leeg. Het aantal blijft onbekend.',
+			cards_invalid:
+				'Kaarten {colour}: geen geheel getal van 0 tot en met 50. Het aantal blijft onbekend.',
+			cijfer_invalid: 'Het cijfer in de kolom Cijfer is geen geldig cijfer.',
+			cijfer_not_reproducible:
+				'Het ingetypte cijfer in de kolom Cijfer is niet het gemiddelde van de cijfers op deze regel.',
+			kept_differs:
+				'{field}: de sheet wijkt af van wat al is opgeslagen. De opgeslagen waarde blijft.',
+			kept_blank: '{field}: de cel in de sheet is leeg. De opgeslagen waarde blijft.',
+			unknown: 'Onbekende opmerking.'
+		},
+		reasons: {
+			no_season: 'Boven deze rij staat geen seizoen.',
+			bad_season: 'Het seizoen in deze rij is niet te lezen (verwacht: 2024/2025).',
+			not_a_match_row: 'Deze rij is geen wedstrijd: er staat geen nummer en geen collega.',
+			bad_seq: 'Het nummer in deze rij is geen heel getal van 1 tot en met 100.000.',
+			no_content: 'Deze rij heeft alleen een nummer en verder geen gegevens.',
+			write_failed: 'Opslaan is mislukt. Er is niets van deze rij opgeslagen.',
+			unchanged: 'Ongewijzigd: de wedstrijd heeft al deze gegevens.',
+			shifted_kept: 'Vastgehouden: de collega wijkt af. Kies hierboven wat er moet gebeuren.',
+			unknown: 'Onbekende reden.'
+		},
+		rowStatus: {
+			preview: {
+				pending: 'Wacht',
+				created: 'Wordt toegevoegd',
+				updated: 'Wordt bijgewerkt',
+				skipped: 'Ongewijzigd',
+				held: 'Vastgehouden',
+				failed: 'Mislukt',
+				undone: 'Ongedaan gemaakt'
+			},
+			done: {
+				pending: 'Wacht',
+				created: 'Toegevoegd',
+				updated: 'Bijgewerkt',
+				skipped: 'Ongewijzigd',
+				held: 'Vastgehouden',
+				failed: 'Mislukt',
+				undone: 'Ongedaan gemaakt'
+			}
+		},
+		target: {
+			new: 'Nieuwe wedstrijd',
+			own: 'Eerder uit Excel geïmporteerde wedstrijd',
+			linked: 'Gekoppeld aan een wedstrijd uit de formulieren',
+			restored: 'Eerder geïmporteerde wedstrijd, wordt hersteld'
+		},
+		tournaments: {
+			heading: 'Toernooicijfers',
+			intro:
+				'Staat bij een internationaal toernooi op alle regels hetzelfde ingetypte cijfer, dan wordt dat één toernooicijfer. Er komt dan geen cijfer per wedstrijd.',
+			line: '{competition} ({season}), {rows} regels',
+			created: 'Nieuw toernooicijfer: {score}',
+			unchanged: 'Toernooicijfer {score} stond er al',
+			differs: 'Er staat al een ander toernooicijfer ({existing}). Dat blijft staan.',
+			mixed: 'De regels hebben verschillende cijfers: er komt geen toernooicijfer.',
+			none: 'Geen toernooicijfer.'
+		},
+		problems: {
+			heading: 'Rijen die niet zijn geïmporteerd',
+			none: 'Alle rijen zijn gelezen.'
+		},
+		notes: {
+			heading: 'Opmerkingen bij rijen',
+			summary: 'Opmerkingen tonen ({count} rijen)',
+			intro: 'Dit zijn dingen die in de sheet opvielen. De rest van de rij is wel geïmporteerd.',
+			rowLabel: '{sheet}, rij {row}'
+		},
+		rows: {
+			heading: 'Alle rijen ({count})',
+			show: 'Alle rijen tonen',
+			caption: 'Alle rijen van de sheet met hun status',
+			seq: 'Nummer',
+			partner: 'Collega2',
+			grades: 'Cijfers',
+			status: 'Status',
+			none: 'Geen wedstrijden gevonden.',
+			unknownPartner: 'onbekend'
+		}
+	},
+	verify: {
+		title: 'Controle van de Excel-import',
+		heading: 'Controle tegen de Totaal-bladen',
+		intro:
+			'De getallen zijn opnieuw uitgerekend uit de database, voor de wedstrijden van deze import, en vergeleken met wat de Totaal-bladen in het bestand lieten zien.',
+		back: 'Terug naar de import',
+		notApplied: 'Een controle kan alleen voor een uitgevoerde import.',
+		summaryHeading: 'Samenvatting',
+		status: {
+			ok: 'Gelijk',
+			differs: 'Verschilt',
+			known_exception: 'Bekende uitzondering',
+			not_found: 'Niet gevonden in het Totaal-blad'
+		},
+		scope: { national: 'Nationaal', international: 'Internationaal' },
+		matches: '{count} wedstrijden in de database',
+		noTotals: 'In het bestand staat geen Totaal-blad voor dit deel.',
+		columns: {
+			sheet: 'Totaal-blad',
+			computed: 'Berekend',
+			cell: 'Cel',
+			status: 'Uitkomst'
+		},
+		checksCaption: 'Vergelijking per onderdeel',
+		metrics: {
+			matches: 'Aantal wedstrijden',
+			cards_green: 'Groene kaarten',
+			cards_yellow: 'Gele kaarten',
+			cards_red: 'Rode kaarten',
+			cijfer: 'Gemiddeld cijfer (kolom Cijfer)',
+			grade_self: 'Gemiddeld cijfer Zelf',
+			grade_partner: 'Gemiddeld cijfer Collega',
+			grade_coach: 'Gemiddeld cijfer Scheidsrechterscoach',
+			grade_home_team: 'Gemiddeld cijfer Thuisploeg',
+			grade_away_team: 'Gemiddeld cijfer Bezoekende ploeg'
+		},
+		empty: 'leeg',
+		rangeNote:
+			'De formule in {cell} telt alleen {range}. Uit die rijen komt {reproduced}. Alle rijen samen geven {computed}.',
+		rangeDiffers:
+			'De formule in {cell} telt alleen {range}. Uit die rijen komt {reproduced}, maar het blad toont {sheet}.',
+		partners: {
+			heading: 'Aantal wedstrijden per collega',
+			caption: 'Wedstrijden per collega, vergeleken met de draaitabel',
+			none: 'In het Totaal-blad is geen tabel per collega gevonden.'
+		},
+		exceptions: {
+			heading: 'Bekende uitzonderingen',
+			hardCodedRange:
+				'Een formule telt een vast bereik dat eindigt voor de laatste rijen, bijvoorbeeld =GEMIDDELDE(Nationaal!B3:B21). Het blad is dan niet fout, maar telt de nieuwste rijen niet mee. Het getal is nagerekend uit de rijen die wel meetellen.',
+			blankPartner:
+				'In de tabel per collega staat een regel “(blank)” voor wedstrijden zonder collega. Die regel wordt niet vergeleken.',
+			tournamentWeighting:
+				'In het Totaal-blad weegt elke wedstrijd mee, ook als een toernooi één cijfer heeft. Het gemiddelde van de toernooicijfers, elk één keer geteld, is {value}. Het blad toont {sheet}.',
+			tournamentWeightingNoSheet:
+				'In het Totaal-blad weegt elke wedstrijd mee, ook als een toernooi één cijfer heeft. Het gemiddelde van de toernooicijfers, elk één keer geteld, is {value}.'
+		}
+	},
+	bulk: {
+		title: 'Wedstrijden bulk bewerken',
+		heading: 'Veld of zaal en competitie instellen',
+		intro:
+			'De Excel-import kent het veld of de zaal en de competitie niet. Kies hier meerdere wedstrijden en stel die in één keer in. Elke wijziging wordt als nieuwe versie van de wedstrijd bewaard.',
+		filter: {
+			heading: 'Filter',
+			season: 'Seizoen',
+			allSeasons: 'Alle seizoenen',
+			scope: 'Soort',
+			allScopes: 'Nationaal en internationaal',
+			source: 'Bron',
+			allSources: 'Alle bronnen',
+			noDiscipline: 'Alleen wedstrijden zonder veld of zaal',
+			submit: 'Filteren'
+		},
+		scope: { national: 'Nationaal', international: 'Internationaal' },
+		source: {
+			excel: 'Excel',
+			refassist: 'RefAssist',
+			refassist_pdf: 'Feedbackformulier (PDF)',
+			manual: 'Handmatig'
+		},
+		list: {
+			heading: 'Wedstrijden',
+			summary: '{total} wedstrijden, pagina {page} van {pages}',
+			summaryOne: '1 wedstrijd, pagina {page} van {pages}',
+			none: 'Geen wedstrijden gevonden met dit filter.',
+			legend: 'Kies de wedstrijden',
+			selectAll: 'Alles op deze pagina kiezen',
+			selectNone: 'Niets kiezen',
+			selectedCount: '{count} gekozen',
+			maxHint: 'Je kunt maximaal {max} wedstrijden tegelijk aanpassen.'
+		},
+		item: {
+			label: '{season}, {scope}, {seq}',
+			seq: 'nummer {seq}',
+			noSeq: 'zonder nummer',
+			partner: 'Collega: {partner}',
+			noPartner: 'Collega onbekend',
+			competition: 'Competitie: {name}',
+			noCompetition: 'Competitie onbekend',
+			unknownTeams: 'Teams onbekend',
+			date: 'Datum onbekend'
+		},
+		form: {
+			heading: 'Instellen voor de gekozen wedstrijden',
+			discipline: 'Veld of zaal',
+			keep: 'Niet wijzigen',
+			competition: 'Competitie',
+			competitionHint:
+				'Laat leeg om de competitie niet te wijzigen. Een naam die er nog niet is, wordt aangemaakt voor het seizoen van de wedstrijd.',
+			submit: 'Toepassen op de gekozen wedstrijden'
+		},
+		pages: { previous: 'Vorige pagina', next: 'Volgende pagina', label: 'Pagina’s' },
+		errors: {
+			no_selection: 'Kies minstens één wedstrijd.',
+			too_many: 'Je kunt maximaal {max} wedstrijden tegelijk aanpassen.',
+			bad_id: 'Een gekozen wedstrijd is ongeldig. Laad de pagina opnieuw.',
+			unknown_ids:
+				'Een of meer gekozen wedstrijden bestaan niet meer. Er is niets gewijzigd. Laad de pagina opnieuw.',
+			no_change: 'Kies een veld of zaal of vul een competitie in.',
+			bad_discipline: 'Kies veld, zaal of niet wijzigen.',
+			bad_competition:
+				'De naam van de competitie mag niet leeg zijn en niet langer dan {max} tekens.',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+		},
+		done: {
+			some: '{changed} van de {selected} wedstrijden zijn aangepast.',
+			none: 'Er is niets gewijzigd: de gekozen wedstrijden hadden deze gegevens al.'
 		}
 	},
 	cards: {
