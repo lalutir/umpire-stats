@@ -112,7 +112,7 @@ The page has **no cards, grades, result or competition scope**.
 
 **Tournament cards** are a second type (three in 2025-2026). They have no `data-matchid`, one title instead of two teams, a date range, a "Locatie" field, no discipline, no colleagues, and sometimes a status "Kandidatuur aanvaard".
 
-**The single matches of a tournament are imported.** Where RefAssist has a match card for them (the three NK O14 pool-phase matches of 20 June 2026), they are ordinary match cards. The tournament card itself holds no teams or matches, so it creates no match; it is kept as a raw row and supplies the tournament name for the match cards inside its date range. A tournament card with no match card on its dates (the NK O14 halve-finals weekend) is listed in the preview so the owner can add those matches by hand. A season-long card such as "Oefenwedstrijden (los) nationale teams" names no tournament.
+**Tournament cards are skipped and create nothing.** The individual matches the owner umpired have their own match cards (the three NK O14 pool-phase matches of 20 June 2026) and are imported like any other. A tournament card without match cards on its dates means the owner did not umpire there (the NK O14 halve-finals weekend), so nothing is asked. The card is kept as a raw row and only supplies the tournament name for match cards inside its date range. A season-long card such as "Oefenwedstrijden (los) nationale teams" names no tournament.
 
 ### Competition and round
 
@@ -163,7 +163,6 @@ The owner should check RefAssist's terms of use; saving a page of one's own appo
 ### Open before building
 
 - What an upcoming appointment card looks like: the owner had none when the samples were saved. Unrecognised roles or markers are flagged, not guessed.
-- Whether the match-details dialog of a tournament card lists its individual matches. If it does, they can be imported instead of typed.
 - Cup matches already imported from PDFs may carry the round inside the competition name; the build has to apply the same split to the PDF class text and move existing ones.
 - Whether team and class names are spelled as on the PDFs (otherwise aliases are needed on the first run).
 - The match-details dialog (opened per card) is not part of this route.
