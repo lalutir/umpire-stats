@@ -4,7 +4,7 @@ Three sources, one pipeline.
 
 1. **Excel**: the owner's existing sheet (one-off migration, may be re-run while the sheet is still being filled).
 2. **RefAssist feedback PDFs** (`refassist_pdf`): the forms described in `FORMS.md`. Machine-readable, and they carry date, teams, class, poule, venue, result and both umpires. This is the best source for match facts and for new grades going forward.
-3. **RefAssist** appointments: national competitions, and anything else only available there. No API is known, so the app must not depend on one.
+3. **RefAssist appointments** (`refassist`, a saved web page): national competitions, and anything else only available there. No API is known, so the app must not depend on one.
 
 Everything goes through the same steps so that re-running an import never duplicates anything and every imported row stays auditable.
 
@@ -82,14 +82,67 @@ Tests use PDFs generated in code (`tests/helpers/refassist-pdf.ts`), never the o
 
 ## RefAssist import
 
-RefAssist is believed to have no API. Options, in order of preference:
+Decided 2026-12-23 from a saved copy of the owner's appointments page ("Aanwijzingen"). Not built yet.
 
-1. **Export from RefAssist** if it offers any (Excel, CSV, PDF, iCal feed). Check its menus first: a calendar/iCal feed or an Excel export is by far the most robust. Write a parser per format.
-2. **Copy-paste import**: select the appointments table in the browser, paste into a textarea in the app; parse the tab-separated text. Low tech, resilient to layout changes, no credentials involved.
-3. **Browser-assisted extraction** (last resort): a small script or browser extension that runs in the owner's own logged-in browser session and reads the pages they can already see, producing the same JSON as the parsers above. Constraints: runs only on demand, only for the owner's own data, no storing of RefAssist credentials anywhere, and the owner checks RefAssist's terms of use first. Do not build server-side scraping that logs in with the owner's password.
+RefAssist has no known API and the appointments page has no export button. **Route: the owner saves the page in the browser and uploads the `.htm` file** (at most one season per file). No credentials are involved and nothing talks to RefAssist from the server.
 
-RefAssist is where **dates, teams, venues and competitions** for the existing national Excel rows come from. Merging them into the 91 existing matches is the hard part, because the Excel has no date: propose matches by season, partner name and card counts, show candidates with confidence in the preview, and require the owner's confirmation per row. Unmatched RefAssist matches become new matches without grades.
+### How the owner gets the file
 
-Whichever route is chosen, the output feeds the shared pipeline above with `source = 'refassist'` and, where RefAssist exposes one, its match number as `external_id`.
+1. Log in to RefAssist and open the appointments page.
+2. Pick a season in the dropdown (the sample offers 2018-2019 to 2026-2027) and wait for the list to load.
+3. Save the page (Ctrl+S, "Webpage, complete") and upload only the `.htm` file. The `_files` folder is not needed.
 
-Needed from the owner before building this: which RefAssist screens list the national matches, what an export looks like (one sample file or a pasted sample with names anonymised), and whether past seasons are available there.
+Before importing, compare the number of cards in the preview with the count on the page's "Alle" button.
+
+### What a card holds
+
+One `div.card-assignment` per appointment:
+
+| Page | Field | Notes |
+| --- | --- | --- |
+| `data-matchid` | `external_id` | Numeric RefAssist id, unique per card in the sample |
+| `.ca-teams` (two texts around "vs") | home, away team | Resolved through `team` and `team_alias`; unknown names are decisions in the preview |
+| `.ca-meta` | date, kick-off | Dutch form `zo 13 dec 2026` and `18:30`, read as `Europe/Amsterdam`; the season follows the date |
+| `.ca-footer-role` | role, discipline | `Scheidsrechter` or `Scheidsrechter 2` gives `umpire`; `Veld` is outdoor, `Zaal` is indoor |
+| Field "Accommodatie" | venue | First line is the name; the address lines stay in the raw row |
+| Field "Poules" | competition, class | Like `Heren - 2e klasse - C`: the trailing pool letter is dropped |
+| Field "Collega's" | partner | Initial and surname only (`x. surname`), comma separated when there is more than one |
+
+The page has **no cards, grades, result or competition scope**.
+
+### Parser rules
+
+- Only the fields above are extracted. **The uploaded file is never stored**, unlike PDF and Excel originals: it holds a request-verification token and account ids. `import_row.raw_json` keeps the extracted card fields only, and nothing from outside the cards is read or logged.
+- Read cards by the class names above and match fields by their label. A page with no cards, or a card missing id, teams or date, is refused or failed with a reason, never half-imported.
+- Same limits and behaviour as the other imports: size cap (2 MB), preview, confirm, undo, idempotent re-upload.
+- HTML needs a real HTML parser (`saxes` reads XML only), so the build adds one dependency.
+- Tests use pages generated in code with fictional names, never a saved real page.
+
+### Matching
+
+In this order, all shown in the preview:
+
+1. `(source = 'refassist', external_id)`.
+2. An existing match (from a PDF or entered by hand) with the same date, home and away team: fill empty fields only, add no duplicate. Most district matches should land here if the PDFs are imported first.
+3. An Excel row without date or teams: candidates by season and partner (initial and surname against the full name). There are **no card counts to compare**, and Excel matches have no discipline until it is set in bulk edit, so several candidates are likely. The owner confirms each link; the default is a new match.
+4. Otherwise a new match: `status = 'played'` for a past date, `'scheduled'` for a future one, cards NULL.
+
+A partner written as initial and surname is offered as "same as" an existing person; the choice is stored as a `person_alias`. It is never merged silently.
+
+A competition is reused by name (see Pipeline step 2). For a new one the preview asks for the scope (national, district, other), because the page does not say and national is the reason for this import.
+
+### Routes not chosen
+
+- **Copy-paste of the page text**: the cards are not a table, and the paste loses the match id. A fallback only if saving the page stops working.
+- **Script or bookmarklet in the owner's logged-in browser**: saves a few clicks for nine seasons, but is more to maintain. Reconsider only if saving pages proves tedious.
+- **Server-side login or scraping with the owner's password**: not allowed.
+
+The owner should check RefAssist's terms of use; saving a page of one's own appointments is the least intrusive route.
+
+### Open before building
+
+- Does saving after switching to an older season contain that season's cards? Only the current season was seen. One older saved page answers this.
+- When a card lists two or three colleagues, which one is the umpire partner (the others may be coaches)? `match` holds one partner. Until known, such rows are a decision in the preview.
+- What a reserve, tournament invitation, cancelled or upcoming card looks like: the sample has 16 past, ordinary appointments. Unrecognised roles or markers are flagged, not guessed; a reserve appointment must not count as played.
+- Whether team and class names are spelled as on the PDFs (otherwise aliases are needed on the first run).
+- The match-details dialog (opened per card) is not part of this route.
