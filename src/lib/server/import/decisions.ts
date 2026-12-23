@@ -5,14 +5,23 @@
 //   grade.<12 hex>.<source>    'keep' or 'replace' when the match already has a different grade
 //   row.<12 hex>               Excel runs, one radio group per sheet row: 'apply' (write a shifted row),
 //                              'new' (no link, a new match) or the id of the match to link the row to
+// RefAssist runs also use row.<ref> = 'apply' (write the differences, or include a skipped card) and:
+//   link.<ref>                 the id of the match the card belongs to, or 'new' ('' = untouched
+//                              default beside Excel matches only, ignored)
+//   cancel.<ref>               'apply': set a match that is gone from the page to cancelled
+//   scope.<ref>                national, district or other, for a new competition
+//   comp.<ref>, round.<ref>    the corrected split of a competition text ('' round = no round)
 // Anything that does not fit is ignored: a stale or hand-edited URL falls back to the safe default
 // (a new person, a new match, keep the existing grade), it never fails the page.
 
-import { GRADE_SOURCES } from '../../enums';
+import { COMPETITION_SCOPES, GRADE_SOURCES, type CompetitionScope } from '../../enums';
+import { MAX_NAME, MAX_SHORT } from '../../match-form';
+import { cleanName } from '../../names';
 import { isUuidV7 } from '../../uuid';
 import type { Decisions } from './types';
 
 const REF = /^[0-9a-f]{12}$/;
+const LOCAL_SCOPES = COMPETITION_SCOPES.filter((scope) => scope !== 'international');
 
 export function decisionsFrom(entries: Iterable<[string, unknown]>): Decisions {
 	const decisions: Decisions = { names: {}, links: {}, grades: {} };
@@ -25,6 +34,19 @@ export function decisionsFrom(entries: Iterable<[string, unknown]>): Decisions {
 			if (isUuidV7(value)) decisions.names[ref] = value;
 		} else if (kind === 'link' && extra === undefined) {
 			if (isUuidV7(value)) decisions.links[ref] = value;
+			else if (value === 'new') (decisions.fresh ??= {})[ref] = true;
+		} else if (kind === 'cancel' && extra === undefined) {
+			if (value === 'apply') (decisions.cancel ??= {})[ref] = true;
+		} else if (kind === 'scope' && extra === undefined) {
+			if ((LOCAL_SCOPES as string[]).includes(value)) {
+				(decisions.scope ??= {})[ref] = value as CompetitionScope;
+			}
+		} else if ((kind === 'comp' || kind === 'round') && extra === undefined) {
+			const text = cleanName(value);
+			// An empty name is no correction; an empty round removes a wrong one. The limits are those
+			// of the match form, so that the match can still be saved there.
+			const max = kind === 'comp' ? MAX_NAME : MAX_SHORT;
+			if (text.length <= max && (text || kind === 'round')) (decisions[kind] ??= {})[ref] = text;
 		} else if (kind === 'grade' && (GRADE_SOURCES as readonly string[]).includes(extra ?? '')) {
 			if (value === 'replace') decisions.grades[`${ref}:${extra}`] = 'replace';
 		} else if (kind === 'row' && extra === undefined) {
@@ -46,5 +68,12 @@ export function decisionsToSearch(decisions: Decisions): URLSearchParams {
 		search.set(`grade.${ref}.${source}`, 'replace');
 	}
 	for (const [ref, value] of Object.entries(decisions.rows ?? {})) search.set(`row.${ref}`, value);
+	for (const ref of Object.keys(decisions.fresh ?? {})) search.set(`link.${ref}`, 'new');
+	for (const ref of Object.keys(decisions.cancel ?? {})) search.set(`cancel.${ref}`, 'apply');
+	for (const key of ['scope', 'comp', 'round'] as const) {
+		for (const [ref, value] of Object.entries(decisions[key] ?? {})) {
+			search.set(`${key}.${ref}`, value);
+		}
+	}
 	return search;
 }

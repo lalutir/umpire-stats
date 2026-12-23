@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS = {
 	importDiscarded: 'import.discarded',
 	importUndone: 'import.undone',
 	matchBulkEdit: 'match.bulk_edit',
+	matchCompetitionSplit: 'match.competition_split',
 	seasonCreated: 'season.created',
 	seasonUpdated: 'season.updated',
 	seasonRollover: 'season.rollover',

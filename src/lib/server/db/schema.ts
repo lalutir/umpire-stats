@@ -261,7 +261,9 @@ export const match = sqliteTable(
 		source: text('source').notNull().default('manual'),
 		externalId: text('external_id'),
 		/** The sheet's 'Cijfer' as imported, for verification only. */
-		legacyOverallGrade: real('legacy_overall_grade')
+		legacyOverallGrade: real('legacy_overall_grade'),
+		/** Round of a cup or championship ('Ronde 4'); NULL for a league match or when unknown. */
+		round: text('round')
 	},
 	(t) => [
 		timestampsCheck('match'),

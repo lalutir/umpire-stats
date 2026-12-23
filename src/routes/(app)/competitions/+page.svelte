@@ -33,6 +33,7 @@
 <main>
 	<h1>{text.title}</h1>
 	<ManageNav />
+	<p><a href={resolve('/competitions/split')}>{nl.cupSplit.link}</a></p>
 
 	{#if form}
 		{#key form}<ErrorSummary {problems} />{/key}

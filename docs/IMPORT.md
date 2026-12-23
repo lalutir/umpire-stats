@@ -82,7 +82,7 @@ Tests use PDFs generated in code (`tests/helpers/refassist-pdf.ts`), never the o
 
 ## RefAssist import
 
-Decided 2026-12-23 from saved copies of the owner's appointments page ("Aanwijzingen"), seasons 2025-2026 and 2026-2027. Not built yet.
+Decided 2026-12-23 from saved copies of the owner's appointments page ("Aanwijzingen"), seasons 2025-2026 and 2026-2027. Built (`docs/decisions/0009-refassist-import.md`): upload at `/import/refassist`. It was built from this description, so check the first preview of a real page.
 
 RefAssist has no known API and the appointments page has no export button. **Route: the owner saves the page in the browser and uploads the `.htm` file** (at most one season per file). No credentials are involved and nothing talks to RefAssist from the server.
 
@@ -116,14 +116,14 @@ The page has **no cards, grades, result or competition scope**.
 
 ### Competition and round
 
-A cup or championship is one competition per season, and the round is stored separately on the match (`match.round`, nullable text, not built yet: an additive migration, shown and editable in the match form and kept in revisions).
+A cup or championship is one competition per season, and the round is stored separately on the match (`match.round`, nullable text, shown and editable in the match form and kept in revisions).
 
 | "Poules" text | Competition | Round |
 | --- | --- | --- |
 | `Dames - Silver Cup Dames  Ronde 4 - D` | Silver Cup Dames | Ronde 4 |
 | `Dames - Gold Cup Dames Halve finales - A` | Gold Cup Dames | Halve finales |
 | `Meisjes O14 - Poulefase - A`, inside the card "NK O14 Poulefase" | NK Meisjes O14 | Poulefase |
-| `Heren - 2e klasse - C` | 2e klasse (class Heren) | none |
+| `Heren - 2e klasse - C` | Heren - 2e klasse (a league keeps the whole text, as the PDF import names it) | none |
 
 The preview shows the split and lets the owner correct it. Statistic 22 in `STATISTICS.md` lists the rounds done per tournament.
 
@@ -144,7 +144,9 @@ In this order, all shown in the preview:
 3. An Excel row without date or teams: candidates by season and partner (initial and surname against the full name). There are **no card counts to compare**, and Excel matches have no discipline until it is set in bulk edit, so several candidates are likely. The owner confirms each link; the default is a new match.
 4. Otherwise a new match: `status = 'played'` for a past date, `'scheduled'` for a future one, cards NULL.
 
-**Reserve appointments** are listed in the preview and skipped by default: statistics count every `played` match in any role.
+**Reserve appointments** are listed in the preview and skipped by default: statistics count every `played` match in any role. A new card with an unrecognised role or marker (which may mean cancelled) is skipped the same way until the owner includes it.
+
+A matched card whose date, kick-off, venue, round, status, team, partner, discipline or role differs from the match lists the difference; it is written only when the owner asks for it.
 
 **Cancelled appointments disappear from RefAssist** without a trace. When a later upload of the same season no longer holds a match that was imported as `scheduled`, the preview lists it and offers to set it to `cancelled`. Nothing is changed or deleted without that choice. A partial or filtered page must not cancel anything by itself.
 
@@ -160,9 +162,9 @@ A competition is reused by name (see Pipeline step 2). For a new one the preview
 
 The owner should check RefAssist's terms of use; saving a page of one's own appointments is the least intrusive route.
 
-### Open before building
+### Still to check on real pages
 
 - What an upcoming appointment card looks like: the owner had none when the samples were saved. Unrecognised roles or markers are flagged, not guessed.
-- Cup matches already imported from PDFs may carry the round inside the competition name; the build has to apply the same split to the PDF class text and move existing ones.
+- Cup matches imported from PDFs before this was built carry the round inside the competition name; the owner moves them with a preview at `/competitions/split`. New PDF imports use the same split.
 - Whether team and class names are spelled as on the PDFs (otherwise aliases are needed on the first run).
 - The match-details dialog (opened per card) is not part of this route.

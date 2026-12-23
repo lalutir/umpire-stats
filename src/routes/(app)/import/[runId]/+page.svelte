@@ -153,6 +153,14 @@
 							<span> · {disciplineText(group.discipline)}</span>
 							{#if group.classLabel}<span> · {group.classLabel}</span>{/if}
 						</p>
+						{#if group.round}
+							<p>
+								{fill(nl.import.competitionSplit, {
+									competition: group.competition ?? '',
+									round: group.round
+								})}
+							</p>
+						{/if}
 						{#if group.cardsUnknown}
 							<p class="reason">{nl.import.cardsUnknown}</p>
 						{/if}

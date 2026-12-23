@@ -82,6 +82,7 @@ const fields = z.object({
 	competition: name(MAX_NAME),
 	tournament: name(MAX_NAME),
 	category: name(MAX_SHORT),
+	round: name(MAX_SHORT),
 	homeTeam: name(MAX_NAME),
 	awayTeam: name(MAX_NAME),
 	homeCountry: name(MAX_SHORT),

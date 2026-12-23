@@ -47,7 +47,8 @@ src/
                      grades; one function serves preview and write), entities.ts, decisions.ts, storage.ts, types.ts;
                      pdf/ (extract, layout, forms, parse, normalise) for the feedback PDFs; xlsx/ (zip, read: bounded
                      reader for an uploaded workbook) and excel/ (grades, sheet, link, compare, plan, tournament,
-                     ledger, execute, lifecycle, verify) for the owner's sheet; refassist.ts to come
+                     ledger, execute, lifecycle, verify) for the owner's sheet; refassist/ (parse, execute, ledger, lifecycle)
+                     for the saved appointments page; competition-split.ts for cup rounds
       matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
                      (defaults, suggestions, values of a stored match), history.ts (readable revision diffs)
       stats/         pure aggregations, one file per statistic, plus filters.ts (the predicates the
@@ -62,7 +63,7 @@ src/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
       matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ stats/ settings/
-      import/ (PDF upload, excel/ upload, run page and report)
+      import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs
   hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg); the manifest source is src/lib/pwa/manifest.ts

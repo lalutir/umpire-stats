@@ -275,6 +275,7 @@
 	{/if}
 	{@render text('category', nl.matches.category, 'categories')}
 	{@render datalist('categories', suggestions.categories)}
+	{@render text('round', nl.matches.round)}
 
 	{#if played}
 		<fieldset>

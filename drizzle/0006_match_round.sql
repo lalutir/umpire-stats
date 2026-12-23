@@ -1,0 +1,1 @@
+ALTER TABLE `match` ADD `round` text;

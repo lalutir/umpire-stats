@@ -43,6 +43,13 @@
       "when": 1798041697264,
       "tag": "0005_season_competition_management",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798056083578,
+      "tag": "0006_match_round",
+      "breakpoints": true
     }
   ]
 }

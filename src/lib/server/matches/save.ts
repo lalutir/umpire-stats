@@ -148,6 +148,7 @@ export function saveNewMatch(
 						: null,
 					classLabel: national ? competitionName : null,
 					category: data.category,
+					round: data.round,
 					homeTeamId: national ? teamId(tx, data.homeTeam, now) : null,
 					awayTeamId: national ? teamId(tx, data.awayTeam, now) : null,
 					homeCountry: national ? null : data.homeCountry,
@@ -189,7 +190,10 @@ function editPatch(
 	const set = (key: keyof MatchRow, value: unknown) => {
 		if (value !== current[key]) patch[key] = value;
 	};
-	const setText = (key: 'category' | 'homeCountry' | 'awayCountry', value: string | null) => {
+	const setText = (
+		key: 'category' | 'round' | 'homeCountry' | 'awayCountry',
+		value: string | null
+	) => {
 		if (cleanName(current[key] ?? '') !== (value ?? '')) patch[key] = value;
 	};
 	const national = current.scope === 'national';
@@ -201,6 +205,7 @@ function editPatch(
 	set('status', data.status);
 	set('discipline', data.discipline);
 	setText('category', data.category);
+	setText('round', data.round);
 	if (((current.notes ?? '').replace(/\r\n?/g, '\n').trim() || null) !== data.notes) {
 		patch.notes = data.notes;
 	}

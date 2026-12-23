@@ -11,6 +11,7 @@
 	import MatchCharacterSection from '$lib/components/stats/MatchCharacterSection.svelte';
 	import ProgressionSection from '$lib/components/stats/ProgressionSection.svelte';
 	import RematchesSection from '$lib/components/stats/RematchesSection.svelte';
+	import RoundsSection from '$lib/components/stats/RoundsSection.svelte';
 	import RhythmSection from '$lib/components/stats/RhythmSection.svelte';
 	import StatsFilters from '$lib/components/stats/StatsFilters.svelte';
 	import StatsNav from '$lib/components/stats/StatsNav.svelte';
@@ -47,7 +48,8 @@
 				{ id: 'character', label: text.character.heading },
 				{ id: 'venues', label: text.venues.heading },
 				{ id: 'rhythm', label: text.rhythm.heading },
-				{ id: 'rematches', label: text.rematches.heading }
+				{ id: 'rematches', label: text.rematches.heading },
+				{ id: 'rounds', label: text.rounds.heading }
 			];
 		}
 		return [];
@@ -88,6 +90,7 @@
 		<VenuesSection stats={stats.venues} {filter} />
 		<RhythmSection stats={stats.rhythm} {filter} />
 		<RematchesSection stats={stats.rematches} {filter} />
+		<RoundsSection stats={stats.rounds} {filter} />
 	{:else if stats.view === 'people'}
 		<CoachesSection stats={stats.coaches} {filter} />
 	{:else if stats.view === 'international'}

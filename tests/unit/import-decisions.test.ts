@@ -115,6 +115,16 @@ describe('decisionsToSearch', () => {
 		expect(decisionsToSearch({ names: {}, links: {}, grades: {} }).toString()).toBe('');
 	});
 
+	it('ignores a corrected split that the match form could not save', () => {
+		expect(
+			decisionsFrom([
+				[`comp.${ref}`, 'c'.repeat(121)],
+				[`round.${ref}`, 'r'.repeat(81)],
+				[`round.${other}`, 'r'.repeat(80)]
+			])
+		).toEqual({ names: {}, links: {}, grades: {}, round: { [other]: 'r'.repeat(80) } });
+	});
+
 	it('is empty when everything is a default', () => {
 		expect(decisionsToSearch({ names: {}, links: {}, grades: {} }).toString()).toBe('');
 	});

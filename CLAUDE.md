@@ -1033,3 +1033,120 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/season-competition-management` (gitignored). Base commit: `28ee9cba03e6bf0f084514ef86708a0ecec1179d`.
 <!-- implement:run:season-competition-management:end -->
+<!-- implement:run:refassist-saved-page-importer:start -->
+### RefAssist saved-page importer, match round field and statistic 22 (refassist-saved-page-importer)
+
+2026-12-23, branch `implement/refassist-saved-page-importer`, base branch `main`, base commit `ca682e2ebe949e90dc07d5f35e0dd1ff37b2ae49`.
+
+### Request
+
+> Build the RefAssist saved-page importer from docs/IMPORT.md, section "RefAssist import", including the match round field, and statistic 22 from docs/STATISTICS.md
+
+### What was built
+
+`/import/refassist` takes one saved appointments page through preview, decisions, confirm, discard and undo, without storing the file. Migration 0006 adds a nullable `match.round`, and cup and championship texts split into competition and round for RefAssist and feedback PDF imports. `/competitions/split` moves older PDF cup matches after a preview, and `/stats/matches` shows statistic 22. One new dependency: `htmlparser2`. The parser has not seen a real page.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.3): a third importer on the unchanged run pipeline, fill-only matching, one new column.
+- Idiomatic, rejected: more machinery, and it overwrites its own matches beyond the fill-only rule.
+- Robust, rejected: remembered splits, three-way re-import and extra modules are too much for a single owner.
+
+### How it works
+
+Start at `docs/decisions/0009-refassist-import.md`, then `src/lib/server/import/refassist/lifecycle.ts` and `refassist/execute.ts`.
+
+- `refassist/parse.ts` reads only the appointment cards; a raw row holds the extracted fields only.
+- Matching order: known card id, the ledger of applied rows (`refassist/ledger.ts`), one live match with the same date and teams, an Excel match only when chosen, else a new match.
+- Empty fields are filled. Differences on a known match are listed and written only on request. Cancellation needs a tick.
+- Preview is the real run, rolled back (ADR 0006).
+- `import/competition-split.ts` does the split for both importers; `db/cup-split.ts` moves old cup matches with a revision each.
+- `stats/rounds.ts` is statistic 22; its drill-down uses `stats/filters.ts`.
+
+### Files
+
+From git, before this entry: 39 tracked files modified (637 insertions, 54 deletions) and 29 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/import/refassist/*`, `import/competition-split.ts` | new | parser, ledger, execute, lifecycle, split |
+| `src/lib/server/import/{decisions,entities,execute,limits,types}.ts` | modified | decisions, lookup, PDF split and linking |
+| `drizzle/0006_match_round.sql`, `drizzle/meta/*`, `db/{schema,matches,stats-facts}.ts` | new, modified | `match.round` |
+| `src/lib/server/db/cup-split.ts`, `routes/(app)/competitions/split/` | new | move older cup matches |
+| `src/routes/(app)/import/refassist/**` | new | upload and run pages |
+| `server/stats/{rounds,filters,types}.ts`, `stats-query.ts`, `stats/[view]/`, `RoundsSection.svelte` | new, modified | statistic 22 |
+| `MatchForm.svelte`, `match-form.ts`, `matches/{save,form-data}.ts`, `i18n/nl.ts`, `auth/audit.ts`, two `(app)` pages | modified | round input, strings, audit action, links |
+| `README.md`, `docs/*.md`, `docs/decisions/{0001,0009}-*.md`, `package*.json` | new, modified | docs, `htmlparser2` |
+| `tests/{unit,integration,e2e,helpers}/*` | new, modified | generated pages with fictional names, updated pins |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1):
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 1284 files, 0 errors, 0 warnings |
+| `npm test` | **failed twice**, out of memory (exit 1: 121 files passed, `cli-bundle` failed; exit 3: aborted) |
+| `npx vitest run --maxWorkers=3` | exit 0, 124 files, 2325 tests passed |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 52 passed |
+| `npm run db:generate` | exit 0, no schema changes |
+| `npm audit --omit=dev --audit-level=high` | exit 0, 0 vulnerabilities |
+
+The out-of-memory failures are treated as a local limit. This is inferred, not compared against `main`.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Cup split wording and an 80-character round input, from 390px/320px screenshots |
+| Backend | senior-backend | no | Corrected `comp` and round decisions use the form limits (were 120) |
+| Data and migrations | database-designer | no | No defect; no change |
+| Security | security-review | no (inline; loaded with an empty diff, no sub-tasks) | No HIGH or MEDIUM finding; one comma in `docs/SECURITY.md` |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Four small cleanups |
+
+### Verification
+
+- Verified: lint, check, the full suite with 3 workers, build, e2e, schema sync, production audit. Test confidence: high (ledger).
+- NOT verified: **a real saved RefAssist page** (class names, labels, date formats and role texts rest on `docs/IMPORT.md`), `npm test` with default workers on this machine, the cup split on real data, a real phone, screen readers, visual layout (test stage), non-Chromium browsers, Docker, Linux, CI, coverage, a fresh `npm ci`.
+- The build stage lists no separate test for: the PDF preview split rendering, round in the form create/edit flow and history diff (`match-round.test.ts` came later), a season-spanning upload, double-space finals at route level.
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer).
+
+- Round 1: 21 findings, 5 confirmed major, followed by fix round 1: a default "new match" duplicating a match revealed by a team choice (F1); changed partner or team on a known card silently ignored (F2, F15); undo leaving a wrong link after a later run (F14); flagged cards such as cancelled ones imported with the flag hidden (F16).
+- Round 2: 19 findings, none confirmed. Open minor:
+  - Preview: renaming a split competition without a refresh gives it scope `national`; one stale link choice drops every choice; confirm can be refused forever with two same-fixture cards.
+  - Cup split and PDF: NK matches linked by RefAssist drop off the split page; a PDF form or re-upload for an unmoved cup match creates an empty competition; a same-day PDF match is not claimed.
+  - A status marker on an already imported card goes unnoticed; an all-failed upload says everything was already there.
+  - Code and docs: the PDF section of `IMPORT.md` is stale; RefAssist lifecycle and route repeat the Excel ones; a scope list is declared again; the audit action sits under "Uploaded files" in `SECURITY.md`.
+- Open nits: unused strings and outputs, small duplication, deeply nested HTML gives a 500, `sameDayMatch` ignores kick-off, risky paths untested.
+- From round 1, not relisted: a round removed in the preview returns on re-upload; one Excel match chosen for two cards discards every choice; `applyCupSplit` accepts any local competition id.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Leagues keep the PDF name ('Heren - 2e klasse'), not the '2e klasse' of the original `IMPORT.md` table; the table row is updated.
+- The page structure follows the `IMPORT.md` table. How an upcoming card looks is unknown.
+- Older cup matches move only by the owner's action, never by a migration or at start-up.
+- A preview correction of a split is not remembered. Later Excel imports do not link to RefAssist matches.
+- Excel import is assumed to have run first.
+
+### Honesty flags
+
+- Restarts 1 (ledger); two test runs. Debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although `npm test` exited non-zero. A second caveat mentions a run "after raising that timeout"; the ledger records no such change and `vitest.config.ts` is unchanged in git.
+- Ledger and git differ: the build file list omits `tests/integration/stats.test.ts` and `tests/unit/import-decisions.test.ts`; the environment note names branch `worktree-refassist-import-doc`, git shows `implement/refassist-saved-page-importer`. Git is trusted.
+- Needs owner awareness: do a preview-only run on a real page first and compare the card count; back up before confirming or moving cup matches.
+
+### Reproduce
+
+```
+/implement Build the RefAssist saved-page importer from docs/IMPORT.md, section "RefAssist import", including the match round field, and statistic 22 from docs/STATISTICS.md
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/refassist-saved-page-importer` (gitignored). Base commit: `ca682e2ebe949e90dc07d5f35e0dd1ff37b2ae49`.
+<!-- implement:run:refassist-saved-page-importer:end -->

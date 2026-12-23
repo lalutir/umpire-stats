@@ -17,7 +17,7 @@
 // reported as failed.
 
 import { createHash } from 'node:crypto';
-import { and, eq, isNull, max, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, max, or } from 'drizzle-orm';
 import type { GradeSource } from '../../enums';
 import { cleanName, nameSimilarity, normalizeName } from '../../names';
 import {
@@ -29,6 +29,8 @@ import {
 	type MatchRow,
 	type WriteOptions
 } from '../db/matches';
+import { splitCompetition } from './competition-split';
+import { loadRefassistLedger } from './refassist/ledger';
 import type { DbTransaction } from '../db/revisions';
 import { attachment, match, matchGrade, matchRevision, person } from '../db/schema';
 import {
@@ -82,6 +84,8 @@ export interface NameRun {
 interface Run extends NameRun {
 	userId: string | null;
 	claimedLinks: Set<string>;
+	/** Matches a RefAssist card was linked to (ledger.ts). */
+	refassistLinked: Set<string>;
 	outcome: Outcome;
 }
 
@@ -248,9 +252,10 @@ function findExcelCandidates(
 						// date: linking fills the kickoff, which would move the match.
 						or(isNull(match.matchDate), eq(match.matchDate, matchDate))
 					),
-					// A hand-entered match linked to an earlier form has that kickoff but keeps its
-					// own team spellings, so the natural key can miss it: later forms can join it here.
-					and(eq(match.source, 'manual'), eq(match.kickoffAt, kickoffAt))
+					// A hand-entered or RefAssist match linked to an earlier form has that kickoff but
+					// keeps its own team spellings, so the natural key can miss it: later forms can
+					// join it here.
+					and(inArray(match.source, ['manual', 'refassist']), eq(match.kickoffAt, kickoffAt))
 				),
 				isNull(match.deletedAt)
 			)
@@ -262,9 +267,10 @@ function findExcelCandidates(
 		let score = 0;
 		const partnerMatches = partnerId !== null && row.partnerId === partnerId;
 		if (partnerMatches) score += 3;
-		// A hand-entered match is also the same match by its start, or by its date and teams.
+		// A hand-entered or RefAssist match is also the same match by its start, or by its date
+		// and teams.
 		const sameFixture =
-			row.source === 'manual' &&
+			(row.source === 'manual' || row.source === 'refassist') &&
 			(row.kickoffAt === kickoffAt ||
 				(row.matchDate === matchDate &&
 					row.homeTeamId === homeTeamId &&
@@ -301,6 +307,35 @@ function findExcelCandidates(
 	return candidates
 		.sort((a, b) => b.score - a.score || (a.seqInSeason ?? 0) - (b.seqInSeason ?? 0))
 		.slice(0, MAX_CANDIDATES);
+}
+
+/**
+ * The only live match on this date between these teams that RefAssist knows: made by that import,
+ * or a match one of its cards was linked to.
+ */
+function sameDayMatch(
+	run: Run,
+	matchDate: string,
+	homeTeamId: string,
+	awayTeamId: string
+): MatchRow | null {
+	const found = run.tx
+		.select()
+		.from(match)
+		.where(
+			and(
+				eq(match.matchDate, matchDate),
+				eq(match.homeTeamId, homeTeamId),
+				eq(match.awayTeamId, awayTeamId),
+				isNull(match.deletedAt)
+			)
+		)
+		.all()
+		.filter(
+			(row) =>
+				!run.claimedLinks.has(row.id) && (row.source === 'refassist' || run.refassistLinked.has(row.id))
+		);
+	return found.length === 1 ? found[0] : null;
 }
 
 function sameItems(existingJson: string | null, incoming: Record<string, number>): boolean {
@@ -351,8 +386,11 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 
 	// 2. reference records
 	const seasonId = findOrCreateSeason(tx, facts.seasonLabel, run.now);
-	const competitionId = facts.classLabel
-		? findOrCreateCompetition(tx, facts.classLabel, seasonId, run.now)
+	// The class as printed stays on the match; the competition is one per season and a cup round
+	// is kept apart (competition-split.ts).
+	const split = facts.classLabel ? splitCompetition(facts.classLabel, null) : null;
+	const competitionId = split
+		? findOrCreateCompetition(tx, split.competition, seasonId, run.now)
 		: null;
 	const venueId = facts.venueName ? findOrCreateVenue(tx, facts.venueName, facts.city, run.now) : null;
 	const partnerId = partnerName?.entityId ?? null;
@@ -414,7 +452,10 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 					outcome.target = 'existing';
 				}
 			} else {
-				outcome.candidates = candidatesFor();
+				// A RefAssist appointment whose kick-off moved afterwards is still this match.
+				existing = sameDayMatch(run, facts.matchDate, homeName.entityId!, awayName.entityId!);
+				if (existing) outcome.target = 'existing';
+				else outcome.candidates = candidatesFor();
 			}
 		}
 	}
@@ -424,6 +465,7 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 		matchDate: facts.matchDate,
 		competitionId,
 		classLabel: facts.classLabel,
+		round: split?.round ?? null,
 		poule: facts.poule,
 		homeTeamId: homeName.entityId,
 		awayTeamId: awayName.entityId,
@@ -447,9 +489,9 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 				before[field] = null;
 			}
 		}
-		// A feedback form means the game was played: a hand-entered match that was still planned
-		// (or cancelled) is completed, and an undo puts its status back.
-		if (existing.source === 'manual' && existing.status !== 'played') {
+		// A feedback form means the game was played: a hand-entered or RefAssist match that was still
+		// planned (or cancelled) is completed, and an undo puts its status back.
+		if (['manual', 'refassist'].includes(existing.source) && existing.status !== 'played') {
 			patch.status = 'played';
 			before.status = existing.status;
 		}
@@ -471,6 +513,7 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 				kickoffAt: facts.kickoffAt,
 				competitionId,
 				classLabel: facts.classLabel,
+				round: split?.round ?? null,
 				poule: facts.poule,
 				homeTeamId: homeName.entityId,
 				awayTeamId: awayName.entityId,
@@ -640,10 +683,11 @@ export function executeImport(
 		now: input.now,
 		userId: input.userId,
 		decisions: input.decisions,
-		persons: new NameIndex(loadPersonEntries(tx)),
+		persons: new NameIndex(loadPersonEntries(tx), { initials: true }),
 		teams: new NameIndex(loadTeamEntries(tx)),
 		names: new Map(),
 		claimedLinks: new Set(),
+		refassistLinked: new Set(loadRefassistLedger(tx).values()),
 		nameOps: new Map(),
 		outcome
 	};
@@ -720,6 +764,7 @@ export function executeImport(
 			home: facts.home,
 			away: facts.away,
 			classLabel: facts.classLabel,
+			...splitOf(facts.classLabel),
 			discipline: facts.discipline,
 			target: 'new',
 			matchId: null,
@@ -789,6 +834,12 @@ function lastRevision(tx: DbTransaction, matchId: string): number {
 			.where(eq(matchRevision.matchId, matchId))
 			.get()?.latest ?? 0
 	);
+}
+
+/** How a class label is split, for the preview. */
+function splitOf(classLabel: string | null) {
+	const split = classLabel ? splitCompetition(classLabel, null) : null;
+	return { competition: split?.competition ?? null, round: split?.round ?? null };
 }
 
 function totalsOf(outcome: Outcome): Outcome['totals'] {

@@ -39,6 +39,30 @@ export interface Candidate {
 export const CANDIDATE_THRESHOLD = 0.75;
 const MAX_CANDIDATES = 4;
 
+const INITIALS_SCORE = 0.9;
+const INITIALS = /^(\p{L}\.)+$/u;
+
+/**
+ * True when one spelling is initials and surname ('x. surname') of the other ('Xander Surname'):
+ * the first initial starts the first name and the surname words close the full name.
+ */
+export function initialsMatch(a: string, b: string): boolean {
+	const match = (short: string[], full: string[]) => {
+		const surname = short.slice(1);
+		return (
+			surname.length > 0 &&
+			full.length > surname.length &&
+			INITIALS.test(short[0]) &&
+			!INITIALS.test(full[0]) &&
+			full[0].startsWith(short[0][0]) &&
+			surname.join(' ') === full.slice(-surname.length).join(' ')
+		);
+	};
+	const left = normalizeName(a).split(' ');
+	const right = normalizeName(b).split(' ');
+	return match(left, right) || match(right, left);
+}
+
 /**
  * Every live person or team with the spellings that resolve to it. `before` is the state when the
  * index was built (what the owner sees when choosing); `find` also sees what was added since.
@@ -46,8 +70,11 @@ const MAX_CANDIDATES = 4;
 export class NameIndex {
 	private readonly byKey = new Map<string, NameEntry>();
 	readonly before: NameEntry[];
+	private readonly initials: boolean;
 
-	constructor(entries: NameEntry[]) {
+	/** `initials`: also offer 'x. surname' and 'Xander Surname' as each other (people only). */
+	constructor(entries: NameEntry[], options: { initials?: boolean } = {}) {
+		this.initials = options.initials ?? false;
 		this.before = entries.map((entry) => ({ ...entry, keys: [...entry.keys] }));
 		for (const entry of entries) this.register(entry);
 	}
@@ -88,7 +115,14 @@ export class NameIndex {
 			.map((entry) => ({
 				id: entry.id,
 				displayName: entry.displayName,
-				score: Math.max(...entry.keys.map((key) => nameSimilarity(name, key)), 0)
+				score: Math.max(
+					...entry.keys.map((key) =>
+						this.initials && initialsMatch(name, key)
+							? Math.max(INITIALS_SCORE, nameSimilarity(name, key))
+							: nameSimilarity(name, key)
+					),
+					0
+				)
 			}))
 			.filter((candidate) => candidate.score >= CANDIDATE_THRESHOLD && candidate.score < 1)
 			.sort((a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName))
@@ -264,15 +298,10 @@ export function findOrCreateCompetition(
 }
 
 /**
- * The venue with this name or alias (compared without case and accents), created when it is new.
- * A venue's own name goes before another venue's alias.
+ * The live venue with this name or alias (compared without case and accents). A venue's own name
+ * goes before another venue's alias.
  */
-export function findOrCreateVenue(
-	db: Database,
-	name: string,
-	city: string | null,
-	now: string
-): string {
+export function findVenue(db: Database, name: string) {
 	const key = normalizeName(name);
 	const venues = db.select().from(venue).where(isNull(venue.deletedAt)).all();
 	const aliased = () =>
@@ -284,7 +313,17 @@ export function findOrCreateVenue(
 			.filter((row) => normalizeName(row.alias) === key)
 			.map((row) => venues.find((entry) => entry.id === row.venueId))
 			.find(Boolean);
-	const existing = venues.find((row) => normalizeName(row.name) === key) ?? aliased();
+	return venues.find((row) => normalizeName(row.name) === key) ?? aliased() ?? null;
+}
+
+/** The venue of findVenue, created when it is new. A known venue without a city gets this one. */
+export function findOrCreateVenue(
+	db: Database,
+	name: string,
+	city: string | null,
+	now: string
+): string {
+	const existing = findVenue(db, name);
 	if (existing) {
 		if (existing.city === null && city) {
 			db.update(venue).set({ city, updatedAt: now }).where(eq(venue.id, existing.id)).run();
