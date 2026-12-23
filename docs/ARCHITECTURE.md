@@ -49,7 +49,8 @@ src/
       matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
                      (defaults, suggestions, values of a stored match), history.ts (readable revision diffs)
       stats/         pure aggregations, one file per statistic, plus filters.ts (the predicates the
-                     drill-down shares), class-level.ts and types.ts; db/stats-facts.ts loads the facts
+                     drill-down shares), class-level.ts, common.ts and types.ts; db/stats-facts.ts
+                     loads the facts and db/stats-selection.ts applies the filters for the pages
     stats-query.ts, stats-links.ts  the statistics query string and the links behind each number
     i18n/nl.ts
     components/

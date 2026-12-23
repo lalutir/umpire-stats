@@ -3,19 +3,30 @@
 	import { nl } from '$lib/i18n/nl';
 	import type { Coverage } from '$lib/server/stats/types';
 	import { statLink } from '$lib/stats-links';
-	import type { Has, StatsFilter } from '$lib/stats-query';
+	import type { Drill, Has, StatsFilter } from '$lib/stats-query';
 
 	// Shown only when a statistic could use fewer matches than the filters select, so a half
 	// filled database never looks complete.
-	let { coverage, filter, has }: { coverage: Coverage; filter: StatsFilter; has: Has } = $props();
+	let {
+		coverage,
+		filter,
+		has,
+		base = {}
+	}: {
+		coverage: Coverage;
+		filter: StatsFilter;
+		has: Has;
+		/** Narrows both numbers, for a statistic about only some of the matches. */
+		base?: Drill;
+	} = $props();
 </script>
 
 {#if coverage.covered < coverage.total}
 	<p class="notice">
 		{nl.stats.coverageBefore}
-		<a href={resolve(`/matches?${statLink(filter, { has })}`)}>{coverage.covered}</a>
+		<a href={resolve(`/matches?${statLink(filter, { ...base, has })}`)}>{coverage.covered}</a>
 		{nl.stats.coverageBetween}
-		<a href={resolve(`/matches?${statLink(filter)}`)}>{coverage.total}</a>
+		<a href={resolve(`/matches?${statLink(filter, base)}`)}>{coverage.total}</a>
 		{nl.stats.coverageAfter}
 	</p>
 {/if}
@@ -25,6 +36,8 @@
 		display: inline-block;
 		min-width: 1.5rem;
 		padding: 0.25rem;
+		color: var(--color-primary);
+		font-weight: 600;
 		text-align: center;
 	}
 </style>

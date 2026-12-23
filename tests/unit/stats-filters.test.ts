@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { matchesDrill, selectMatches } from '../../src/lib/server/stats/filters';
 import type { Drill, StatsFilter } from '../../src/lib/stats-query';
-import { cards, fact, grades, team } from '../helpers/stats-facts';
+import { cards, fact, graded, grades, team } from '../helpers/stats-facts';
 
 const a = fact({
 	id: 'a',
@@ -98,5 +98,84 @@ describe('drill-down', () => {
 	it('combines with the filters', () => {
 		expect(ids({ scope: 'national' }, { norm: '6-4' })).toEqual(['a']);
 		expect(ids({ season: 's2' }, { dseason: 's1' })).toEqual([]);
+	});
+});
+
+describe('the keys of statistics 7 to 21', () => {
+	const id = (n: number) => `0190000${n}-0000-7000-8000-000000000000`;
+	const x = fact({
+		id: id(1),
+		date: '2025-09-06',
+		kickoffAt: '2025-09-06T12:00:00Z',
+		venue: { key: 'proefpark', name: 'Proefpark' },
+		hall: 'Veld 1',
+		competitionName: 'Heren - Topklasse',
+		home: team('Alfa H1'),
+		away: team('Beta H1'),
+		homeScore: 3,
+		awayScore: 1,
+		cards: cards(0, 0, 0),
+		grades: [
+			graded('self', 8, { formVersion: 'v2_1to5', itemScores: { samenwerken: 4 } }),
+			graded('coach', 7, { author: 'Carla Proef', note: 'Goede positie' }),
+			graded('home_team', 9)
+		]
+	});
+	const y = fact({ id: id(2), date: '2025-09-06', scope: 'international', category: 'Men' });
+	const z = fact({ id: id(3) });
+	const facts = [x, y, z];
+	const picked = (drill: Drill) =>
+		selectMatches(facts, {}, drill).map((match) => facts.indexOf(match));
+
+	it.each<[Drill, number[]]>([
+		[{ dscope: 'international' }, [1]],
+		[{ item: 'samenwerken' }, [0]],
+		[{ item: 'samenwerken', source: 'coach' }, []],
+		[{ pair: 'coach' }, [0]],
+		[{ pair: 'partner' }, []],
+		[{ pair: 'coach', item: 'samenwerken' }, []],
+		[{ result: 'won' }, [0]],
+		[{ result: 'lost' }, []],
+		[{ diff: 2 }, [0]],
+		[{ outcome: 'home' }, [0]],
+		[{ outcome: 'away' }, []],
+		[{ month: '2025-09' }, [0, 1]],
+		[{ day: '2025-09-06' }, [0, 1]],
+		[{ days: 'multi' }, [0, 1]],
+		// after the other conditions: one international match is no busy day
+		[{ days: 'multi', dscope: 'international' }, []],
+		[{ weekday: 6 }, [0, 1]],
+		[{ hour: 14 }, [0]],
+		[{ venue: 'proefpark', hall: 'veld 1' }, [0]],
+		[{ venue: 'elders' }, []],
+		[{ vs1: 'team:Beta H1', vs2: 'team:Alfa H1' }, [0]],
+		[{ vs1: 'team:Beta H1', vs2: 'team:Gamma H1' }, []],
+		[{ coach: 'carla proef' }, [0]],
+		[{ cat: 'men' }, [1]],
+		[{ cat: 'unknown' }, [0, 2]],
+		[{ missing: 'cards' }, [1, 2]],
+		[{ missing: 'teams' }, [1, 2]],
+		[{ missing: 'colleague' }, [0, 1, 2]],
+		[{ missing: 'partner' }, [0, 1, 2]],
+		[{ missing: 'self' }, [1, 2]],
+		[{ nq: 'POSITIE' }, [0]],
+		[{ nq: 'positie', nsrc: 'self' }, []],
+		[{ nsrc: 'coach' }, [0]],
+		[{ overall: '8.0000' }, [0]],
+		[{ rfrom: `2025-09-06~${id(2)}` }, [1]],
+		[{ rto: `2025-09-06~${id(1)}` }, [0]],
+		[{ has: 'items' }, [0]],
+		[{ has: 'date' }, [0, 1]],
+		[{ has: 'trend' }, [0]],
+		[{ has: 'kickoff' }, [0]],
+		[{ has: 'venue' }, [0]],
+		[{ has: 'coach' }, [0]],
+		[{ has: 'cardscore' }, [0]],
+		[{ has: 'teamresult' }, [0]],
+		[{ has: 'calibration' }, [0]],
+		[{ has: 'note' }, [0]],
+		[{ has: 'bothteams' }, [0]]
+	])('%o selects %o', (drill, expected) => {
+		expect(picked(drill)).toEqual(expected);
 	});
 });

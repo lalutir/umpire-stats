@@ -3,7 +3,13 @@
 
 import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import type { Discipline, GradeSource, MatchScope, TournamentGradeSource } from '../../enums';
+import type {
+	Discipline,
+	FormVersion,
+	GradeSource,
+	MatchScope,
+	TournamentGradeSource
+} from '../../enums';
 import { cleanName, normalizeName } from '../../names';
 import type { MatchFact, TeamRef, TournamentFact } from '../stats/types';
 import type { AppDatabase } from './client';
@@ -16,7 +22,8 @@ import {
 	person,
 	season,
 	team,
-	tournamentGrade
+	tournamentGrade,
+	venue
 } from './schema';
 import { notDeleted } from './soft-delete';
 
@@ -36,6 +43,12 @@ function countryRef(country: string | null): TeamRef | null {
 	if (!name) return null;
 	const key = `c:${normalizeName(name)}`;
 	return { key, name, clubKey: key, clubName: name };
+}
+
+/** Venues are grouped by name, so two spellings of one venue count together. */
+function venueRef(venueName: string | null): MatchFact['venue'] {
+	const name = cleanName(venueName ?? '');
+	return name ? { key: normalizeName(name), name } : null;
 }
 
 /**
@@ -82,7 +95,11 @@ export function loadStatsFacts(db: AppDatabase): {
 		.select({
 			matchId: matchGrade.matchId,
 			source: matchGrade.source,
-			score10: matchGrade.score10
+			score10: matchGrade.score10,
+			formVersion: matchGrade.formVersion,
+			itemScoresJson: matchGrade.itemScoresJson,
+			note: matchGrade.note,
+			author: matchGrade.authorName
 		})
 		.from(matchGrade)
 		.innerJoin(match, eq(match.id, matchGrade.matchId))
@@ -90,7 +107,14 @@ export function loadStatsFacts(db: AppDatabase): {
 		.all()) {
 		const list = grades.get(row.matchId) ?? [];
 		grades.set(row.matchId, list);
-		list.push({ source: row.source as GradeSource, score10: row.score10 });
+		list.push({
+			source: row.source as GradeSource,
+			score10: row.score10,
+			formVersion: row.formVersion as FormVersion | null,
+			itemScores: row.itemScoresJson === null ? null : JSON.parse(row.itemScoresJson),
+			note: row.note,
+			author: row.author
+		});
 	}
 
 	const matches = db
@@ -99,6 +123,7 @@ export function loadStatsFacts(db: AppDatabase): {
 			season: season.label,
 			competition: competition.name,
 			partner: person.displayName,
+			venue: venue.name,
 			home: { id: home.id, name: home.name, clubName: home.clubName },
 			away: { id: away.id, name: away.name, clubName: away.clubName }
 		})
@@ -106,6 +131,7 @@ export function loadStatsFacts(db: AppDatabase): {
 		.innerJoin(season, eq(season.id, match.seasonId))
 		.leftJoin(competition, eq(competition.id, match.competitionId))
 		.leftJoin(person, eq(person.id, match.partnerId))
+		.leftJoin(venue, eq(venue.id, match.venueId))
 		.leftJoin(home, eq(home.id, match.homeTeamId))
 		.leftJoin(away, eq(away.id, match.awayTeamId))
 		.where(counted())
@@ -121,6 +147,9 @@ export function loadStatsFacts(db: AppDatabase): {
 				scope: m.scope as MatchScope,
 				discipline: m.discipline as Discipline | null,
 				date: m.matchDate,
+				kickoffAt: m.kickoffAt,
+				venue: venueRef(row.venue),
+				hall: cleanName(m.hallOrPitch ?? '') || null,
 				classLabel: m.classLabel,
 				competitionName: row.competition,
 				category: m.category,

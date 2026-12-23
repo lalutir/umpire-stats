@@ -86,7 +86,11 @@
 							this={column === header ? 'th' : 'td'}
 							scope={column === header ? 'row' : undefined}
 						>
-							{#if cell.query !== undefined}
+							{#if cell.colleague !== undefined}
+								<a href={resolve(`/stats/colleagues/${cell.colleague.id}?${cell.colleague.query}`)}>
+									{cell.text}
+								</a>
+							{:else if cell.query !== undefined}
 								<a href={resolve(`/matches?${cell.query}`)}>{cell.text}</a>
 							{:else if cell.matchId !== undefined}
 								<a href={resolve(`/matches/${cell.matchId}`)}>{cell.text}</a>

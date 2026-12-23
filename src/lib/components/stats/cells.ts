@@ -1,9 +1,9 @@
 // The cells of the statistics tables: what is shown, what it sorts by and where it links to.
 
-import { formatAverage, formatDate } from '$lib/format';
+import { formatAverage, formatDate, formatGap } from '$lib/format';
 import { nl } from '$lib/i18n/nl';
 import type { Mean } from '$lib/server/stats/types';
-import { UNKNOWN } from '$lib/stats-query';
+import { UNKNOWN, type StatItem } from '$lib/stats-query';
 
 export interface Cell {
 	text: string;
@@ -13,6 +13,8 @@ export interface Cell {
 	query?: string;
 	/** A single match to open. */
 	matchId?: string;
+	/** A colleague page to open, with the query string of the filters. */
+	colleague?: { id: string; query: string };
 }
 
 export interface Row {
@@ -48,8 +50,33 @@ export const rankCell = ({ rank, tied }: { rank: number; tied: boolean }): Cell 
 export const groupName = (key: string, label: string = key): string =>
 	key === UNKNOWN ? nl.stats.unknown : label;
 
-export const dateCell = (date: string | null, matchId: string | null): Cell => ({
+export const dateCell = (date: string | null, matchId: string | null = null): Cell => ({
 	text: date ? formatDate(date) : nl.stats.none,
 	sort: date,
 	matchId: matchId ?? undefined
 });
+
+export const gapCell = (gap: Mean, query: string): Cell => ({
+	text:
+		gap.value === null
+			? nl.stats.none
+			: nl.stats.mean.replace('{value}', formatGap(gap.value)).replace('{n}', String(gap.n)),
+	sort: gap.value,
+	query: gap.value === null ? undefined : query
+});
+
+/** A part of a whole as a whole percentage. */
+export function percentCell(part: number, whole: number): Cell {
+	if (whole === 0) return { text: nl.stats.none, sort: null };
+	const value = Math.round((part / whole) * 100);
+	return { text: nl.stats.percent.replace('{value}', String(value)), sort: value };
+}
+
+export const matchCell = (text: string | null, matchId: string): Cell => ({
+	text: text ?? nl.stats.unnamed,
+	sort: text,
+	matchId
+});
+
+export const itemName = (item: StatItem): string =>
+	item === 'algeheel_beeld' ? nl.stats.items.overallItem : nl.matches.items[item];

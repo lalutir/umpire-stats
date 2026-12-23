@@ -12,6 +12,13 @@ export function team(name: string, club = name): TeamRef {
 export const grades = (values: Partial<Record<GradeSource, number>>): MatchFact['grades'] =>
 	Object.entries(values).map(([source, score10]) => ({ source: source as GradeSource, score10 }));
 
+/** A grade with the item scores of a 1 to 5 form unless another version is passed. */
+export const graded = (
+	source: GradeSource,
+	score10: number,
+	extra: Partial<MatchFact['grades'][number]> = {}
+): MatchFact['grades'][number] => ({ source, score10, formVersion: null, ...extra });
+
 export const cards = (green: number | null, yellow: number | null, red: number | null) => ({
 	green,
 	yellow,
@@ -28,6 +35,9 @@ export function fact(values: Partial<MatchFact> = {}): MatchFact {
 		scope: 'national',
 		discipline: null,
 		date: null,
+		kickoffAt: null,
+		venue: null,
+		hall: null,
 		classLabel: null,
 		competitionName: null,
 		category: null,

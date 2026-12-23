@@ -22,6 +22,22 @@ The statistics screen is the main reason this app exists. This file is the contr
 - With a date range, matches without a date are left out.
 - **Drill-down**: every number links to `/matches?stat=1&...`, which lists the matches chosen by the same predicates the statistic used.
 
+## Definitions (statistics 7 to 21)
+
+The rules above hold here too. Each statistic is on a page under `/stats/` (`development` 7 to 11, `feedback` 12, `matches` 13 to 17, `people` 18, `international` 21, `completeness` 20) and statistic 19 on `/stats/colleagues/<id>`. A number with `(n=..)` counts matches: where a match holds several values (both team grades, one item from several sources), their mean is taken per match first.
+
+- **Item scores** are put on the 10 scale (score / top score of the form x 10), so 1 to 3 and 1 to 5 forms can be combined. A grade without a known form version or item detail is left out. A list of scores (from the sheet) is read in form order and only when it has one score per item of that form. Positionering counts for coach forms only; the one item of the 2026/27 partner form is listed as "Algeheel beeld" and is left out of the radar chart and the personal bests.
+- **Trend**: matches with a date, in date order; the rolling average covers the last 5 graded matches of that source. The marker is the first 1 to 5 form after a 1 to 3 form of the same source.
+- **Calibration**: self minus the other, on matches that have both; items on the 10 scale.
+- **Level progression** uses the class group and level of statistic 5.
+- **Expected level** (longest run): every item of every grade on the match is 6,0 or higher on the 10 scale (3 of 5, 2 of 3); a grade without items needs 6,0. A match without a grade breaks the run. Milestones are every 50th match with a date.
+- **Feedback log**: the notes of the five grade sources, not the match notes. The search ignores case, accents and spacing.
+- **Team feedback versus result** is seen from the grading team.
+- **Venues** and **coaches** are grouped by name, ignoring case and spacing; a coach grade without an author counts as unknown coach.
+- **Weekday** comes from the match date, the **kick-off hour** from the kick-off time in Europe/Amsterdam.
+- **Teams meeting again**: teams umpired 3 times or more, and the same two teams (either way round) 2 times or more.
+- **Completeness**: a form is present when the match has a live grade from that source, however it was entered. Only national matches are expected to have forms. "Without a colleague" (no partner umpire) is not the same as a missing colleague form.
+
 ## Requested by the owner
 
 1. **Matches per exact team.** Team = the full team name as in RefAssist (`Klein Zwitserland JO14-1`), not the club. Table: team, number of matches, home/away split, last time umpired, average grade in those matches. Toggle "group by club" rolls teams up to the club (`Klein Zwitserland`).
