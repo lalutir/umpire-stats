@@ -107,6 +107,8 @@ The importer detects an international tournament (same competition and season) w
 
 `snapshot_json` is `{"version":1,"match":{...},"grades":[...]}`: the full `match` row and all its `match_grade` rows, including soft-deleted grades (flagged by `deleted_at`), keyed by SQL column name. `reason`: `create` for a new match, `edit` for a field change or any grade change (add, change, soft-delete), `delete` for a soft delete, `restore` for an undo, `import` is used by the importers for every change they make (including restoring a match an undone run had hidden). A no-op edit writes no revision. The revision is written in the same transaction as the change.
 
+Restoring an earlier version (`/matches/<id>`) writes one new `restore` revision and leaves the existing ones as they are. The match fields and the live grades are set to what the chosen snapshot holds: a grade it did not have is soft-deleted, one removed since is inserted as a new row. `id`, `source`, `external_id` and `deleted_at` never change, a column the snapshot lacks is left alone, and tournament grades (not part of a snapshot) are untouched. A deleted match must be put back first, a request made before a newer revision is refused, and restoring the current state writes nothing.
+
 ### import_run / import_row
 `import_run(id, source ('excel'|'refassist'|'refassist_pdf'), status ('previewed'|'applied'|'discarded'|'undone'), filename, file_sha256, started_at, finished_at, rows_total, rows_created, rows_updated, rows_skipped, rows_failed, created_by, decisions_json)`. `filename` and `file_sha256` are set for a one-file source (a spreadsheet) and empty for an upload of several PDFs. `decisions_json` is what the owner chose in the preview.
 

@@ -58,6 +58,16 @@ export function buildSnapshot(tx: DbTransaction, matchId: string): MatchSnapshot
 	};
 }
 
+/** The number of the newest revision of a match, 0 when it has none. */
+export function latestRevision(db: Database, matchId: string): number {
+	const last = db
+		.select({ latest: max(matchRevision.revisionNo) })
+		.from(matchRevision)
+		.where(eq(matchRevision.matchId, matchId))
+		.get();
+	return last?.latest ?? 0;
+}
+
 /** Inserts the next revision (1, 2, 3, ...) of a match. Returns its revision_no. */
 export function recordRevision(
 	tx: DbTransaction,
@@ -66,12 +76,7 @@ export function recordRevision(
 	context: RevisionContext
 ): number {
 	const snapshot = buildSnapshot(tx, matchId);
-	const last = tx
-		.select({ latest: max(matchRevision.revisionNo) })
-		.from(matchRevision)
-		.where(eq(matchRevision.matchId, matchId))
-		.get();
-	const revisionNo = (last?.latest ?? 0) + 1;
+	const revisionNo = latestRevision(tx, matchId) + 1;
 	tx.insert(matchRevision)
 		.values({
 			matchId,

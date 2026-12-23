@@ -36,7 +36,8 @@ src/
     server/
       db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
                      matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts,
-                     bulk-edit.ts (discipline and competition on many matches in one transaction)
+                     bulk-edit.ts (discipline and competition on many matches in one transaction),
+                     match-list.ts (the filtered, sorted match overview)
       auth/          guard.ts (allow-list, classify) + handle.ts (the one default-deny hook), sessions, password
                      hashing, TOTP, recovery codes, rate limiting from audit_log, login/enrolment flows,
                      cli.ts (owner creation; relative imports only so the CLI runs outside Vite)
@@ -46,14 +47,14 @@ src/
                      reader for an uploaded workbook) and excel/ (grades, sheet, link, compare, plan, tournament,
                      ledger, execute, lifecycle, verify) for the owner's sheet; refassist.ts to come
       matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
-                     (defaults, suggestions, values of a stored match)
+                     (defaults, suggestions, values of a stored match), history.ts (readable revision diffs)
       stats/         pure query/aggregation functions, one file per report
     i18n/nl.ts
     components/
   routes/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
-      matches/ (list, new, [id]/edit, cards-missing, bulk) competitions/ teams/ venues/ stats/ settings/
+      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) competitions/ teams/ venues/ stats/ settings/
       import/ (PDF upload, excel/ upload, run page and report)
     api/             only what the PWA sync needs
   hooks.server.ts    init (config, migrations) and the default-deny handle

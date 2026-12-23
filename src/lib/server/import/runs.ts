@@ -4,14 +4,14 @@
 // run can be 'undone'. import_run and import_row are never deleted (triggers), so every uploaded
 // file stays on record with what was read from it. See docs/IMPORT.md and ADR 0006.
 
-import { and, asc, desc, eq, inArray, isNull, max } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm';
 import type { ImportRowStatus, ImportRunStatus, ImportSource } from '../../enums';
 import { AUDIT_ACTIONS, writeAudit } from '../auth/audit';
 import type { AppDatabase } from '../db/client';
 import { setGrade, softDeleteGrade, softDeleteMatch, updateMatch } from '../db/matches';
-import type { Database, DbTransaction } from '../db/revisions';
-import { attachment, importRow, importRun, matchRevision } from '../db/schema';
+import { latestRevision, type DbTransaction } from '../db/revisions';
+import { attachment, importRow, importRun } from '../db/schema';
 import { softDeleteAlias, softDeleteTournamentGrade } from './entities';
 import { executeImport } from './execute';
 import { parsePdf } from './pdf/parse';
@@ -407,16 +407,6 @@ function opsOf(row: RowRow): Op[] {
 	if (!row.resultJson) return [];
 	const result = JSON.parse(row.resultJson) as { ops?: Op[] };
 	return result.ops ?? [];
-}
-
-export function latestRevision(tx: Database, matchId: string): number {
-	return (
-		tx
-			.select({ latest: max(matchRevision.revisionNo) })
-			.from(matchRevision)
-			.where(eq(matchRevision.matchId, matchId))
-			.get()?.latest ?? 0
-	);
 }
 
 /**

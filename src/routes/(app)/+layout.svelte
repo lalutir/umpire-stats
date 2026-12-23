@@ -8,6 +8,8 @@
 	// Marks the link of the page that is open, for screen readers and (as a thicker underline) for
 	// everyone else; colour alone never carries it.
 	const here = $derived(page.url.pathname);
+	// The list, a match and its edit page; the other pages under /matches have links of their own.
+	const inMatches = $derived(/^\/matches(\/[0-9a-f]{8}-[0-9a-f-]{27}(\/edit)?)?$/.test(here));
 </script>
 
 <a class="skip-link" href="#main">{nl.nav.skipToContent}</a>
@@ -18,10 +20,7 @@
 		<a href={resolve('/matches/new')} aria-current={here === '/matches/new' ? 'page' : undefined}>
 			{nl.nav.newMatch}
 		</a>
-		<a
-			href={resolve('/matches')}
-			aria-current={here === '/matches' || here.endsWith('/edit') ? 'page' : undefined}
-		>
+		<a href={resolve('/matches')} aria-current={inMatches ? 'page' : undefined}>
 			{nl.nav.matches}
 		</a>
 		<a href={resolve('/import')} aria-current={here.startsWith('/import') ? 'page' : undefined}>

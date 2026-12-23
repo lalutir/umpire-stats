@@ -12,12 +12,15 @@ import type { RevisionReason } from '../../enums';
 import { amsterdamDate, nowIso } from '../../time';
 import { isUuidV7 } from '../../uuid';
 import {
+	latestRevision,
 	recordRevision,
+	SNAPSHOT_VERSION,
 	type Database,
 	type DbTransaction,
+	type MatchSnapshot,
 	type RevisionContext
 } from './revisions';
-import { match, matchGrade } from './schema';
+import { match, matchGrade, matchRevision } from './schema';
 
 export type MatchRow = typeof match.$inferSelect;
 export type GradeRow = typeof matchGrade.$inferSelect;
@@ -33,6 +36,10 @@ export class MatchNotFoundError extends MatchRepositoryError {}
 export class MatchDeletedError extends MatchRepositoryError {}
 /** The input is not acceptable (bad instant, date mismatch, field that cannot be edited). */
 export class InvalidMatchError extends MatchRepositoryError {}
+/** The match got a newer revision than the one the caller has seen. */
+export class StaleRevisionError extends MatchRepositoryError {}
+/** There is no such revision of this match, or its snapshot has a shape this code cannot read. */
+export class UnknownRevisionError extends MatchRepositoryError {}
 
 /** Columns the repository manages itself. */
 type Managed = 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'kickoffAt';
@@ -87,6 +94,30 @@ const GRADE_FIELDS = [
 	'authorName',
 	'attachmentId'
 ] as const;
+
+/** Where a match came from is not something an earlier version may change. */
+const IDENTITY_FIELDS = ['source', 'externalId'] as const;
+export type RestorableMatchField = Exclude<
+	keyof typeof match.$inferSelect,
+	'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | (typeof IDENTITY_FIELDS)[number]
+>;
+
+/**
+ * The match fields that restoring a version writes, with their names in a snapshot. The history
+ * view shows exactly these, so what it reports and what a restore changes cannot drift apart.
+ */
+export const RESTORABLE_MATCH_FIELDS = EDITABLE_FIELDS.filter(
+	(key) => !(IDENTITY_FIELDS as readonly string[]).includes(key)
+).map((key) => ({
+	key: key as RestorableMatchField,
+	column: getTableColumns(match)[key as RestorableMatchField].name
+}));
+
+/** The same for a grade: its fields and their names in a snapshot. */
+export const RESTORABLE_GRADE_FIELDS = GRADE_FIELDS.map((key) => ({
+	key,
+	column: getTableColumns(matchGrade)[key].name
+}));
 
 // An ISO 8601 instant with an explicit offset. new Date('2026-09-12 10:00') would be read in the
 // server's time zone, so strings without Z or an offset are refused. Captures: year, month, day, hour.
@@ -404,5 +435,107 @@ export function softDeleteGrade(
 			.get();
 		recordRevision(tx, matchId, options.reason ?? 'edit', context);
 		return updated;
+	});
+}
+
+/** The snapshot's values of the fields that differ from the row. A column it lacks is left alone. */
+function differences(
+	fields: ReadonlyArray<{ key: string; column: string }>,
+	snapshot: Record<string, unknown>,
+	row: Record<string, unknown>
+): Record<string, unknown> {
+	const changes: Record<string, unknown> = {};
+	for (const { key, column } of fields) {
+		if (column in snapshot && snapshot[column] !== row[key]) changes[key] = snapshot[column];
+	}
+	return changes;
+}
+
+/**
+ * Puts the match and its grades back as they were in an earlier revision, as one new 'restore'
+ * revision; the existing revisions stay as they are. A grade the snapshot did not have is soft
+ * deleted, one that has gone since is added as a new row. id, source, externalId and deletedAt are
+ * never changed. When nothing differs nothing is written.
+ *
+ * `latestSeen` is the newest revision the caller was looking at. When something was written after
+ * it, a restore that would change anything is refused as stale; one with nothing left to change (a
+ * second tap on the same button) is not. Throws MatchDeletedError, StaleRevisionError or UnknownRevisionError, with
+ * nothing written.
+ */
+export function restoreRevision(
+	db: Database,
+	matchId: string,
+	revisionNo: number,
+	latestSeen: number,
+	options: WriteOptions = {}
+): { changed: boolean } {
+	return write(db, options, (tx, context) => {
+		const current = loadLiveMatch(tx, matchId);
+		const target = tx
+			.select({ json: matchRevision.snapshotJson })
+			.from(matchRevision)
+			.where(and(eq(matchRevision.matchId, matchId), eq(matchRevision.revisionNo, revisionNo)))
+			.get();
+		if (!target) throw new UnknownRevisionError(`Match ${matchId} has no revision ${revisionNo}`);
+		const snapshot = JSON.parse(target.json) as MatchSnapshot;
+		if (snapshot.version !== SNAPSHOT_VERSION) {
+			throw new UnknownRevisionError(`Unknown snapshot version: ${String(snapshot.version)}`);
+		}
+
+		let changed = false;
+		const patch = differences(RESTORABLE_MATCH_FIELDS, snapshot.match, current);
+		if (Object.keys(patch).length > 0) {
+			tx.update(match)
+				.set({ ...patch, updatedAt: context.now })
+				.where(eq(match.id, matchId))
+				.run();
+			changed = true;
+		}
+
+		const wanted = new Map(
+			snapshot.grades
+				.filter((grade) => grade.deleted_at === null)
+				.map((grade) => [grade.source as GradeRow['source'], grade])
+		);
+		const live = tx
+			.select()
+			.from(matchGrade)
+			.where(and(eq(matchGrade.matchId, matchId), isNull(matchGrade.deletedAt)))
+			.all();
+		for (const grade of live) {
+			const then = wanted.get(grade.source);
+			const changes = then
+				? differences(RESTORABLE_GRADE_FIELDS, then, grade)
+				: { deletedAt: context.now };
+			if (Object.keys(changes).length === 0) continue;
+			tx.update(matchGrade)
+				.set({ ...changes, updatedAt: context.now })
+				.where(eq(matchGrade.id, grade.id))
+				.run();
+			changed = true;
+		}
+		const present = new Set(live.map((grade) => grade.source));
+		for (const [source, then] of wanted) {
+			if (present.has(source)) continue;
+			const values = Object.fromEntries(
+				RESTORABLE_GRADE_FIELDS.filter(({ column }) => column in then).map(({ key, column }) => [
+					key,
+					then[column]
+				])
+			) as Pick<GradeRow, 'score10'>;
+			tx.insert(matchGrade)
+				.values({ ...values, matchId, source, createdAt: context.now, updatedAt: context.now })
+				.run();
+			changed = true;
+		}
+
+		if (changed) {
+			// Checked last, so a retry is no error; throwing rolls the writes above back.
+			if (latestRevision(tx, matchId) !== latestSeen) {
+				throw new StaleRevisionError(`Match ${matchId} has changed since revision ${latestSeen}`);
+			}
+			recordRevision(tx, matchId, options.reason ?? 'restore', context);
+		}
+		return { changed };
 	});
 }

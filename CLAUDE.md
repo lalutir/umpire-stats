@@ -613,3 +613,104 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/new-match-flow` (gitignored). Base commit: `ba10dbea5895f522466605d23261e7c81c58e76b`.
 <!-- implement:run:new-match-flow:end -->
+<!-- implement:run:match-overview-detail:start -->
+### Match overview and detail pages: filtered list, revision history with diff and restore, delete and undelete (match-overview-detail)
+
+2026-12-23, branch `implement/match-overview-detail`, base branch `main`, base commit `bd65b6f5414c0e8f7358a770a8f0c25dbd2f8413`.
+
+### Request
+
+> Add the match overview and detail pages: a filterable, sortable list (season, discipline, competition, scope national/district, team, venue, partner, role, status) with URL-based filters so views can be bookmarked, a compact mobile layout and a denser desktop table, a detail page showing the full revision history with a diff between revisions and a "restore this version" action (which creates a new revision rather than rewriting history), edit, soft delete and restore of deleted matches via a "Deleted" filter. Nothing is ever physically deleted. Test revisions, restore, and that deleted rows never appear in the default list or statistics.
+
+### What was built
+
+`/matches` is a full list with filters and sort in the query string, a "Deleted" filter, and more columns on wide screens. `/matches/[id]` shows the match, its grades and its revision history with a diff per revision, and offers edit, delete, undelete and restore-version (one new `restore` revision). An Excel re-upload now holds a row whose linked PDF match is deleted, instead of creating a second match. No migration and no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.3): one SQL list query, one restore function, one detail page, reusing the repository.
+- Idiomatic, rejected: more abstraction and surface for the same criteria.
+- Robust, rejected: larger design than a single-owner list needs; its transaction and staleness safety is already in the winner.
+
+### How it works
+
+Start at `src/lib/server/db/match-list.ts` for the list and `restoreRevision` in `src/lib/server/db/matches.ts` for restore.
+
+- `parseListQuery` drops invalid values; `listMatchOverview` filters in SQL and sorts in JavaScript (unknowns last), unpaginated. The GET form works without JavaScript by design.
+- `matches/history.ts` compares each revision with its predecessor and shows names, not ids. It uses the same field lists as restore (`RESTORABLE_*_FIELDS`).
+- `restoreRevision` writes match fields and grades in one transaction and never changes `id`, `source`, `external_id` or `deleted_at`. Tournament grades are untouched. A deleted match is refused. A stale request is refused only when it would change something; otherwise it reports "unchanged".
+- Detail actions `delete`, `undelete`, `restore` are POSTs that check the owner.
+- `import/excel/execute.ts` holds a row linked to a deleted non-Excel match (`skipped`, `linked_deleted`).
+- `latestRevision` moves from `import/runs.ts` to `db/revisions.ts`.
+
+### Files
+
+From git: 20 tracked files modified (727 insertions, 118 deletions) and 7 new files, excluding the ignored `.claude/runs/`; nothing staged or committed. This entry is not in those counts.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/db/match-list.ts`, `src/lib/server/matches/history.ts` | new | list query and options; readable diffs |
+| `src/routes/(app)/matches/[id]/{+page.server.ts,+page.svelte}` | new | detail page and actions |
+| `src/routes/(app)/matches/{+page.server.ts,+page.svelte}`, `src/routes/(app)/+layout.svelte` | modified | list page, nav state |
+| `src/lib/server/db/{matches,match-queries,revisions}.ts` | modified | `restoreRevision`, `listRevisions`, `latestRevision`; `listRecentMatches` removed |
+| `src/lib/server/import/{runs,excel/execute}.ts`, `src/lib/server/matches/{save,form-data}.ts` | modified | held deleted rows, moved helper |
+| `src/lib/i18n/nl.ts` | modified | Dutch strings |
+| `README.md`, `docs/{ARCHITECTURE,DATA-MODEL}.md`, `docs/decisions/0007-excel-importer.md` | modified | behaviour |
+| `tests/integration/{match-list,match-restore}.test.ts`, `tests/e2e/match-overview.spec.ts` | new | list, restore, history, main flows |
+| `tests/integration/{match-routes,route-enumeration,import-excel-link}.test.ts`, `tests/unit/project-layout.test.ts`, `tests/e2e/new-match.spec.ts` | modified | actions, auth pins, deleted-link case |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1), all exit 0:
+
+- `npm test`: 85 files, 1874 tests passed. `npm run lint`: clean. `npm run check`: 1099 files, 0 errors, 0 warnings.
+- `npm run build`: succeeds. `npm run test:e2e`: 48 passed (Chromium, production build).
+- `npm run db:generate` (data pass): nothing to migrate.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Five layout and form defects fixed, from screenshots at 320 to 1280px |
+| Backend | senior-backend | no | A repeated restore submit reports "unchanged", not "match has changed" |
+| Data and migrations | database-designer | no (analyzers not run, checks by hand) | No change |
+| Security | security-review | no (inline, no sub-task tool) | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Four small cleanups |
+
+### Verification
+
+- Verified: the commands above, including deleted matches absent from the default list and the statistics reads. Test confidence: high (ledger).
+- NOT verified: a real phone, screen readers, browsers other than Chromium, the filter form without JavaScript, the `#results` jump, the `linked_deleted` note in the rendered Excel preview, PDF-run undo followed by Excel re-upload, Docker, Linux, CI, coverage, `npm audit` (no dependency change).
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer).
+
+- Round 1: 9 findings, 1 confirmed major, fixed (F7): an Excel re-upload after deleting a PDF-linked match created a duplicate match.
+- Round 2: 12 findings, none confirmed. Open minor: the scope filter offers District and Overig, which no write path creates; a held `linked_deleted` row has no "new match" override; `docs/IMPORT.md` omits that case; a re-upload restores a deleted imported match and the delete warning does not say so; the date flip is duplicated; restore tests assert only part of the data.
+- Open nits: a differently spelled competition bookmark shows "Alle" in the select; duplicated title fallback and source labels; outdated `restore` reason wording in `DATA-MODEL.md`; a delete blocks undo of the match's import run.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Scope filter is the competition's scope, else the match's; international is included.
+- "Deleted" shows only deleted matches. Restore-version restores content, not the deleted state.
+- Venue and role are filter-only. The team filter does not cover international country names.
+- Importers still restore their own soft-deleted matches on some re-imports, which can undo a manual delete.
+- A restore, delete or undelete adds a revision, which blocks undo of an earlier import of that match.
+
+### Honesty flags
+
+- Restarts 1 (ledger); two test runs. Debug attempts 0, degraded none, caveats none.
+- Ledger and git differ: the build file list omits `docs/decisions/0007-excel-importer.md`, `import/excel/execute.ts` and `tests/integration/import-excel-link.test.ts` (fix round 1), and `matches/{save,form-data}.ts` (simplify pass). Its build note says `runs.ts` re-exports `latestRevision`; the simplify pass removed that. Git is trusted.
+- The backend pass narrows the "stale page is refused" criterion to requests that would write.
+
+### Reproduce
+
+```
+/implement Add the match overview and detail pages: a filterable, sortable list (season, discipline, competition, scope national/district, team, venue, partner, role, status) with URL-based filters so views can be bookmarked, a compact mobile layout and a denser desktop table, a detail page showing the full revision history with a diff between revisions and a "restore this version" action (which creates a new revision rather than rewriting history), edit, soft delete and restore of deleted matches via a "Deleted" filter. Nothing is ever physically deleted. Test revisions, restore, and that deleted rows never appear in the default list or statistics.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/match-overview-detail` (gitignored). Base commit: `bd65b6f5414c0e8f7358a770a8f0c25dbd2f8413`.
+<!-- implement:run:match-overview-detail:end -->

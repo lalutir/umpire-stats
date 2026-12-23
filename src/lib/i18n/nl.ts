@@ -481,6 +481,8 @@ export const nl = {
 			kept_differs:
 				'{field}: de sheet wijkt af van wat al is opgeslagen. De opgeslagen waarde blijft.',
 			kept_blank: '{field}: de cel in de sheet is leeg. De opgeslagen waarde blijft.',
+			linked_deleted:
+				'De gekoppelde wedstrijd is verwijderd. Van deze rij is niets opgeslagen. Zet de wedstrijd terug om de rij weer bij te werken.',
 			unknown: 'Onbekende opmerking.'
 		},
 		reasons: {
@@ -492,6 +494,7 @@ export const nl = {
 			write_failed: 'Opslaan is mislukt. Er is niets van deze rij opgeslagen.',
 			unchanged: 'Ongewijzigd: de wedstrijd heeft al deze gegevens.',
 			shifted_kept: 'Vastgehouden: de collega wijkt af. Kies hierboven wat er moet gebeuren.',
+			linked_deleted: 'De gekoppelde wedstrijd is verwijderd. Er is niets opgeslagen.',
 			unknown: 'Onbekende reden.'
 		},
 		rowStatus: {
@@ -708,8 +711,6 @@ export const nl = {
 	matches: {
 		listTitle: 'Wedstrijden',
 		listHeading: 'Wedstrijden',
-		listIntro:
-			'Geplande wedstrijden en de laatst gespeelde. Kies een wedstrijd om haar aan te vullen.',
 		empty: 'Er zijn nog geen wedstrijden.',
 		newLink: 'Nieuwe wedstrijd',
 		noDate: 'Geen datum',
@@ -799,6 +800,137 @@ export const nl = {
 			items_partial: '{field}: beantwoord alle onderdelen, of wis de invoer.',
 			grades_not_played: '{field}: een wedstrijd met cijfers moet op Gespeeld staan.',
 			tournament_required: '{field}: vul het toernooi in bij het toernooicijfer.'
+		}
+	},
+	matchList: {
+		filters: 'Filteren en sorteren',
+		all: 'Alle',
+		season: 'Seizoen',
+		discipline: 'Veld of zaal',
+		competition: 'Competitie',
+		scope: 'Niveau',
+		scopes: {
+			national: 'Landelijk',
+			district: 'District',
+			international: 'Internationaal',
+			other: 'Overig'
+		},
+		team: 'Team (thuis of uit)',
+		venue: 'Accommodatie',
+		partner: 'Collega',
+		role: 'Rol',
+		roles: { umpire: 'Scheidsrechter', reserve: 'Reserve', video: 'Video', other: 'Overig' },
+		status: 'Status',
+		deleted: 'Alleen verwijderde wedstrijden tonen',
+		sort: 'Sorteren op',
+		sorts: {
+			date: 'Datum',
+			season: 'Seizoen',
+			competition: 'Competitie',
+			partner: 'Collega',
+			status: 'Status'
+		},
+		direction: 'Volgorde',
+		directions: { asc: 'Oplopend', desc: 'Aflopend' },
+		directionDefault: 'Standaard',
+		apply: 'Toepassen',
+		clear: 'Filters wissen',
+		countOne: '1 wedstrijd',
+		countMany: '{count} wedstrijden',
+		noResults: 'Geen wedstrijden gevonden met deze filters.',
+		caption: 'Wedstrijden',
+		captionDeleted: 'Verwijderde wedstrijden',
+		match: 'Wedstrijd',
+		date: 'Datum'
+	},
+	detail: {
+		back: 'Alle wedstrijden',
+		data: 'Gegevens',
+		grades: 'Cijfers',
+		noGrades: 'Er zijn nog geen cijfers.',
+		overall: 'Gemiddeld',
+		tournamentGrade: 'Toernooicijfer',
+		edit: 'Bewerken',
+		delete: 'Verwijderen',
+		deleteWarning:
+			'De wedstrijd verdwijnt uit de lijst en de statistieken. Er wordt niets gewist: je kunt haar terugzetten.',
+		deleteConfirm: 'Wedstrijd verwijderen',
+		deletedNotice: 'Deze wedstrijd is verwijderd.',
+		undelete: 'Wedstrijd terugzetten',
+		done: {
+			deleted: 'De wedstrijd is verwijderd.',
+			undeleted: 'De wedstrijd is teruggezet.',
+			restored: 'De eerdere versie is hersteld.',
+			unchanged: 'Er is niets gewijzigd: de wedstrijd is al gelijk aan die versie.'
+		},
+		errors: {
+			stale: 'Deze wedstrijd is intussen gewijzigd. Bekijk de geschiedenis en probeer het opnieuw.',
+			deleted: 'Deze wedstrijd is verwijderd. Zet haar eerst terug.',
+			invalid: 'Deze versie kan niet worden hersteld.',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+		}
+	},
+	history: {
+		heading: 'Geschiedenis',
+		version: 'Versie {number}',
+		noChanges: 'Geen zichtbare wijzigingen in de gegevens of cijfers.',
+		caption: 'Wijzigingen in versie {number}',
+		field: 'Onderdeel',
+		before: 'Voor',
+		after: 'Na',
+		restore: 'Deze versie herstellen',
+		restoreWarning:
+			'De gegevens en cijfers worden weer zoals in versie {number}. Cijfers die later zijn toegevoegd, verdwijnen. Dit wordt als nieuwe versie bewaard, dus je kunt altijd terug.',
+		restoreConfirm: 'Versie {number} herstellen',
+		empty: '–',
+		points: '{total} van {max}',
+		detailsChanged: 'onderdelen of gegevens gewijzigd',
+		grade: 'Cijfer {source}',
+		sources: {
+			self: 'Zelf',
+			partner: 'Collega',
+			coach: 'Scheidsrechterscoach',
+			home_team: 'Thuisploeg',
+			away_team: 'Uitploeg',
+			other: 'Overig'
+		},
+		reasons: {
+			create: 'Aangemaakt',
+			edit: 'Bewerkt',
+			delete: 'Verwijderd',
+			restore: 'Hersteld',
+			import: 'Geïmporteerd'
+		},
+		fields: {
+			seasonId: 'Seizoen',
+			scope: 'Soort wedstrijd',
+			seqInSeason: 'Nummer in seizoen',
+			discipline: 'Veld of zaal',
+			matchDate: 'Datum',
+			kickoffAt: 'Aanvangstijd',
+			competitionId: 'Competitie',
+			category: 'Categorie',
+			homeTeamId: 'Thuisteam',
+			awayTeamId: 'Uitteam',
+			homeCountry: 'Thuisland',
+			awayCountry: 'Uitland',
+			venueId: 'Accommodatie',
+			hallOrPitch: 'Veld of hal',
+			classLabel: 'Klasse',
+			poule: 'Poule',
+			partnerId: 'Collega-scheidsrechter',
+			role: 'Rol',
+			cardsGreen: 'Groene kaarten',
+			cardsYellow: 'Gele kaarten',
+			cardsRed: 'Rode kaarten',
+			homeScore: 'Doelpunten thuis',
+			awayScore: 'Doelpunten uit',
+			feeCents: 'Vergoeding',
+			travelKm: 'Reisafstand (km)',
+			travelCostCents: 'Reiskosten',
+			status: 'Status',
+			notes: 'Notities',
+			legacyOverallGrade: 'Cijfer in Excel'
 		}
 	}
 } as const;
