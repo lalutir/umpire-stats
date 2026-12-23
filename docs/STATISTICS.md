@@ -11,6 +11,17 @@ The statistics screen is the main reason this app exists. This file is the contr
 - Ties in rankings are shown as ties. Tables are sortable; small screens show the top 10 with "show all".
 - Always a text table next to a chart (accessibility), Dutch labels.
 
+## Definitions (statistics 1 to 6)
+
+- **A match** is a live match with status `played`; every role counts. Soft-deleted matches and grades count nowhere.
+- **Class group** (the class-level filter and the age/gender grouping) is read from free text: national matches try the competition name, class label, then category; international ones the category, class label, then competition name. Masters/veterans and ages of 30 and up are `Master`, `O16`/`JO16`/`U16` are `O16`, then `Dames` and `Heren`, else unknown. **Level** is the text after the first ` - ` of the label. The label is the competition name, else the class label; the poule is never read.
+- **Averages**: overall is the mean of each match's overall grade; a source average is the mean of that source's grades. No grade means no average, never 0.
+- **Cards** are known only when green, yellow and red are all filled in; otherwise the match is left out of every card number.
+- **Scorelines** need both scores. A shoot-out is flagged only where an imported feedback PDF had a bracketed score and the score is unchanged. **Walkovers cannot be detected** from the stored data and are not flagged.
+- **Tournament grades** are listed once per tournament and season, only while a played match of that tournament passes the filters; they never enter a match average.
+- With a date range, matches without a date are left out.
+- **Drill-down**: every number links to `/matches?stat=1&...`, which lists the matches chosen by the same predicates the statistic used.
+
 ## Requested by the owner
 
 1. **Matches per exact team.** Team = the full team name as in RefAssist (`Klein Zwitserland JO14-1`), not the club. Table: team, number of matches, home/away split, last time umpired, average grade in those matches. Toggle "group by club" rolls teams up to the club (`Klein Zwitserland`).

@@ -8,3 +8,18 @@ const grade = new Intl.NumberFormat('nl-NL', {
 export function formatGrade(value: number): string {
 	return grade.format(value);
 }
+
+const average = new Intl.NumberFormat('nl-NL', {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1
+});
+
+/** An average in the statistics: one decimal (docs/STATISTICS.md, "8,2 (n=31)"). */
+export function formatAverage(value: number): string {
+	return average.format(value);
+}
+
+/** A stored YYYY-MM-DD date as DD-MM-YYYY. */
+export function formatDate(date: string): string {
+	return date.split('-').reverse().join('-');
+}

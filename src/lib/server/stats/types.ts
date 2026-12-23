@@ -1,0 +1,55 @@
+// The plain data the statistics work on. db/stats-facts.ts loads it; nothing in this folder reads
+// the database, so every statistic is a pure function over these.
+
+import type { Discipline, GradeSource, MatchScope, TournamentGradeSource } from '../../enums';
+
+/** One side of a match: a team, or a country in an international match. */
+export interface TeamRef {
+	key: string;
+	name: string;
+	clubKey: string;
+	clubName: string;
+}
+
+/** One live, played match with its live grades. */
+export interface MatchFact {
+	id: string;
+	seasonId: string;
+	season: string;
+	scope: MatchScope;
+	discipline: Discipline | null;
+	date: string | null;
+	classLabel: string | null;
+	competitionName: string | null;
+	category: string | null;
+	home: TeamRef | null;
+	away: TeamRef | null;
+	homeScore: number | null;
+	awayScore: number | null;
+	cards: { green: number | null; yellow: number | null; red: number | null };
+	partner: { id: string; name: string } | null;
+	grades: { source: GradeSource; score10: number }[];
+	/** The imported result had a bracketed score. */
+	shootout: boolean;
+}
+
+/** One live tournament grade. */
+export interface TournamentFact {
+	competitionName: string;
+	seasonId: string;
+	season: string;
+	source: TournamentGradeSource;
+	score10: number;
+}
+
+/** The matches a statistic could use, out of all that pass the filters. */
+export interface Coverage {
+	covered: number;
+	total: number;
+}
+
+export interface Mean {
+	/** Unrounded; null without data, never 0. */
+	value: number | null;
+	n: number;
+}
