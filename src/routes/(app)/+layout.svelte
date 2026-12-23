@@ -15,6 +15,15 @@
 <header class="bar">
 	<nav aria-label={nl.nav.label}>
 		<a href={resolve('/')} aria-current={here === '/' ? 'page' : undefined}>{nl.nav.home}</a>
+		<a href={resolve('/matches/new')} aria-current={here === '/matches/new' ? 'page' : undefined}>
+			{nl.nav.newMatch}
+		</a>
+		<a
+			href={resolve('/matches')}
+			aria-current={here === '/matches' || here.endsWith('/edit') ? 'page' : undefined}
+		>
+			{nl.nav.matches}
+		</a>
 		<a href={resolve('/import')} aria-current={here.startsWith('/import') ? 'page' : undefined}>
 			{nl.nav.import}
 		</a>
@@ -57,7 +66,7 @@
 
 	nav {
 		display: flex;
-		/* Five links: wrap rather than push the logout button off a 390px screen. */
+		/* Seven links: wrap rather than push the logout button off a 390px screen. */
 		flex-wrap: wrap;
 		gap: 0.25rem;
 	}

@@ -1,0 +1,33 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import MatchForm from '$lib/components/MatchForm.svelte';
+	import { nl } from '$lib/i18n/nl';
+
+	let { data, form } = $props();
+</script>
+
+<svelte:head>
+	<title>{nl.matches.newTitle} - {nl.app.name}</title>
+</svelte:head>
+
+<main>
+	<h1>{nl.matches.newTitle}</h1>
+
+	{#if data.saved && !form}
+		<p class="notice" role="status">
+			{nl.matches.saved}
+			<a href={resolve(`/matches/${data.saved}/edit`)}>{nl.matches.savedLink}</a>
+		</p>
+	{/if}
+
+	<!-- A new instance (and a new match id) after each save. -->
+	{#key data.saved}
+		<MatchForm
+			mode="new"
+			initial={form?.values ?? data.defaults}
+			serverErrors={form?.errors}
+			suggestions={data.suggestions}
+			tournamentGrades={data.tournamentGrades}
+		/>
+	{/key}
+</main>

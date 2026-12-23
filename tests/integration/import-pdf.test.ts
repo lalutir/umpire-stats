@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMatch, setGrade, updateMatch } from '../../src/lib/server/db/matches';
-import { findOrCreateSeason, createPerson } from '../../src/lib/server/import/entities';
+import { findOrCreateSeason, createPerson, createTeam } from '../../src/lib/server/import/entities';
 import { InvalidDecisionError, NO_DECISIONS } from '../../src/lib/server/import/types';
 import {
 	applyRun,
@@ -477,6 +477,15 @@ describe('people and the alias review', () => {
 	});
 });
 
+const groupId = () =>
+	groupIdFor(
+		externalIdFor(
+			amsterdamLocalToInstant(parseDutchDateTime(FORM_DEFAULTS.start)!),
+			FORM_DEFAULTS.home,
+			FORM_DEFAULTS.away
+		)
+	);
+
 describe('linking to a match from the Excel sheet', () => {
 	function excelMatch(options: { partner?: string; self?: number; partnerGrade?: number } = {}) {
 		const seasonId = findOrCreateSeason(t.db, '2026-2027', '2026-09-01T00:00:00.000Z');
@@ -515,15 +524,6 @@ describe('linking to a match from the Excel sheet', () => {
 		}
 		return created.id;
 	}
-
-	const groupId = () =>
-		groupIdFor(
-			externalIdFor(
-				amsterdamLocalToInstant(parseDutchDateTime(FORM_DEFAULTS.start)!),
-				FORM_DEFAULTS.home,
-				FORM_DEFAULTS.away
-			)
-		);
 
 	it('offers the match with the same partner and the same grade, and creates a new match unless told', async () => {
 		const excel = excelMatch({ self: 6 });
@@ -609,6 +609,16 @@ describe('linking to a match from the Excel sheet', () => {
 		expect(outcome.groups[0].candidates).toEqual([]);
 	});
 
+	it('does not offer a match dated on another day: linking would move it', async () => {
+		const excel = excelMatch({ self: 6 });
+		updateMatch(t.db, excel, { matchDate: '2026-09-12' });
+		const { runId } = await createUploadRun(ctx, files(['self.pdf', pdf('self')]));
+		expect(previewRun(t.db, runId, NO_DECISIONS).outcome.groups[0].candidates).toEqual([]);
+
+		updateMatch(t.db, excel, { matchDate: '2026-09-13' });
+		expect(previewRun(t.db, runId, NO_DECISIONS).outcome.groups[0].candidates).toHaveLength(1);
+	});
+
 	it('refuses a link to a match that was not offered', async () => {
 		const other = excelMatch({ partner: 'Test Someone Else', self: 9 });
 		const { runId } = await createUploadRun(ctx, files(['self.pdf', pdf('self')]));
@@ -649,6 +659,94 @@ describe('linking to a match from the Excel sheet', () => {
 			item_scores_json: null,
 			deleted_at: null
 		});
+	});
+});
+
+describe('linking to a match entered by hand', () => {
+	const AT = '2026-09-13T12:00:00.000Z';
+
+	function manualMatch(options: { home?: string; away?: string; partner?: string } = {}) {
+		return createMatch(
+			t.db,
+			{
+				seasonId: findOrCreateSeason(t.db, '2026-2027', AT),
+				scope: 'national',
+				matchDate: '2026-09-13',
+				homeTeamId: createTeam(t.db, options.home ?? FORM_DEFAULTS.home, AT).id,
+				awayTeamId: createTeam(t.db, options.away ?? FORM_DEFAULTS.away, AT).id,
+				partnerId: options.partner ? createPerson(t.db, options.partner, AT).id : null,
+				status: 'played',
+				source: 'manual'
+			},
+			{ now: () => AT }
+		).id;
+	}
+
+	async function upload(kind: 'self' | 'partner') {
+		const { runId } = await createUploadRun(ctx, files([`${kind}.pdf`, pdf(kind)]));
+		return { runId, group: previewRun(t.db, runId, NO_DECISIONS).outcome.groups[0] };
+	}
+
+	function link(runId: string, matchId: string) {
+		applyRun(ctx, runId, { names: {}, links: { [groupId()]: matchId }, grades: {} });
+	}
+
+	it('offers a match without partner or grades when date and teams agree', async () => {
+		const manual = manualMatch();
+		const { runId, group } = await upload('self');
+		expect(group.candidates.map((candidate) => candidate.matchId)).toEqual([manual]);
+		expect(group.chosenLink).toBeNull();
+
+		link(runId, manual);
+		expect(count('match')).toBe(1);
+		expect(count('match_grade')).toBe(1);
+	});
+
+	it.each(['scheduled', 'cancelled'] as const)(
+		'marks a linked %s match as played, and undo puts the status back',
+		async (status) => {
+			const manual = manualMatch();
+			updateMatch(t.db, manual, { status });
+			const statusOf = () =>
+				t.sqlite.prepare('SELECT status FROM match WHERE id = ?').pluck().get(manual);
+
+			const { runId } = await upload('self');
+			link(runId, manual);
+			expect(statusOf()).toBe('played');
+
+			undoRun(ctx, runId);
+			expect(statusOf()).toBe(status);
+		}
+	);
+
+	it('does not offer a match with other teams and no partner or grade in common', async () => {
+		manualMatch({ home: 'Test HC Gamma JO14-1' });
+		expect((await upload('self')).group.candidates).toEqual([]);
+	});
+
+	it('offers a linked match with its own team spelling to a later form of the same start', async () => {
+		const manual = manualMatch({ home: 'Alpha 1', away: 'Beta 2' });
+		createPerson(t.db, PARTNER, AT);
+		t.sqlite
+			.prepare('UPDATE match SET partner_id = (SELECT id FROM person) WHERE id = ?')
+			.run(manual);
+
+		const first = await upload('self');
+		link(first.runId, manual);
+
+		const second = await upload('partner');
+		expect(second.group.candidates.map((candidate) => candidate.matchId)).toEqual([manual]);
+		link(second.runId, manual);
+
+		expect(count('match')).toBe(1);
+		expect(count('match_grade')).toBe(2);
+	});
+
+	it('offers a linked match without partner to a later form by its start alone', async () => {
+		const manual = manualMatch({ home: 'Alpha 1', away: 'Beta 2' });
+		updateMatch(t.db, manual, { kickoffAt: '2026-09-13T08:30:00.000Z' });
+		const { group } = await upload('self');
+		expect(group.candidates.map((candidate) => candidate.matchId)).toEqual([manual]);
 	});
 });
 
