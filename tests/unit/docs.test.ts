@@ -184,9 +184,10 @@ describe('DATA-MODEL.md (database layer)', () => {
 		const tables = [
 			'drizzle/0000_initial_schema.sql',
 			'drizzle/0002_auth_tables.sql',
-			'drizzle/0003_import_pipeline.sql'
+			'drizzle/0003_import_pipeline.sql',
+			'drizzle/0005_season_competition_management.sql'
 		].flatMap((file) => [...readText(file).matchAll(/CREATE TABLE `(\w+)`/g)].map((m) => m[1]));
-		expect(tables).toHaveLength(18);
+		expect(tables).toHaveLength(19);
 		expect(tables).toEqual(expect.arrayContaining(['user', 'session', 'recovery_code']));
 		const section = model.match(/## What exists in the schema\n([\s\S]*?)\n## /)?.[1] ?? '';
 		for (const table of tables) expect(section, table).toContain(`\`${table}\``);

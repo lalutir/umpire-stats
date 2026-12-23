@@ -2,6 +2,8 @@
 // the database, so every statistic is a pure function over these.
 
 import type {
+	ClassGroup,
+	CompetitionScope,
 	Discipline,
 	FormVersion,
 	GradeSource,
@@ -42,6 +44,11 @@ export interface MatchFact {
 	hall?: string | null;
 	classLabel: string | null;
 	competitionName: string | null;
+	/** The competition's scope, else the match's own: what the scope filter looks at. */
+	competitionScope?: CompetitionScope;
+	/** Set on the competition; they go before what the labels say. */
+	competitionLevel?: string | null;
+	competitionGroup?: ClassGroup | null;
 	category: string | null;
 	home: TeamRef | null;
 	away: TeamRef | null;

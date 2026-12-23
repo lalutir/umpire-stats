@@ -923,3 +923,113 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/statistics-part-2` (gitignored). Base commit: `d577c34658ce1b7580e86e6939a4b8d2142de01e`.
 <!-- implement:run:statistics-part-2:end -->
+<!-- implement:run:season-competition-management:start -->
+### Manage seasons and competitions, roll over seasons, merge duplicate teams and venues, national scope end to end (season-competition-management)
+
+2026-12-23, branch `implement/season-competition-management`, base branch `main`, base commit `28ee9cba03e6bf0f084514ef86708a0ecec1179d`.
+
+### Request
+
+> Add management of seasons and competitions: create/edit competitions with discipline (outdoor/indoor), scope (national/district/other), level and age/gender group, season rollover (copy last season's competitions into a new season as a starting point), merge duplicate teams and venues (keeping aliases and re-pointing matches with a revision per changed match), and archive (never delete) competitions. Make sure the 'national' scope works end to end in forms, filters and statistics, because the national competitions currently exist only in RefAssist.
+
+### What was built
+
+Login-protected Dutch pages for seasons (with rollover), competitions (create, edit, archive) and merging duplicate teams and venues. Competition lookup treats national, district and other as one pool per season, and statistics filter on those scopes separately. Migration 0005 is additive (one table, one index, five nullable columns); no new dependency.
+
+### Why this approach
+
+- Chosen, "Idiomatic" (mean score 7.7): extends the repository, entity lookup and zod/route patterns; protects the name-keyed Excel tournament lookup and covers the permanent-data edge cases.
+- Minimal, rejected: scored below; lacks the international read-only and previewed merge count handling.
+- Robust, rejected: merge redirects and a catalog layer, more than a single-owner app needs.
+
+### How it works
+
+Start at `docs/decisions/0008-season-competition-management.md`, then `src/lib/server/db/{seasons,competitions,merge}.ts`.
+
+- Competitions stay one row per season. Rollover copies live, non-archived, local competitions and skips names the target already has.
+- Archiving only removes a name from match form suggestions; the newest season that has the name decides.
+- A merge is one transaction: one revision per referring match (deleted ones included), names and aliases added to the target, source gets `deleted_at` and `merged_into_id`, one audit row. It is refused if home would equal away or the match count differs from the confirmed one.
+- `db/matches.ts` follows `merged_into_id` when an old revision is restored; `import/entities.ts` does the competition and alias lookup.
+- **Behaviour change:** the statistics scope "national" no longer includes district and other competitions.
+
+### Files
+
+From git, before this entry: 35 tracked files changed (32 modified, 3 `.gitkeep` deleted; 488 insertions, 81 deletions) and 32 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `drizzle/0005_season_competition_management.sql`, `drizzle/meta/*`, `db/schema.ts` | new, modified | `venue_alias`, `level`, `class_group`, `archived_at`, `merged_into_id` |
+| `src/lib/server/db/{seasons,competitions,merge}.ts`, `server/{manage,merge-page}.ts` | new | writes, merge, page helpers |
+| `src/routes/(app)/{seasons,competitions,teams,venues}/**` | new | management pages |
+| `src/lib/competition-form.ts`, `components/{CompetitionFields,ManageNav,MergePanel,SelectField,TextField}.svelte` | new | schema and form parts |
+| `server/{import/entities,matches/form-data,matches/save,db/bulk-edit,db/matches}.ts` | modified | lookup, suggestions, restore |
+| `server/stats/*`, `db/stats-facts.ts`, `stats-query.ts`, `StatsFilters.svelte` | modified | scope choices, explicit level and group |
+| `i18n/nl.ts`, `enums.ts`, `app.css`, `auth/audit.ts`, two `(app)` route files | modified | strings, lists, styles, audit actions, nav, refused restore |
+| `README.md`, `docs/{ARCHITECTURE,DATA-MODEL,IMPORT,STATISTICS}.md`, `docs/decisions/0008-*.md` | modified, new | behaviour and decisions |
+| `tests/{unit,integration,e2e,helpers}/*` | new, modified | 9 new files, 8 updated |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1), all exit 0:
+
+- `npm run lint`: clean. `npm run check`: 1237 files, 0 errors, 0 warnings.
+- `npm test`: 117 files, 2217 tests passed. `npm run build`: succeeds.
+- `npm run test:e2e`: 51 passed (Chromium). `npm run db:generate`: no schema changes.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Four small fixes from 390px (some 320px) screenshots with fictional data |
+| Backend | senior-backend | no | No defect found; no change |
+| Data and migrations | database-designer | no | No change; migration is additive |
+| Security | security-review | no (inline, no sub-tasks, no independent false-positive filter) | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Duplication removed, no intended behaviour change |
+
+### Verification
+
+- Verified: the commands above. Test confidence: high (ledger).
+- NOT verified: real data, a real phone, one-handed use, screen readers, browsers other than Chromium, use without JavaScript, a fresh `npm ci` after the changes, Docker, Linux, CI, coverage.
+- The test stage lists the competition edit page and `/venues` as not opened in a browser. The UI pass reports fixes on the competition edit page and the shared merge panel from screenshots.
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, karpathy-coder:karpathy-check in round 1, engineering-skills:adversarial-reviewer).
+
+- Round 1: 10 findings, 1 confirmed major, fixed (F1): archiving had no effect on suggestions when another season had a competition of the same name.
+- Round 2: 11 findings, none confirmed. Open minor:
+  - Rollover copies both of two same-named source competitions (listed twice).
+  - A competition auto-created in a new season brings an archived name back into suggestions.
+  - A competition referenced only by old revisions can change season.
+  - `docs/SECURITY.md` lacks the new audit actions; ADR 0007 describes the old bulk-edit lookup.
+  - Shared management helpers live in `db/seasons.ts`; the 409 "merged" answer of restore is untested.
+- Open nits: `classGroup` comment, copied page styles, competition name limit declared twice.
+- From round 1, not relisted: some risky merge paths untested; a team merge can leave duplicate fixtures without a warning.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Statistics scope offers national, district, other and international, from the competition scope, else the match's.
+- Level is optional free text; age/gender group is one field. Rollover copies values as they are and skips tournaments.
+- Competitions cannot be merged; people cannot be merged. A merge has no automatic undo and blocks undo of earlier import runs of those matches.
+- Outdoor and indoor competitions of the same name in one season cannot both be created by hand.
+- Season dates are informational; a match's season still follows the 1 August boundary. Season labels are not editable.
+- Renaming a competition leaves `class_label` as is, so a later PDF import can create the old name again.
+- National competitions are entered by hand until a RefAssist import exists.
+
+### Honesty flags
+
+- Restarts 1 (ledger); two test runs. Debug attempts 0, degraded none, caveats none.
+- Ledger and git differ: the build note names branch `worktree-season-competition-management`; git shows `implement/season-competition-management`. Git is trusted.
+- Needs owner awareness: merges rewrite match references in permanent data and no run has touched real data; back up first.
+
+### Reproduce
+
+```
+/implement Add management of seasons and competitions: create/edit competitions with discipline (outdoor/indoor), scope (national/district/other), level and age/gender group, season rollover (copy last season's competitions into a new season as a starting point), merge duplicate teams and venues (keeping aliases and re-pointing matches with a revision per changed match), and archive (never delete) competitions. Make sure the 'national' scope works end to end in forms, filters and statistics, because the national competitions currently exist only in RefAssist.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/season-competition-management` (gitignored). Base commit: `28ee9cba03e6bf0f084514ef86708a0ecec1179d`.
+<!-- implement:run:season-competition-management:end -->

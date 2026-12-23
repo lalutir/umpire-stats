@@ -26,6 +26,8 @@ file/paste  ->  parse (source specific)  ->  normalise  ->  match to existing  -
 
 1. **Parse**: a source-specific parser turns the file into raw rows. Raw rows are stored in `import_row.raw_json` and kept forever (database triggers refuse to change or delete them).
 2. **Normalise**: dates to ISO and Europe/Amsterdam, team and venue names to canonical records via `team_alias` and a venue lookup, competition and season resolved or flagged as "new".
+
+   The local competition scopes (national, district, other) are one pool per season: an import, the match form and the bulk edit reuse a competition of the same name (exact, then ignoring case, accents and spacing, in the asked scope first), archived ones included, before creating one. A tournament is looked up among tournaments only. Teams resolve by name or `team_alias`, venues by name, then `venue_alias`, so a merged-away spelling finds the surviving record (ADR 0008).
 3. **Match**: a row matches an existing match by `(source, external_id)` first, otherwise by a natural key (`local_date`, home team, away team, competition). Matches found are updated only for empty fields unless the user chooses "overwrite".
 4. **Preview**: the UI shows counts (new / update / unchanged / failed) and every row that needs a decision (unknown team, ambiguous match, suspicious date). Nothing is written yet.
 5. **Confirm and write** in one transaction per import run, with a `match_revision` per change and an `import_run` summary. The preview is the same code run inside a transaction that is rolled back, so it cannot disagree with the write (ADR 0006).

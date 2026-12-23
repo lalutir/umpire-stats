@@ -95,7 +95,12 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/matches/dummy-value/edit',
 			'/stats',
 			'/stats/dummy-value',
-			'/stats/colleagues/dummy-value'
+			'/stats/colleagues/dummy-value',
+			'/seasons',
+			'/competitions',
+			'/competitions/dummy-value',
+			'/teams',
+			'/venues'
 		]) {
 			expect(paths).toContain(wanted);
 			// None of them is on the public allow-list, whatever the method.

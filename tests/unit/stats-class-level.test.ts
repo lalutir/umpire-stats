@@ -42,6 +42,22 @@ describe('classGroup', () => {
 		expect(levelLabel(fact({ competitionName: 'Heren Hoofdklasse' }))).toBeNull();
 	});
 
+	it('takes the group and level set on the competition before the labels', () => {
+		const match = fact({
+			competitionName: 'Jongens O14 - Topklasse',
+			competitionGroup: 'O16',
+			competitionLevel: 'Hoofdklasse'
+		});
+		expect(classGroup(match)).toBe('O16');
+		expect(levelLabel(match)).toBe('Hoofdklasse');
+		const unset = fact({
+			competitionName: 'Jongens O14 - Topklasse',
+			competitionGroup: null,
+			competitionLevel: null
+		});
+		expect([classGroup(unset), levelLabel(unset)]).toEqual(['O14', 'Topklasse']);
+	});
+
 	it('orders youth by age before the adult groups and unknown last', () => {
 		const groups = ['unknown', 'Dames', 'O16', 'Master', 'O8', 'Heren'];
 		expect(groups.sort(compareClassGroups)).toEqual([

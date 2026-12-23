@@ -8,6 +8,7 @@ import { getAuthContext } from '$lib/server/auth/context';
 import { parseForm, readForm } from '$lib/server/auth/schemas';
 import { getMatch, listGrades } from '$lib/server/db/match-queries';
 import {
+	InvalidMatchError,
 	MatchDeletedError,
 	MatchNotFoundError,
 	RESTORABLE_MATCH_FIELDS,
@@ -93,6 +94,7 @@ function change(
 		if (cause instanceof MatchDeletedError) return refused(409, 'deleted');
 		if (cause instanceof StaleRevisionError) return refused(409, 'stale');
 		if (cause instanceof UnknownRevisionError) return refused(400, 'invalid');
+		if (cause instanceof InvalidMatchError) return refused(409, 'merged');
 		throw cause;
 	}
 	redirect(303, `/matches/${params.id}?done=${done}`);

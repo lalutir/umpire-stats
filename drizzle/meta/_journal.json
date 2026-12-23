@@ -36,6 +36,13 @@
       "when": 1797749225630,
       "tag": "0004_import_raw_rows_kept",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798041697264,
+      "tag": "0005_season_competition_management",
+      "breakpoints": true
     }
   ]
 }

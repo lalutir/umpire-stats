@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { COMPETITION_SCOPES } from '$lib/enums';
 	import { nl } from '$lib/i18n/nl';
 	import type { StatsFilter } from '$lib/stats-query';
 	import { groupName } from './cells';
@@ -34,7 +35,7 @@
 		{
 			name: 'scope',
 			label: text.scope,
-			choices: (['national', 'international'] as const).map((value) => ({
+			choices: COMPETITION_SCOPES.map((value) => ({
 				value,
 				label: nl.matchList.scopes[value]
 			}))

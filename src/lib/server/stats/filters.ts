@@ -230,7 +230,7 @@ export function inTournament(fact: MatchFact, seasonId: string, competition: str
 export function matchesFilter(fact: MatchFact, filter: StatsFilter): boolean {
 	if (filter.season && fact.seasonId !== filter.season) return false;
 	if (filter.discipline && fact.discipline !== filter.discipline) return false;
-	if (filter.scope && fact.scope !== filter.scope) return false;
+	if (filter.scope && (fact.competitionScope ?? fact.scope) !== filter.scope) return false;
 	if (filter.class && classGroup(fact) !== filter.class) return false;
 	if (filter.from && (fact.date === null || fact.date < filter.from)) return false;
 	if (filter.to && (fact.date === null || fact.date > filter.to)) return false;

@@ -20,10 +20,11 @@ function groupOf(label: string): string | null {
 }
 
 /**
- * The first label that names a group. The international category goes first, so 'Men' in the name
+ * The group set on the competition, else the first label that names a group. The international category goes first, so 'Men' in the name
  * of a tournament does not override 'Ladies U18'.
  */
 export function classGroup(fact: MatchFact): string {
+	if (fact.competitionGroup) return fact.competitionGroup;
 	const labels =
 		fact.scope === 'international'
 			? [fact.category, fact.classLabel, fact.competitionName]
@@ -40,8 +41,9 @@ export function competitionLabel(fact: MatchFact): string | null {
 	return fact.competitionName ?? fact.classLabel;
 }
 
-/** 'Topklasse' of 'Jongens O14 - Topklasse'. */
+/** The level set on the competition, else 'Topklasse' of 'Jongens O14 - Topklasse'. */
 export function levelLabel(fact: MatchFact): string | null {
+	if (fact.competitionLevel) return fact.competitionLevel;
 	const label = competitionLabel(fact);
 	const at = label?.indexOf(' - ') ?? -1;
 	return at < 0 ? null : label!.slice(at + 3).trim() || null;

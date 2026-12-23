@@ -284,3 +284,18 @@ legend {
 	color: var(--color-primary);
 	font-weight: 600;
 }
+
+.field select {
+	width: 100%;
+	padding: 0.5rem 0.75rem;
+	border: 2px solid var(--color-text-muted);
+	border-radius: 0.5rem;
+	background: var(--color-surface);
+	color: var(--color-text);
+	font: inherit;
+}
+
+.field select[aria-invalid='true'],
+.field input[aria-invalid='true'] {
+	border-color: #9b1c1c;
+}

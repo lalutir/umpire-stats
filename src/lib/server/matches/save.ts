@@ -144,7 +144,7 @@ export function saveNewMatch(
 					discipline: data.discipline,
 					matchDate: date,
 					competitionId: competitionName
-						? findOrCreateCompetition(tx, competitionName, seasonId, now, data.scope, 'normalised')
+						? findOrCreateCompetition(tx, competitionName, seasonId, now, data.scope)
 						: null,
 					classLabel: national ? competitionName : null,
 					category: data.category,
@@ -256,8 +256,7 @@ function editPatch(
 						seasonId,
 						now,
 						// Only moved to another season: it stays a competition of the same kind.
-						(changed ? current.scope : stored!.scope) as CompetitionScope,
-						'normalised'
+						(changed ? current.scope : stored!.scope) as CompetitionScope
 					)
 				: null
 		);
