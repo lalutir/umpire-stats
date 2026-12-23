@@ -77,6 +77,9 @@ Mark any you do not want and prompt 7 leaves them out.
 **International**
 21. **International overview**: tournaments, matches per country, per competition and per category, tournament grades over time.
 
+**Tournaments and cups** (not built yet)
+22. **Rounds per tournament**: per season and per cup or championship, which rounds you umpired (for example Silver Cup Dames: Ronde 4; NK Meisjes O14: Poulefase) with the number of matches per round. Needs the match's own round field (see `IMPORT.md`, "Competition and round"); matches without a round are counted in the coverage line.
+
 ## Not included (and why)
 
 - Fees and travel kilometres: not in the Excel or the forms. The schema keeps room for them if wanted later.
