@@ -43,7 +43,8 @@ export const HAS = [
 	'teamresult',
 	'calibration',
 	'note',
-	'bothteams'
+	'bothteams',
+	'round'
 ] as const;
 export type Has = (typeof HAS)[number];
 
@@ -100,6 +101,8 @@ export interface Drill {
 	maxcards?: number;
 	source?: GradeSource;
 	comp?: string;
+	/** Normalised name of a cup or championship round. */
+	round?: string;
 	level?: string;
 	partner?: string;
 	/** Both together: the matches of one tournament. */
@@ -212,6 +215,7 @@ export function parseDrill(params: URLSearchParams): Drill {
 		maxcards: integer(params.get('maxcards'), 0, 999),
 		source: oneOf(GRADE_SOURCES, params.get('source')),
 		comp: text(params.get('comp')),
+		round: text(params.get('round')),
 		level: text(params.get('level')),
 		partner: id(params.get('partner')),
 		tseason: id(params.get('tseason')),

@@ -188,6 +188,15 @@ describe('Excel import dependencies', () => {
 	});
 });
 
+describe('RefAssist import dependencies', () => {
+	it('has htmlparser2 as an exact runtime dependency, explained in ADR 0001', () => {
+		expect(pkg.dependencies['htmlparser2']).toBe('12.0.0');
+		expect(installedVersion('htmlparser2')).toBe('12.0.0');
+		expect(lock.packages['node_modules/htmlparser2'].hasInstallScript).toBeFalsy();
+		expect(readText('docs/decisions/0001-stack.md')).toContain('`htmlparser2`');
+	});
+});
+
 describe('package-lock.json', () => {
 	const installed = (name: string) => lock.packages[`node_modules/${name}`];
 

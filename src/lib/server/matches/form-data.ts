@@ -187,6 +187,7 @@ export function loadForEdit(db: AppDatabase, id: string): EditData | null {
 		competition: national ? text(competitionName) : '',
 		tournament,
 		category: text(row.category),
+		round: text(row.round),
 		homeTeam: teamName(row.homeTeamId),
 		awayTeam: teamName(row.awayTeamId),
 		homeCountry: text(row.homeCountry),

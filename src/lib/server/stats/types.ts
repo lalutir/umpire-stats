@@ -42,6 +42,8 @@ export interface MatchFact {
 	kickoffAt?: string | null;
 	venue?: { key: string; name: string } | null;
 	hall?: string | null;
+	/** Round of a cup or championship, as stored. */
+	round?: string | null;
 	classLabel: string | null;
 	competitionName: string | null;
 	/** The competition's scope, else the match's own: what the scope filter looks at. */

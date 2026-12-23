@@ -25,3 +25,9 @@ export const MAX_XLSX_ROWS = 5000;
 export const MAX_XLSX_COLUMNS = 60;
 /** Longest text kept for one cell; a longer one is cut (cells are names and short labels). */
 export const MAX_XLSX_CELL_CHARS = 1000;
+
+// --- RefAssist upload (one saved .htm page) -----------------------------------------------------
+
+/** Largest accepted saved appointments page (a season is a few hundred KB). */
+export const MAX_REFASSIST_BYTES = 2 * 1024 * 1024;
+export const MAX_REFASSIST_MB = MAX_REFASSIST_BYTES / (1024 * 1024);

@@ -438,13 +438,16 @@ export function softDeleteGrade(
 	});
 }
 
-/** The columns a merge of duplicate teams or venues rewrites. */
-export type MergeablePatch = Partial<Pick<MatchRow, 'homeTeamId' | 'awayTeamId' | 'venueId'>>;
+/** The columns a merge of duplicate teams or venues, or a cup split, rewrites. */
+export type MergeablePatch = Partial<
+	Pick<MatchRow, 'homeTeamId' | 'awayTeamId' | 'venueId' | 'competitionId' | 'round'>
+>;
 
 /**
- * Points a match at the surviving team or venue of a merge ('edit' revision). Unlike updateMatch it
- * also changes soft deleted matches, so a restored one never refers to a merged-away record. Only
- * the team and venue columns can be written. Nothing to change: nothing is written.
+ * Points a match at the surviving team or venue of a merge, or at the competition of a cup split
+ * ('edit' revision). Unlike updateMatch it also changes soft deleted matches, so a restored one
+ * never refers to a merged-away record. Only the columns of MergeablePatch can be written. Nothing
+ * to change: nothing is written.
  */
 export function repointMatch(
 	db: Database,
@@ -455,9 +458,9 @@ export function repointMatch(
 	return write(db, options, (tx, context) => {
 		const current = loadMatch(tx, id);
 		const changes: MergeablePatch = {};
-		for (const key of ['homeTeamId', 'awayTeamId', 'venueId'] as const) {
+		for (const key of ['homeTeamId', 'awayTeamId', 'venueId', 'competitionId', 'round'] as const) {
 			const value = patch[key];
-			if (value !== undefined && value !== current[key]) changes[key] = value;
+			if (value !== undefined && value !== current[key]) Object.assign(changes, { [key]: value });
 		}
 		if (Object.keys(changes).length === 0) return false;
 		tx.update(match)

@@ -41,6 +41,7 @@ import { matchCharacterStats } from '../../src/lib/server/stats/match-character'
 import { progressionStats } from '../../src/lib/server/stats/progression';
 import { rematchStats } from '../../src/lib/server/stats/rematches';
 import { rhythmStats } from '../../src/lib/server/stats/rhythm';
+import { roundStats } from '../../src/lib/server/stats/rounds';
 import { teamFeedbackStats } from '../../src/lib/server/stats/team-feedback';
 import { trendStats } from '../../src/lib/server/stats/trend';
 import { venueStats } from '../../src/lib/server/stats/venues';
@@ -775,7 +776,8 @@ describe('statistics 7 to 21', () => {
 				).toEqual([]);
 			}
 		}
-	});
+		// Renders every view four times; too slow for the default limit when all files run at once.
+	}, 30_000);
 
 	it('draws the radar and the trend, and marks the form change only when both scales occur', () => {
 		const { again } = enrich();
@@ -821,5 +823,39 @@ describe('statistics 7 to 21', () => {
 		const anonymous: App.Locals = { level: 'anonymous', user: null, session: null };
 		expect(isRedirect(thrownBy(() => renderColleague(refs.anna, '', anonymous)))).toBe(true);
 		expect(isRedirect(thrownBy(() => call(viewLoad, '/stats/matches', anonymous)))).toBe(true);
+	});
+});
+
+describe('statistic 22 on the database', () => {
+	it('counts live played matches only, and each number lists exactly its matches', () => {
+		const add = (round: string | null, more: Record<string, unknown> = {}) =>
+			createMatch(t.db, {
+				seasonId: refs.season1,
+				scope: 'national',
+				status: 'played',
+				matchDate: '2025-11-01',
+				competitionId: refs.league,
+				round,
+				...more
+			}).id;
+		const first = add('Ronde 4');
+		const second = add('ronde  4');
+		add('Ronde 4', { status: 'scheduled' });
+		softDeleteMatch(t.db, add('Ronde 4'));
+
+		const facts = loadStatsFacts(t.db).matches;
+		const { rounds, coverage } = roundStats(facts);
+		expect(rounds.map((row) => [row.season, row.round, row.count])).toEqual([
+			['2025-2026', 'Ronde 4', 2]
+		]);
+		// a, b, c and d of the fixture have no round.
+		expect(coverage).toEqual({ covered: 2, total: 6 });
+		const [row] = rounds;
+		const link = statLink(parseStatsFilter(new URLSearchParams()), {
+			dseason: row.seasonId,
+			comp: row.competitionKey,
+			round: row.roundKey
+		});
+		expect(listed(link.slice(link.indexOf('?') + 1))).toEqual(sorted([first, second]));
 	});
 });

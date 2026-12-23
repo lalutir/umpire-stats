@@ -345,3 +345,13 @@ describe('ADR 0007 (Excel importer)', () => {
 		expect(section).toContain('is not used');
 	});
 });
+
+describe('ADR 0009 (RefAssist import)', () => {
+	const adr = readText('docs/decisions/0009-refassist-import.md');
+
+	it('is accepted and says what was not verified', () => {
+		expect(adr).toMatch(/^Status: accepted/m);
+		expect(adr).toMatch(/## Not verified/);
+		expect(adr).toMatch(/no real saved page was read/);
+	});
+});

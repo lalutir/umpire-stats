@@ -197,6 +197,8 @@ export function has(fact: MatchFact, what: Has): boolean {
 			return !!gradeOf(fact, 'coach');
 		case 'cardscore':
 			return knownCards(fact) !== null && scoreline(fact) !== null;
+		case 'round':
+			return !!fact.round;
 		case 'teamresult':
 			return teamResults(fact).length > 0;
 		case 'calibration':
@@ -254,6 +256,7 @@ export function matchesDrill(fact: MatchFact, drill: Drill): boolean {
 	if (drill.maxcards !== undefined && knownCards(fact)?.total !== drill.maxcards) return false;
 	if (drill.source && !fact.grades.some((grade) => grade.source === drill.source)) return false;
 	if (drill.comp && competitionKey(fact) !== drill.comp) return false;
+	if (drill.round && normalizeName(fact.round ?? '') !== drill.round) return false;
 	if (drill.level && levelKey(fact) !== drill.level) return false;
 	if (drill.partner && fact.partner?.id !== drill.partner) return false;
 	if (drill.tseason && drill.tcomp && !inTournament(fact, drill.tseason, drill.tcomp)) return false;

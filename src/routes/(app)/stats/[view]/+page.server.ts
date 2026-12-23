@@ -14,6 +14,7 @@ import { matchCharacterStats } from '$lib/server/stats/match-character';
 import { progressionStats } from '$lib/server/stats/progression';
 import { rematchStats } from '$lib/server/stats/rematches';
 import { rhythmStats } from '$lib/server/stats/rhythm';
+import { roundStats } from '$lib/server/stats/rounds';
 import { teamFeedbackStats } from '$lib/server/stats/team-feedback';
 import { trendStats } from '$lib/server/stats/trend';
 import type { MatchFact, TournamentFact } from '$lib/server/stats/types';
@@ -54,7 +55,8 @@ function statistics(
 				character: matchCharacterStats(selected),
 				venues: venueStats(selected),
 				rhythm: rhythmStats(selected),
-				rematches: rematchStats(selected)
+				rematches: rematchStats(selected),
+				rounds: roundStats(selected)
 			} as const;
 		case 'people':
 			return { view, coaches: coachStats(selected) } as const;

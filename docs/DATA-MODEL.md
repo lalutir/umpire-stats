@@ -17,7 +17,7 @@
 
 The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
-The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables in all.
+The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables in all. The RefAssist import (migration `0006_match_round`, ADR 0009) adds `match.round`.
 
 Still to come with their own steps: `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
 
@@ -61,7 +61,7 @@ match_date (local date, nullable), kickoff_at (UTC, nullable)
 competition_id (nullable), category (text, nullable: 'Mens O50', 'Ladies U18')
 home_team_id, away_team_id (nullable)
 home_country, away_country (text, nullable; international rows, from Country1/Country2)
-venue_id (nullable), hall_or_pitch (text, e.g. 'Hal X2'), class_label (text, e.g. 'Jongens O14 - Topklasse'; this is the competition for statistics), poule (text, shown but ignored in statistics)
+round (text, nullable; the round of a cup or championship), venue_id (nullable), hall_or_pitch (text, e.g. 'Hal X2'), class_label (text, e.g. 'Jongens O14 - Topklasse'; this is the competition for statistics), poule (text, shown but ignored in statistics)
 partner_id -> person (nullable)           -- 'Collega2'
 role ('umpire'|'reserve'|'video'|'other', default 'umpire')
 cards_green, cards_yellow, cards_red      -- integers >= 0, NULL = unknown (the PDFs do not contain cards; only the Excel or manual entry does). Unknown is not zero.
@@ -115,6 +115,8 @@ Restoring an earlier version (`/matches/<id>`) writes one new `restore` revision
 `import_row(id, run_id, sheet, row_no, source_key, raw_json, status ('pending'|'duplicate'|'failed'|'created'|'updated'|'skipped'|'undone'), match_id, error, result_json)`. One row per file (PDF) or sheet row. `source_key` is the SHA-256 of a PDF; for the Excel source it is the row's `external_id` (`excel:<scope>:<season>:<seq>:<n>`) and `sheet` is the sheet name. `raw_json` is what was read and never changes; `result_json` is the journal an undo walks back.
 
 Raw rows are kept forever: triggers reject DELETE and replacing INSERT on both tables, and any change to `run_id`, `sheet`, `row_no`, `source_key` and `raw_json` of a row.
+
+For the RefAssist source (ADR 0009) `source_key` is the card's match id, `raw_json` holds the extracted card fields only and the page itself is not stored. `import_row.match_id` of the applied, non-undone RefAssist runs is the ledger that finds a linked match again.
 
 For the Excel source (ADR 0007) every non-empty row of every sheet is an `import_row`: `kind` (`match`, `failed`, `header`, `season`, `totals`) and each cell's cached value and formula text are in `raw_json`; rows of the `Totaal` sheets and structural rows are `skipped` and do not count in `rows_total`. `import_row.match_id` of the latest applied, non-undone Excel run is the ledger that finds the match again on a re-import, including a PDF-created match the row was linked to (it keeps its own `refassist_pdf` key), so there is no column on `match` for it. `tournament_grade` rows are written by the importer (source `tournament_committee`) and soft-deleted by undo. Bulk edits are ordinary match edits (`updateMatch`, reason `edit`) plus one `match.bulk_edit` audit row.
 

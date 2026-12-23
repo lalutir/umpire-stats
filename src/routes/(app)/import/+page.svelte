@@ -51,6 +51,9 @@
 	<p>
 		<a href={resolve('/import/excel')}>{nl.importExcel.linkFromImport}</a>
 	</p>
+	<p>
+		<a href={resolve('/import/refassist')}>{nl.importRefassist.linkFromImport}</a>
+	</p>
 
 	<section aria-labelledby="recent-heading">
 		<h2 id="recent-heading">{nl.import.recent.heading}</h2>

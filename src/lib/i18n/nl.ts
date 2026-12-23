@@ -233,6 +233,7 @@ export const nl = {
 		},
 		discipline: { outdoor: 'Veld', indoor: 'Zaal', unknown: 'Veld of zaal onbekend' },
 		cardsUnknown: 'Kaarten onbekend: de wedstrijd komt op de lijst met ontbrekende kaarten.',
+		competitionSplit: 'Competitie: {competition}. Ronde: {round}.',
 		reasons: {
 			not_a_pdf: 'Dit is geen PDF-bestand.',
 			too_many_pages: 'Het bestand heeft te veel pagina’s voor een feedbackformulier.',
@@ -316,6 +317,187 @@ export const nl = {
 			keep: 'Bestaande cijfer houden',
 			replace: 'Vervangen door het formulier'
 		}
+	},
+	importRefassist: {
+		title: 'RefAssist importeren',
+		heading: 'Aanwijzingen uit RefAssist importeren',
+		intro:
+			'Open in RefAssist je aanwijzingen, sla de pagina op (Opslaan als, .htm) en kies dat bestand. Je ziet eerst een voorbeeld. Pas als je bevestigt wordt er iets opgeslagen. Het bestand zelf wordt niet bewaard.',
+		linkFromImport: 'Aanwijzingen uit RefAssist importeren',
+		errors: {
+			no_file: 'Kies een opgeslagen pagina (.htm).',
+			not_html: 'Dit is geen opgeslagen webpagina (.htm of .html).',
+			too_large: 'Het bestand is groter dan {mb} MB of bevat te veel kaarten.',
+			no_cards:
+				'Er staan geen aanwijzingen op deze pagina. Sla de pagina met je aanwijzingen op en probeer opnieuw.'
+		},
+		upload: {
+			label: 'Opgeslagen pagina',
+			hint: 'Eén .htm-bestand van maximaal {mb} MB.',
+			submit: 'Voorbeeld maken',
+			unauthorised: 'Je moet ingelogd zijn om te uploaden.'
+		},
+		recent: {
+			heading: 'Eerdere imports',
+			none: 'Nog geen imports.',
+			open: 'Bekijken',
+			cards: 'Kaarten op de pagina: {count}'
+		},
+		run: {
+			back: 'Terug naar RefAssist importeren',
+			previewIntro: 'Dit is een voorbeeld. Er is nog niets opgeslagen.',
+			appliedIntro: 'Deze import is uitgevoerd.',
+			discardedIntro: 'Deze import is niet uitgevoerd.',
+			undoneIntro:
+				'Deze import is ongedaan gemaakt. De wedstrijden zijn verborgen, niet verwijderd.',
+			totals: 'Samenvatting',
+			nothingNew: 'Er is niets veranderd.',
+			changeHint: 'Ververs het voorbeeld na een wijziging, dan zie je wat er gaat gebeuren.',
+			undoIntro:
+				'Ongedaan maken verbergt de wedstrijden die deze import heeft aangemaakt en zet gewijzigde gegevens terug. Teams, personen en competities blijven bestaan.'
+		},
+		totals: {
+			created: 'Nieuw',
+			updated: 'Bijgewerkt',
+			unchanged: 'Ongewijzigd',
+			different: 'Met verschillen die blijven staan',
+			skipped: 'Niet geïmporteerd',
+			failed: 'Mislukt',
+			cancelled: 'Op afgelast gezet'
+		},
+		splits: {
+			heading: 'Competitie en ronde',
+			intro: 'Zo wordt de tekst van RefAssist verdeeld. Pas aan wat niet klopt.',
+			legend: '{text} (kaarten: {count})',
+			tournament: 'Toernooi: {name}',
+			competition: 'Competitie',
+			round: 'Ronde (leeg als er geen is)'
+		},
+		competitions: {
+			heading: 'Nieuwe competities',
+			intro: 'Kies voor elke nieuwe competitie het niveau van organisatie.',
+			label: '{name} ({season})'
+		},
+		decisions: {
+			heading: 'Te controleren wedstrijden',
+			include: 'Toch importeren',
+			apply: 'Deze wijzigingen overnemen',
+			differs: 'Deze gegevens verschillen van de wedstrijd:',
+			diff: '{field}: nu {before}, in RefAssist {after}',
+			empty: 'niets',
+			linkLegend: 'Bij welke wedstrijd hoort deze kaart?',
+			linkNew: 'Nieuwe wedstrijd aanmaken',
+			fixture: 'Bestaande wedstrijd: {title}',
+			excel: 'Wedstrijd uit Excel {seq}: {title}',
+			ambiguous: 'Meer dan een bestaande wedstrijd past. Kies er een, anders gebeurt er niets.',
+			noDate: 'geen datum',
+			unknownTeams: 'teams onbekend'
+		},
+		diffFields: {
+			date: 'Datum en tijd',
+			venue: 'Accommodatie',
+			round: 'Ronde',
+			status: 'Status',
+			home: 'Thuisteam',
+			away: 'Uitteam',
+			partner: 'Collega',
+			discipline: 'Veld of zaal',
+			role: 'Rol'
+		},
+		missing: {
+			heading: 'Niet meer op de pagina',
+			intro:
+				'Deze geplande wedstrijden staan niet op de pagina. RefAssist toont een geannuleerde aanwijzing niet meer, maar een niet volledig opgeslagen pagina ziet er net zo uit. Vink alleen aan wat echt is afgelast.',
+			cancel: 'Afgelast: {title}',
+			done: 'Op afgelast gezet:'
+		},
+		tournaments: {
+			heading: 'Toernooien',
+			intro:
+				'Toernooikaarten worden niet als wedstrijd geïmporteerd. Ze geven alleen de naam van een toernooi aan de wedstrijden op die datums.',
+			line: '{title} ({from} t/m {to})',
+			noDates: '{title} (zonder datums)'
+		},
+		problems: { heading: 'Mislukte kaarten', card: 'Kaart {row}' },
+		rows: {
+			heading: 'Alle wedstrijdkaarten ({count})',
+			show: 'Toon alle kaarten',
+			none: 'Geen wedstrijdkaarten.',
+			date: 'Datum',
+			teams: 'Teams',
+			partner: 'Collega',
+			role: 'Rol',
+			competition: 'Competitie',
+			round: 'Ronde',
+			status: 'Gevolg',
+			open: 'Wedstrijd openen'
+		},
+		rowStatus: {
+			preview: {
+				pending: 'Wacht',
+				created: 'Wordt toegevoegd',
+				updated: 'Wordt bijgewerkt',
+				skipped: 'Verandert niet',
+				duplicate: 'Verandert niet',
+				failed: 'Mislukt',
+				undone: 'Ongedaan gemaakt'
+			},
+			done: {
+				pending: 'Wacht',
+				created: 'Toegevoegd',
+				updated: 'Bijgewerkt',
+				skipped: 'Niet veranderd',
+				duplicate: 'Niet veranderd',
+				failed: 'Mislukt',
+				undone: 'Ongedaan gemaakt'
+			}
+		},
+		matchStatus: { played: 'Gespeeld', scheduled: 'Gepland', cancelled: 'Afgelast' },
+		reasons: {
+			unchanged: 'Ongewijzigd.',
+			differences: 'Verschillen blijven staan.',
+			reserve: 'Reserve-aanwijzing: wordt niet geïmporteerd.',
+			unknown_role: 'Onbekende rol: wordt niet geïmporteerd.',
+			flagged:
+				'Op de kaart staat iets dat niet wordt herkend (mogelijk afgelast): wordt niet geïmporteerd. Controleer de kaart in RefAssist.',
+			ambiguous: 'Meer dan een bestaande wedstrijd past.',
+			deleted: 'De wedstrijd is verwijderd en blijft verwijderd.',
+			write_failed: 'Opslaan is mislukt. Er is niets van deze kaart opgeslagen.',
+			no_id: 'De kaart heeft geen wedstrijdnummer.',
+			no_teams: 'De teams ontbreken op de kaart.',
+			no_date: 'De datum ontbreekt of is niet te lezen.',
+			duplicate_card: 'Deze wedstrijd staat twee keer op de pagina.',
+			unknown: 'Onbekende reden.'
+		},
+		flags: {
+			time_unknown: 'De aanvangstijd is niet te lezen.',
+			unknown_role: 'De rol is niet herkend.',
+			discipline_unknown: 'Veld of zaal is onbekend.',
+			unknown_marker:
+				'Op de kaart staat iets dat niet wordt herkend. Controleer de kaart in RefAssist.',
+			unknown: 'Onbekende opmerking.'
+		}
+	},
+	cupSplit: {
+		title: 'Bekerrondes splitsen',
+		heading: 'Ronde uit de competitienaam halen',
+		intro:
+			'Eerdere PDF-imports maakten een competitie per bekerronde. Hier verplaats je die wedstrijden naar een competitie en zet je de ronde bij de wedstrijd.',
+		warning:
+			'Elke verplaatste wedstrijd krijgt een nieuwe versie. Een eerdere import van die wedstrijden kan daarna niet meer ongedaan worden gemaakt.',
+		none: 'Er zijn geen competities om te splitsen.',
+		link: 'Bekerrondes uit competitienamen halen',
+		back: 'Alle competities',
+		group: '{name} ({season}), wedstrijden: {count}',
+		noSuggestion:
+			'Geen voorstel. Vul een naam en een ronde in om te verplaatsen, of laat beide leeg.',
+		competition: 'Nieuwe competitienaam',
+		round: 'Ronde',
+		submit: 'Verplaatsen',
+		done: 'Verplaatst. Gewijzigde wedstrijden: {count}.',
+		countChanged: 'De wedstrijden zijn veranderd sinds je de pagina opende. Controleer opnieuw.',
+		nothing: 'Er is niets verplaatst. Vul bij minstens een competitie een naam en een ronde in.',
+		invalid: 'Een naam is te lang.'
 	},
 	importExcel: {
 		title: 'Excel importeren',
@@ -739,6 +921,7 @@ export const nl = {
 		competition: 'Competitie of klasse',
 		tournament: 'Toernooi',
 		category: 'Categorie',
+		round: 'Ronde',
 		cards: 'Kaarten',
 		cardsGreen: 'Groene kaarten',
 		cardsYellow: 'Gele kaarten',
@@ -1044,6 +1227,14 @@ export const nl = {
 			averageGap: 'Gemiddeld aantal dagen ertussen:',
 			longestGap: 'Langste pauze in dagen:'
 		},
+		rounds: {
+			heading: 'Rondes per toernooi',
+			caption: 'Wedstrijden per ronde',
+			competition: 'Competitie',
+			season: 'Seizoen',
+			round: 'Ronde',
+			empty: 'Nog geen wedstrijden met een ronde.'
+		},
 		rematches: {
 			heading: 'Opnieuw dezelfde teams',
 			teams: 'Teams die je drie keer of vaker floot',
@@ -1218,6 +1409,7 @@ export const nl = {
 			kickoffAt: 'Aanvangstijd',
 			competitionId: 'Competitie',
 			category: 'Categorie',
+			round: 'Ronde',
 			homeTeamId: 'Thuisteam',
 			awayTeamId: 'Uitteam',
 			homeCountry: 'Thuisland',

@@ -1,7 +1,7 @@
 // Types shared by the import pipeline: what the owner decides, what a run does (an Outcome), the
 // raw row kept per file, and the journal an undo walks back. Plain types, no imports of runtime code.
 
-import type { GradeSource, ImportRowStatus } from '../../enums';
+import type { CompetitionScope, GradeSource, ImportRowStatus } from '../../enums';
 import type { Candidate, NameKind } from './entities';
 import type { FormKind, TemplateId } from './pdf/forms';
 import type { ParsedForm } from './pdf/parse';
@@ -19,6 +19,17 @@ export interface Decisions {
 	 * its match, or 'new' to make a new match instead of the proposed link.
 	 */
 	rows?: Record<string, 'apply' | 'new'>;
+	// The rest belongs to RefAssist runs and is absent elsewhere. `rows` and `links` are used too.
+	/** Card reference -> make a new match although an existing one could be the same. */
+	fresh?: Record<string, true>;
+	/** Missing match reference -> set that scheduled match to cancelled. */
+	cancel?: Record<string, true>;
+	/** Competition reference -> the scope of a competition the run creates. */
+	scope?: Record<string, CompetitionScope>;
+	/** Split reference -> the corrected competition name. */
+	comp?: Record<string, string>;
+	/** Split reference -> the corrected round; '' is no round. */
+	round?: Record<string, string>;
 }
 
 export const NO_DECISIONS: Decisions = { names: {}, links: {}, grades: {} };
@@ -89,6 +100,9 @@ export interface GroupOutcome {
 	home: string;
 	away: string;
 	classLabel: string | null;
+	/** The competition and cup round read from the class label (competition-split.ts). */
+	competition?: string | null;
+	round?: string | null;
 	discipline: 'indoor' | 'outdoor' | null;
 	target: 'new' | 'existing' | 'linked' | 'restored';
 	matchId: string | null;

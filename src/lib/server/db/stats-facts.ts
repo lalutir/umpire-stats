@@ -155,6 +155,7 @@ export function loadStatsFacts(db: AppDatabase): {
 				kickoffAt: m.kickoffAt,
 				venue: venueRef(row.venue),
 				hall: cleanName(m.hallOrPitch ?? '') || null,
+				round: cleanName(m.round ?? '') || null,
 				classLabel: m.classLabel,
 				competitionName: row.competition,
 				competitionScope: (row.competitionScope ?? m.scope) as CompetitionScope,

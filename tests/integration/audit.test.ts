@@ -273,6 +273,7 @@ describe('no secrets in the audit log', () => {
 describe('the bulk edit action', () => {
 	it('is an audit action with a count and nothing else in its detail', () => {
 		expect(AUDIT_ACTIONS.matchBulkEdit).toBe('match.bulk_edit');
+		expect(AUDIT_ACTIONS.matchCompetitionSplit).toBe('match.competition_split');
 		writeAudit(a.ctx.db, a.clock(), {
 			action: AUDIT_ACTIONS.matchBulkEdit,
 			entity: 'match',
