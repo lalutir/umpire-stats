@@ -82,7 +82,7 @@ Tests use PDFs generated in code (`tests/helpers/refassist-pdf.ts`), never the o
 
 ## RefAssist import
 
-Decided 2026-12-23 from a saved copy of the owner's appointments page ("Aanwijzingen"). Not built yet.
+Decided 2026-12-23 from saved copies of the owner's appointments page ("Aanwijzingen"), seasons 2025-2026 and 2026-2027. Not built yet.
 
 RefAssist has no known API and the appointments page has no export button. **Route: the owner saves the page in the browser and uploads the `.htm` file** (at most one season per file). No credentials are involved and nothing talks to RefAssist from the server.
 
@@ -92,28 +92,30 @@ RefAssist has no known API and the appointments page has no export button. **Rou
 2. Pick a season in the dropdown (the sample offers 2018-2019 to 2026-2027) and wait for the list to load.
 3. Save the page (Ctrl+S, "Webpage, complete") and upload only the `.htm` file. The `_files` folder is not needed.
 
-Before importing, compare the number of cards in the preview with the count on the page's "Alle" button.
+Saving after switching season works: the 2025-2026 copy holds that season's 54 cards, the same number as on the page's "Alle" button. Compare that number with the preview before importing.
 
 ### What a card holds
 
-One `div.card-assignment` per appointment:
+One `div.card-assignment` per appointment. A match card:
 
 | Page | Field | Notes |
 | --- | --- | --- |
-| `data-matchid` | `external_id` | Numeric RefAssist id, unique per card in the sample |
+| `data-matchid` | `external_id` | Numeric RefAssist id, unique per match card |
 | `.ca-teams` (two texts around "vs") | home, away team | Resolved through `team` and `team_alias`; unknown names are decisions in the preview |
 | `.ca-meta` | date, kick-off | Dutch form `zo 13 dec 2026` and `18:30`, read as `Europe/Amsterdam`; the season follows the date |
-| `.ca-footer-role` | role, discipline | `Scheidsrechter` or `Scheidsrechter 2` gives `umpire`; `Veld` is outdoor, `Zaal` is indoor |
+| `.ca-footer-role` | role, discipline | `Scheidsrechter` or `Scheidsrechter 2` gives `umpire`, `Reserve scheidsrechter` gives `reserve`; `Veld` is outdoor, `Zaal` is indoor |
 | Field "Accommodatie" | venue | First line is the name; the address lines stay in the raw row |
 | Field "Poules" | competition, class | Like `Heren - 2e klasse - C`: the trailing pool letter is dropped |
-| Field "Collega's" | partner | Initial and surname only (`x. surname`), comma separated when there is more than one |
+| Field "Collega's" | partner | Initial and surname only (`x. surname`), comma separated. **The first name is the umpire partner** (confirmed on four cards); the others stay in the raw row |
 
 The page has **no cards, grades, result or competition scope**.
+
+**Tournament cards** are a second type (three in 2025-2026, such as a national championship day or national-team practice matches). They have no `data-matchid`, one title instead of two teams, a date range, a "Locatie" field, no discipline, no colleagues, and sometimes a status "Kandidatuur aanvaard". They are not single matches: the importer keeps them as raw rows, lists them as skipped and creates nothing. Matches played at such a tournament are entered by hand.
 
 ### Parser rules
 
 - Only the fields above are extracted. **The uploaded file is never stored**, unlike PDF and Excel originals: it holds a request-verification token and account ids. `import_row.raw_json` keeps the extracted card fields only, and nothing from outside the cards is read or logged.
-- Read cards by the class names above and match fields by their label. A page with no cards, or a card missing id, teams or date, is refused or failed with a reason, never half-imported.
+- Read cards by the class names above and match fields by their label. A page with no cards, or a match card missing id, teams or date, is refused or failed with a reason, never half-imported.
 - Same limits and behaviour as the other imports: size cap (2 MB), preview, confirm, undo, idempotent re-upload.
 - HTML needs a real HTML parser (`saxes` reads XML only), so the build adds one dependency.
 - Tests use pages generated in code with fictional names, never a saved real page.
@@ -126,6 +128,10 @@ In this order, all shown in the preview:
 2. An existing match (from a PDF or entered by hand) with the same date, home and away team: fill empty fields only, add no duplicate. Most district matches should land here if the PDFs are imported first.
 3. An Excel row without date or teams: candidates by season and partner (initial and surname against the full name). There are **no card counts to compare**, and Excel matches have no discipline until it is set in bulk edit, so several candidates are likely. The owner confirms each link; the default is a new match.
 4. Otherwise a new match: `status = 'played'` for a past date, `'scheduled'` for a future one, cards NULL.
+
+**Reserve appointments** are listed in the preview and skipped by default: statistics count every `played` match in any role.
+
+**Cancelled appointments disappear from RefAssist** without a trace. When a later upload of the same season no longer holds a match that was imported as `scheduled`, the preview lists it and offers to set it to `cancelled`. Nothing is changed or deleted without that choice. A partial or filtered page must not cancel anything by itself.
 
 A partner written as initial and surname is offered as "same as" an existing person; the choice is stored as a `person_alias`. It is never merged silently.
 
@@ -141,8 +147,7 @@ The owner should check RefAssist's terms of use; saving a page of one's own appo
 
 ### Open before building
 
-- Does saving after switching to an older season contain that season's cards? Only the current season was seen. One older saved page answers this.
-- When a card lists two or three colleagues, which one is the umpire partner (the others may be coaches)? `match` holds one partner. Until known, such rows are a decision in the preview.
-- What a reserve, tournament invitation, cancelled or upcoming card looks like: the sample has 16 past, ordinary appointments. Unrecognised roles or markers are flagged, not guessed; a reserve appointment must not count as played.
+- What an upcoming appointment card looks like: the owner had none when the samples were saved. Unrecognised roles or markers are flagged, not guessed.
+- Whether cup rounds (`Ronde 4`, `Halve finales` in the "Poules" text) are dropped from the competition name. Proposed: drop them, so each cup is one competition per season.
 - Whether team and class names are spelled as on the PDFs (otherwise aliases are needed on the first run).
 - The match-details dialog (opened per card) is not part of this route.
