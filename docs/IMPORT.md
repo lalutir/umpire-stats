@@ -110,7 +110,22 @@ One `div.card-assignment` per appointment. A match card:
 
 The page has **no cards, grades, result or competition scope**.
 
-**Tournament cards** are a second type (three in 2025-2026, such as a national championship day or national-team practice matches). They have no `data-matchid`, one title instead of two teams, a date range, a "Locatie" field, no discipline, no colleagues, and sometimes a status "Kandidatuur aanvaard". They are not single matches: the importer keeps them as raw rows, lists them as skipped and creates nothing. Matches played at such a tournament are entered by hand.
+**Tournament cards** are a second type (three in 2025-2026). They have no `data-matchid`, one title instead of two teams, a date range, a "Locatie" field, no discipline, no colleagues, and sometimes a status "Kandidatuur aanvaard".
+
+**The single matches of a tournament are imported.** Where RefAssist has a match card for them (the three NK O14 pool-phase matches of 20 June 2026), they are ordinary match cards. The tournament card itself holds no teams or matches, so it creates no match; it is kept as a raw row and supplies the tournament name for the match cards inside its date range. A tournament card with no match card on its dates (the NK O14 halve-finals weekend) is listed in the preview so the owner can add those matches by hand. A season-long card such as "Oefenwedstrijden (los) nationale teams" names no tournament.
+
+### Competition and round
+
+A cup or championship is one competition per season, and the round is stored separately on the match (`match.round`, nullable text, not built yet: an additive migration, shown and editable in the match form and kept in revisions).
+
+| "Poules" text | Competition | Round |
+| --- | --- | --- |
+| `Dames - Silver Cup Dames  Ronde 4 - D` | Silver Cup Dames | Ronde 4 |
+| `Dames - Gold Cup Dames Halve finales - A` | Gold Cup Dames | Halve finales |
+| `Meisjes O14 - Poulefase - A`, inside the card "NK O14 Poulefase" | NK Meisjes O14 | Poulefase |
+| `Heren - 2e klasse - C` | 2e klasse (class Heren) | none |
+
+The preview shows the split and lets the owner correct it. Statistic 22 in `STATISTICS.md` lists the rounds done per tournament.
 
 ### Parser rules
 
@@ -148,6 +163,7 @@ The owner should check RefAssist's terms of use; saving a page of one's own appo
 ### Open before building
 
 - What an upcoming appointment card looks like: the owner had none when the samples were saved. Unrecognised roles or markers are flagged, not guessed.
-- Whether cup rounds (`Ronde 4`, `Halve finales` in the "Poules" text) are dropped from the competition name. Proposed: drop them, so each cup is one competition per season.
+- Whether the match-details dialog of a tournament card lists its individual matches. If it does, they can be imported instead of typed.
+- Cup matches already imported from PDFs may carry the round inside the competition name; the build has to apply the same split to the PDF class text and move existing ones.
 - Whether team and class names are spelled as on the PDFs (otherwise aliases are needed on the first run).
 - The match-details dialog (opened per card) is not part of this route.
