@@ -396,3 +396,110 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/add-authentication` (gitignored). Base commit: `eaaacfbc0625255a154d8d70f52824f8534c9fe0`.
 <!-- implement:run:add-authentication:end -->
+
+<!-- implement:run:excel-importer:start -->
+### Excel importer: .xlsx upload, dry-run preview, PDF linking, bulk edit and verification report (excel-importer)
+
+2026-12-20, branch `implement/excel-importer`, base branch `main`, base commit `f866b6c83272ca86d491d321d85aeb1ce4c55734`.
+
+### Request
+
+> Build the Excel importer described in docs/IMPORT.md for the real layout in docs/EXCEL-LAYOUT.md. Reuse the shared import pipeline from the feedback-PDF importer (import_run and import_row keep the raw rows forever). The Excel parser reads both cached values and formulas from the sheets "Nationaal" and "Internationaal": season rows (e.g. 2024/2025) in column A switch the current season, match rows become matches with their cards, partner (Collega2), and one match_grade row per non-empty grade column (Zelf, Collega, Scheidsrechterscoach, Thuisploeg, Uitploeg), keeping form data (item scores, raw total and max, form version) parsed from formulas like =9/1.2, =16/2 or =(3+4+4+3)/2 as described in docs/IMPORT.md and docs/DATA-MODEL.md; empty cells create no grade; an international Cijfer typed identically on all rows of one competition and season becomes a single tournament_grade; international rows also fill home_country, away_country, competition and category. The sheet is imported after the PDFs: first match each Excel row to an existing PDF-created match (same season, partner name equals the other umpire, and the self/partner/coach/team grades agree) and only add cards and flag grade differences; rows without a match create new matches without date or teams. Partner names go through person alias resolution with a review screen for new or near-duplicate names (typos, spacing, trailing spaces). Add an import page (Dutch UI) to upload an .xlsx and see a dry-run preview with counts of new/updated/unchanged/failed and every row needing a decision before anything is written. Re-running the same file must create zero changes (test it), appending rows must create only the new ones, and a changed grade must produce an update with a match_revision. Add a bulk-edit screen to set discipline (outdoor/indoor) and competition on many selected matches at once, since the sheet has neither. An import run must be undoable by soft-deleting what it created. Add a verification report that recomputes match count, card totals, per-source averages and partner frequencies from the database and compares them with the "Totaal" sheets, listing the known exception in docs/EXCEL-LAYOUT.md (the hard-coded AVERAGE range in "Totaal nationaal"). Use only anonymised fixtures built in code for tests; never commit a real spreadsheet.
+
+### What was built
+
+The Excel source on the shared import pipeline: an `.xlsx` reader (cached value and formula per cell), a grade grammar, a link pass to PDF-created matches, a three-way re-import compare, a Dutch upload page with dry-run preview, name review, confirm, discard and undo, and a verification report against the `Totaal` sheets. It adds a bulk-edit screen for discipline and competition. There is no migration; the one new dependency is `saxes`. The PDF importer's behaviour and tests are unchanged.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.7): sibling `import/excel/` and `import/xlsx/` modules, additive edits to the shared files, no schema change. Judge feedback folded in: shared preview and apply helpers, split executor, reuse of a live attachment with the same SHA, a `many_changes` warning, an e2e spec isolated by season, a DEPLOYMENT.md update.
+- Idiomatic, rejected: about 100 files, a regex-fragile parity test, restructures PDF code that 1000+ tests depend on.
+- Robust, rejected: adapter refactor of the PDF importer, an extra throttle table, largest scope. A full adapter is a follow-up for a third source.
+- `exceljs` 4.4.0 (suggested in `docs/IMPORT.md`), rejected: depends on `unzipper` <= 0.12.4 (high advisory), would fail the CI audit gate. SheetJS has advisories too.
+- `fflate` for the ZIP reader, rejected: `node:zlib` has `inflateRawSync` with `maxOutputLength`.
+- Block-level hold for suspect shifts, and in-run person candidates for typo review, rejected: extra decision keys and UI; person ids differ between the rolled-back preview and the apply. A `many_changes` and a `similar_names` warning are used instead.
+
+### How it works
+
+Start at `docs/decisions/0007-excel-importer.md`, then `src/lib/server/import/excel/lifecycle.ts` and `excel/execute.ts`.
+
+- Upload (`/import/excel`): 5 MB limit from content-length, then `xlsx/zip.ts` (signature, at most 200 entries, 50 MB declared uncompressed checked before inflating, unsafe names, macros, CRC) and `xlsx/read.ts` (saxes, DOCTYPE refused, 5,000 rows, 60 columns). A refusal is a Dutch `ExcelUploadError` and writes nothing.
+- `excel/sheet.ts` maps the header by label (a missing label refuses the upload), carries season rows forward and builds `external_id` `excel:<scope>:<season>:<seq>:<n>`. `excel/grades.ts` holds the grade grammar; `excel/tournament.ts` makes one `tournament_grade` per international competition and season when the typed `Cijfer` is identical.
+- Preview runs the real executor in a rolled-back transaction (`previewInRollback`); confirm runs it once in one immediate transaction, then `markRunApplied` and an `import.applied` audit row (`detail.scope = excel`). Every sheet row, `Totaal` sheets included, is an `import_row`. The original is stored as `xlsx/ab/cd/<sha256>.xlsx` with an `attachment` row at confirm.
+- `excel/link.ts` (pure) offers a default link only for a unique strict candidate (same season, scope and partner, one shared source, shared grades within 0.05). A linked row fills only NULL cards and missing grade sources; differing grades are flagged. `excel/ledger.ts` finds linked rows through `import_row (source_key, match_id)` of the latest applied, non-undone run.
+- `excel/compare.ts` and `plan.ts` compare wanted, base (stored raw row) and have (database). An unchanged sheet value never overwrites an app edit; a changed one is written with a revision; a blank never deletes; a changed partner under an existing key is a shifted row, held by default.
+- Partner names use the shared `resolveName` and `NameReview.svelte`. Undo walks the journal (soft delete, restore, alias withdrawal) and refuses with `UndoBlockedError` when a match has a newer revision.
+- `db/bulk-edit.ts` (`/matches/bulk`): up to 200 selected matches, one transaction, `updateMatch` per match, one `match.bulk_edit` audit row. `excel/verify.ts` (`/import/excel/[runId]/report`) is computed on view; statuses `ok`, `differs`, `known_exception`, `not_found`.
+
+### Files
+
+32 tracked files modified (963 insertions, 134 deletions) and 48 new files (git, excluding the ignored `.claude/runs/`); nothing staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `package.json`, `package-lock.json` | modified | adds `saxes` 6.0.0 (lockfile also `xmlchars`) |
+| `src/lib/server/import/xlsx/{errors,zip,read}.ts` | new | bounded ZIP reader on `node:zlib`, saxes workbook reader, typed upload errors |
+| `src/lib/server/import/excel/*.ts` (12 modules) | new | types, grades, sheet, tournament, link, compare, plan, ledger, execute, lifecycle, verify, messages |
+| `src/lib/server/import/{runs,execute,entities,types,decisions,limits,storage}.ts` | modified | run source parameter, non-national competition lookup by normalised name, xlsx limits, originals by kind, `row.<ref>` decisions, `tournament_grade_added` journal op |
+| `src/lib/server/db/bulk-edit.ts`, `src/lib/server/auth/audit.ts` | new, modified | bulk edit; `match.bulk_edit` audit action |
+| `src/routes/(app)/import/excel/**`, `src/routes/(app)/matches/bulk/**` | new | upload, run, report and bulk-edit pages and actions |
+| `src/routes/(app)/{+layout.svelte,import/+page.svelte,import/[runId]/+page.svelte}`, `src/lib/components/NameReview.svelte`, `src/lib/i18n/nl.ts` | modified, new | nav and import links, name review shared with the PDF page, Dutch strings |
+| `docs/decisions/0007-excel-importer.md` | new | library choice, zip bounds, grammar, link ledger, matching, undo, report, not verified |
+| `docs/{IMPORT,DATA-MODEL,ARCHITECTURE,SECURITY,DEPLOYMENT,EXCEL-LAYOUT}.md`, `docs/decisions/{0001-stack,0006-import-pipeline}.md`, `README.md`, `.gitattributes` | modified | document the importer, uploads and the dependency; `*.xlsx binary` |
+| `tests/helpers/{xlsx,excel-fixture,excel-env}.ts` | new | in-code workbook writer, anonymised fixture, test environment |
+| `tests/unit` (9 new), `tests/integration` (9 new), `tests/e2e/import-excel.spec.ts` | new | reader, grammar, link, compare, tournament; import, link, idempotency, undo, safety, verify, limits, routes, bulk edit; e2e |
+| `tests/unit/{docs,package,project-layout,repo-hygiene,import-decisions,import-storage}.test.ts`, `tests/integration/{audit,route-enumeration}.test.ts` | modified | pins updated with the change |
+
+### How to run and test
+
+Setup: `npm ci`, once `npx playwright install chromium`. Final test stage (Windows, Node 22):
+
+- `npm test`: exit 0, 80 files, 1779 tests. `npm run lint`: clean. `npm run check`: 1067 files, 0 errors, 0 warnings.
+- `npm run build`: exit 0 (adapter-node and `build:cli`). `npm run test:e2e`: 42 passed (Chromium, production build).
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities. `npm run db:generate`: no schema changes, `drizzle/` unchanged.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Rendered the pages at 390px; fixed words and numbers breaking mid-token in tables, missing open/close marker on collapsible sections, bulk screen losing its selection after a refused submit |
+| Backend | senior-backend | no | Four small hardening fixes (bulk-edit action, executor, reader, sheet parser) and two tests |
+| Data and migrations | database-designer | no | No migration needed; international competition lookup now uses the normalised name, so "Euro Cup" and "euro  cup" no longer make two competitions; bulk edit follows the same rule |
+| Security | security-review | no | No finding at confidence 8 or higher; no source change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Removed dead code and duplicated types and helpers, extracted helpers, behaviour unchanged |
+
+### Verification
+
+- Verified: the commands above. Test confidence: high (ledger). Test files exist for the reader, grade grammar, link, compare, idempotency, undo, upload limits, verification report, bulk edit and route enumeration; this step did not re-audit each acceptance criterion against its test.
+- NOT verified: any real workbook (only in-code workbooks; `import/private/` is off limits), the real `Totaal` sheet layout (taken from `docs/EXCEL-LAYOUT.md`), keyboard and screen-reader use of the new pages, Docker build and run, Linux install, CI itself, non-Chromium browsers, multi-process concurrency.
+
+### Review
+
+- Round 1 (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 26 findings, 3 confirmed major, all fixed in step 11 with 5 regression tests: F1 and F20 (stale ledger after undo, also with a no-op run in between: the compare base now comes from the latest run that wrote) and F2 (a shifted row on a PDF-linked match is now held, not written onto the wrong match).
+- Round 2 (same lenses): 22 findings, none confirmed. 13 minor and 9 nit remain open. Minor: row numbers shown are list positions, not sheet rows; a partner added later to a row with no partner is ignored when the name is new; applying a shifted row leaves the old row's grades; `processRow` is 91 lines; run summary stored in `decisions_json` behind a cast; Excel modules import neutral helpers from the PDF executor; `db/bulk-edit.ts` imports from `auth/` and `import/`; page CSS copied across import pages; an applied shifted row on a linked match is held again on every identical re-upload; `similar_names` warnings are uncapped; one sheet part is parsed once per listing (up to 50x); the ledger loads `raw_json` of every applied row per preview; the report counts PDF grades the sheet row left blank. Nits are small helper, naming, string and tolerance cleanups.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- `Totaal` layout unknown beyond `Totaal nationaal!C3`: a formula-first, label-fallback reader reports `not_found` instead of failing. The owner checks it on the real file.
+- A unique unclaimed link candidate is pre-selected; several candidates default to a new match. Grade sources a linked match lacks are added from the sheet (deviates slightly from a literal "only add cards") and shown in the preview.
+- A tournament grade needs equal typed constants; differing values create none. The two international rows numbered 2 are two matches.
+- Unresolved decision rows do not block confirm; defaults are new person, new match, keep existing values.
+- `saxes` plus `node:zlib` instead of the `exceljs` named in `docs/IMPORT.md` (recorded in ADRs 0001 and 0007).
+- A typo between two new names in one file is only a `similar_names` warning; a person merge tool is a later step.
+
+### Honesty flags
+
+- Restarts 1: review round 1 confirmed three major findings, fix round 1 followed, the test stage ran twice. Debug attempts 0, degraded none, caveats none (ledger).
+- Ledger and git differ: the ledger lists `.claude/runs/excel-importer/06-build.md` as changed, but `.claude/runs/` is gitignored, so audit notes and `pr-body.md` are not in the diff. Its file and test lists omit `tests/unit/{excel-messages,xlsx-variants}.test.ts`, `tests/integration/{excel-routes,import-excel-safety,route-enumeration}.test.ts`; git has them. Its assumptions say at most 30 ZIP entries and mention `fflate`; the code (`MAX_XLSX_ENTRIES`) and ADR 0007 use 200 and no `fflate`. Git is trusted.
+- Needs owner awareness: the first run on the real file should be preview-only; no code was ever run against a real workbook; a typo person created by an earlier import cannot be merged yet.
+
+### Reproduce
+
+```
+/implement Build the Excel importer described in docs/IMPORT.md for the real layout in docs/EXCEL-LAYOUT.md. Reuse the shared import pipeline from the feedback-PDF importer (import_run and import_row keep the raw rows forever). The Excel parser reads both cached values and formulas from the sheets "Nationaal" and "Internationaal": season rows (e.g. 2024/2025) in column A switch the current season, match rows become matches with their cards, partner (Collega2), and one match_grade row per non-empty grade column (Zelf, Collega, Scheidsrechterscoach, Thuisploeg, Uitploeg), keeping form data (item scores, raw total and max, form version) parsed from formulas like =9/1.2, =16/2 or =(3+4+4+3)/2 as described in docs/IMPORT.md and docs/DATA-MODEL.md; empty cells create no grade; an international Cijfer typed identically on all rows of one competition and season becomes a single tournament_grade; international rows also fill home_country, away_country, competition and category. The sheet is imported after the PDFs: first match each Excel row to an existing PDF-created match (same season, partner name equals the other umpire, and the self/partner/coach/team grades agree) and only add cards and flag grade differences; rows without a match create new matches without date or teams. Partner names go through person alias resolution with a review screen for new or near-duplicate names (typos, spacing, trailing spaces). Add an import page (Dutch UI) to upload an .xlsx and see a dry-run preview with counts of new/updated/unchanged/failed and every row needing a decision before anything is written. Re-running the same file must create zero changes (test it), appending rows must create only the new ones, and a changed grade must produce an update with a match_revision. Add a bulk-edit screen to set discipline (outdoor/indoor) and competition on many selected matches at once, since the sheet has neither. An import run must be undoable by soft-deleting what it created. Add a verification report that recomputes match count, card totals, per-source averages and partner frequencies from the database and compares them with the "Totaal" sheets, listing the known exception in docs/EXCEL-LAYOUT.md (the hard-coded AVERAGE range in "Totaal nationaal"). Use only anonymised fixtures built in code for tests; never commit a real spreadsheet.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/excel-importer` (gitignored). Base commit: `f866b6c83272ca86d491d321d85aeb1ce4c55734`.
+<!-- implement:run:excel-importer:end -->

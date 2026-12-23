@@ -6,13 +6,13 @@
 
 import { and, asc, desc, eq, inArray, isNull, max } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm';
-import type { ImportRowStatus, ImportRunStatus } from '../../enums';
+import type { ImportRowStatus, ImportRunStatus, ImportSource } from '../../enums';
 import { AUDIT_ACTIONS, writeAudit } from '../auth/audit';
 import type { AppDatabase } from '../db/client';
 import { setGrade, softDeleteGrade, softDeleteMatch, updateMatch } from '../db/matches';
 import type { DbTransaction } from '../db/revisions';
 import { attachment, importRow, importRun, matchRevision } from '../db/schema';
-import { softDeleteAlias } from './entities';
+import { softDeleteAlias, softDeleteTournamentGrade } from './entities';
 import { executeImport } from './execute';
 import { parsePdf } from './pdf/parse';
 import { safeFilename, sha256Hex, storeOriginal } from './storage';
@@ -84,17 +84,22 @@ function inputRows(rows: RowRow[]): InputRow[] {
 	}));
 }
 
-function loadRun(db: AppDatabase | DbTransaction, runId: string): RunRow {
+/** The run of this source (the PDF importer by default; the Excel importer passes 'excel'). */
+export function loadRun(
+	db: AppDatabase | DbTransaction,
+	runId: string,
+	source: ImportSource = 'refassist_pdf'
+): RunRow {
 	const run = db
 		.select()
 		.from(importRun)
 		.where(and(eq(importRun.id, runId), isNull(importRun.deletedAt)))
 		.get();
-	if (!run || run.source !== 'refassist_pdf') throw new RunNotFoundError(runId);
+	if (!run || run.source !== source) throw new RunNotFoundError(runId);
 	return run;
 }
 
-function loadRows(db: AppDatabase | DbTransaction, runId: string): RowRow[] {
+export function loadRows(db: AppDatabase | DbTransaction, runId: string): RowRow[] {
 	return db
 		.select()
 		.from(importRow)
@@ -196,6 +201,27 @@ export async function createUploadRun(
 // --- Preview -------------------------------------------------------------------------------------
 
 /**
+ * Runs `fn` in an immediate transaction and rolls the transaction back, whatever `fn` wrote. What
+ * comes back is what a confirmation would do right now: the preview is the real write, undone. Every
+ * importer previews through this function.
+ */
+export function previewInRollback<T>(db: AppDatabase, fn: (tx: DbTransaction) => T): T {
+	let result: T | undefined;
+	try {
+		db.transaction(
+			(tx) => {
+				result = fn(tx);
+				tx.rollback();
+			},
+			{ behavior: 'immediate' }
+		);
+	} catch (error) {
+		if (!(error instanceof TransactionRollbackError)) throw error;
+	}
+	return result as T;
+}
+
+/**
  * Runs the import with the given decisions and rolls everything back: what comes back is what
  * confirming would do right now. Nothing is written.
  */
@@ -207,27 +233,67 @@ export function previewRun(
 ): { run: RunRow; outcome: Outcome } {
 	const run = loadRun(db, runId);
 	if (run.status !== 'previewed') throw new RunStateError(runId, run.status as ImportRunStatus, 'previewed');
-	let outcome: Outcome | null = null;
-	try {
-		db.transaction(
-			(tx) => {
-				outcome = executeImport(tx, {
-					rows: inputRows(loadRows(tx, runId)),
-					decisions,
-					now,
-					userId: null
-				});
-				tx.rollback();
-			},
-			{ behavior: 'immediate' }
-		);
-	} catch (error) {
-		if (!(error instanceof TransactionRollbackError)) throw error;
-	}
-	return { run, outcome: outcome! };
+	const outcome = previewInRollback(db, (tx) =>
+		executeImport(tx, {
+			rows: inputRows(loadRows(tx, runId)),
+			decisions,
+			now,
+			userId: null
+		})
+	);
+	return { run, outcome };
 }
 
 // --- Confirm -------------------------------------------------------------------------------------
+
+export interface AppliedCounts {
+	created: number;
+	updated: number;
+	skipped: number;
+	failed: number;
+}
+
+/**
+ * Closes a previewed run as applied: the summary counts, the decisions the owner made, and the
+ * import.applied audit row (scope = the run's source). Call it in the transaction that wrote the
+ * rows, so the summary and the data commit together.
+ */
+export function markRunApplied(
+	tx: DbTransaction,
+	input: {
+		run: RunRow;
+		at: Date;
+		userId: string | null;
+		ipHash?: string | null;
+		counts: AppliedCounts;
+		decisions: Decisions;
+		/** The number in the audit detail: files for a PDF run, sheet rows for an Excel run. */
+		auditCount: number;
+	}
+): void {
+	const now = input.at.toISOString();
+	tx.update(importRun)
+		.set({
+			status: 'applied',
+			finishedAt: now,
+			rowsCreated: input.counts.created,
+			rowsUpdated: input.counts.updated,
+			rowsSkipped: input.counts.skipped,
+			rowsFailed: input.counts.failed,
+			decisionsJson: JSON.stringify(input.decisions),
+			updatedAt: now
+		})
+		.where(eq(importRun.id, input.run.id))
+		.run();
+	writeAudit(tx, input.at, {
+		action: AUDIT_ACTIONS.importApplied,
+		userId: input.userId,
+		entity: 'import_run',
+		entityId: input.run.id,
+		ipHash: input.ipHash ?? null,
+		detail: { scope: input.run.source, count: input.auditCount }
+	});
+}
 
 /** Applies a previewed run in one transaction. Throws RunStateError when it was already closed. */
 export function applyRun(context: RunContext, runId: string, decisions: Decisions): Outcome {
@@ -275,26 +341,19 @@ export function applyRun(context: RunContext, runId: string, decisions: Decision
 
 			const count = (status: ImportRowStatus) =>
 				outcome.files.filter((file) => file.status === status).length;
-			tx.update(importRun)
-				.set({
-					status: 'applied',
-					finishedAt: now,
-					rowsCreated: count('created'),
-					rowsUpdated: count('updated'),
-					rowsSkipped: count('skipped') + count('duplicate'),
-					rowsFailed: count('failed'),
-					decisionsJson: JSON.stringify(decisions),
-					updatedAt: now
-				})
-				.where(eq(importRun.id, runId))
-				.run();
-			writeAudit(tx, at, {
-				action: AUDIT_ACTIONS.importApplied,
+			markRunApplied(tx, {
+				run,
+				at,
 				userId: context.userId,
-				entity: 'import_run',
-				entityId: runId,
-				ipHash: context.ipHash ?? null,
-				detail: { scope: 'refassist_pdf', count: outcome.files.length }
+				ipHash: context.ipHash,
+				counts: {
+					created: count('created'),
+					updated: count('updated'),
+					skipped: count('skipped') + count('duplicate'),
+					failed: count('failed')
+				},
+				decisions,
+				auditCount: outcome.files.length
 			});
 			return outcome;
 		},
@@ -308,12 +367,16 @@ export function applyRun(context: RunContext, runId: string, decisions: Decision
  * Closes a previewed run without writing anything. The raw rows stay (and so do the stored
  * originals, under their hash); the rows are marked skipped so that none stays pending.
  */
-export function discardRun(context: RunContext, runId: string): void {
+export function discardRun(
+	context: RunContext,
+	runId: string,
+	source: ImportSource = 'refassist_pdf'
+): void {
 	const at = context.now();
 	const now = at.toISOString();
 	context.db.transaction(
 		(tx) => {
-			const run = loadRun(tx, runId);
+			const run = loadRun(tx, runId, source);
 			if (run.status !== 'previewed') {
 				throw new RunStateError(runId, run.status as ImportRunStatus, 'previewed');
 			}
@@ -331,7 +394,7 @@ export function discardRun(context: RunContext, runId: string): void {
 				entity: 'import_run',
 				entityId: runId,
 				ipHash: context.ipHash ?? null,
-				detail: { scope: 'refassist_pdf', count: run.rowsTotal }
+				detail: { scope: run.source, count: run.rowsTotal }
 			});
 		},
 		{ behavior: 'immediate' }
@@ -346,7 +409,7 @@ function opsOf(row: RowRow): Op[] {
 	return result.ops ?? [];
 }
 
-function latestRevision(tx: DbTransaction, matchId: string): number {
+export function latestRevision(tx: DbTransaction, matchId: string): number {
 	return (
 		tx
 			.select({ latest: max(matchRevision.revisionNo) })
@@ -363,13 +426,17 @@ function latestRevision(tx: DbTransaction, matchId: string): number {
  * nothing: when a match of the run has been changed since (its latest revision is not the one the
  * run left), nothing is undone and UndoBlockedError lists those matches.
  */
-export function undoRun(context: RunContext, runId: string): { matchesHidden: number } {
+export function undoRun(
+	context: RunContext,
+	runId: string,
+	source: ImportSource = 'refassist_pdf'
+): { matchesHidden: number } {
 	const at = context.now();
 	const now = at.toISOString();
 	const options = { now: () => now, changedBy: context.userId };
 	return context.db.transaction(
 		(tx) => {
-			const run = loadRun(tx, runId);
+			const run = loadRun(tx, runId, source);
 			if (run.status !== 'applied') {
 				throw new RunStateError(runId, run.status as ImportRunStatus, 'applied');
 			}
@@ -440,6 +507,9 @@ export function undoRun(context: RunContext, runId: string): { matchesHidden: nu
 					case 'alias_created':
 						softDeleteAlias(tx, op.table, op.id, now);
 						break;
+					case 'tournament_grade_added':
+						softDeleteTournamentGrade(tx, op.id, now);
+						break;
 					case 'revision_mark':
 						break;
 				}
@@ -464,7 +534,7 @@ export function undoRun(context: RunContext, runId: string): { matchesHidden: nu
 				entity: 'import_run',
 				entityId: runId,
 				ipHash: context.ipHash ?? null,
-				detail: { scope: 'refassist_pdf', count: matchesHidden }
+				detail: { scope: run.source, count: matchesHidden }
 			});
 			return { matchesHidden };
 		},
@@ -502,15 +572,23 @@ export function storedFiles(rows: RowRow[]): FileOutcome[] {
 	});
 }
 
-export function getRun(db: AppDatabase, runId: string): { run: RunRow; rows: RowRow[] } {
-	return { run: loadRun(db, runId), rows: loadRows(db, runId) };
+export function getRun(
+	db: AppDatabase,
+	runId: string,
+	source: ImportSource = 'refassist_pdf'
+): { run: RunRow; rows: RowRow[] } {
+	return { run: loadRun(db, runId, source), rows: loadRows(db, runId) };
 }
 
-export function listRuns(db: AppDatabase, limit = 20): RunRow[] {
+export function listRuns(
+	db: AppDatabase,
+	limit = 20,
+	source: ImportSource = 'refassist_pdf'
+): RunRow[] {
 	return db
 		.select()
 		.from(importRun)
-		.where(and(eq(importRun.source, 'refassist_pdf'), isNull(importRun.deletedAt)))
+		.where(and(eq(importRun.source, source), isNull(importRun.deletedAt)))
 		.orderBy(desc(importRun.startedAt))
 		.limit(limit)
 		.all();

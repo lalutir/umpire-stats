@@ -5,3 +5,5 @@
 *.png binary
 *.ico binary
 *.pdf binary
+# Workbooks are never committed (see .gitignore); built in code for the tests.
+*.xlsx binary

@@ -270,6 +270,19 @@ describe('no secrets in the audit log', () => {
 	});
 });
 
+describe('the bulk edit action', () => {
+	it('is an audit action with a count and nothing else in its detail', () => {
+		expect(AUDIT_ACTIONS.matchBulkEdit).toBe('match.bulk_edit');
+		writeAudit(a.ctx.db, a.clock(), {
+			action: AUDIT_ACTIONS.matchBulkEdit,
+			entity: 'match',
+			detail: { count: 3 }
+		});
+		const [row] = auditRows(a.ctx, AUDIT_ACTIONS.matchBulkEdit);
+		expect(JSON.parse(String(row.detailJson))).toEqual({ count: 3 });
+	});
+});
+
 describe('the append-only triggers are untouched', () => {
 	it('still rejects UPDATE and DELETE on audit_log rows written by the auth code', async () => {
 		await seedUser(a.ctx);

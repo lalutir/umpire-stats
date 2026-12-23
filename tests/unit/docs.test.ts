@@ -266,3 +266,81 @@ describe('ADR 0006 (import pipeline)', () => {
 		}
 	});
 });
+
+describe('ADR 0007 (Excel importer)', () => {
+	const adr = readText('docs/decisions/0007-excel-importer.md');
+
+	it('is accepted and says what was not verified', () => {
+		expect(adr).toMatch(/^Status: accepted/m);
+		expect(adr).toMatch(/## Not verified/);
+		expect(adr).toMatch(/no real workbook was read/);
+	});
+
+	it('names the rules the importer follows', () => {
+		for (const rule of [
+			'saxes',
+			'unzipper',
+			'before anything is inflated',
+			'maxOutputLength',
+			'excel:<scope>:<season>:<seq>:<n>',
+			'import_row (source_key, match_id)',
+			'three-way',
+			'shifted_kept',
+			'tournament_grade',
+			'strict candidate',
+			'AVERAGE(Nationaal!B3:B21)',
+			'match.bulk_edit',
+			'UndoBlockedError',
+			'No migration'
+		]) {
+			expect(adr, rule).toContain(rule);
+		}
+	});
+
+	it('is backed by the files it names', () => {
+		for (const file of [
+			'src/lib/server/import/xlsx/zip.ts',
+			'src/lib/server/import/xlsx/read.ts',
+			'src/lib/server/import/excel/grades.ts',
+			'src/lib/server/import/excel/link.ts',
+			'src/lib/server/import/excel/compare.ts',
+			'src/lib/server/import/excel/plan.ts',
+			'src/lib/server/import/excel/tournament.ts',
+			'src/lib/server/import/excel/ledger.ts',
+			'src/lib/server/import/excel/verify.ts',
+			'src/lib/server/db/bulk-edit.ts',
+			'src/lib/components/NameReview.svelte'
+		]) {
+			expect(adr, file).toContain(file.split('/').slice(-1)[0]);
+			expect(existsSync(resolve(root, file)), file).toBe(true);
+		}
+	});
+
+	it('adds no migration: the journal still ends at the auth and import steps', () => {
+		const journal = JSON.parse(readText('drizzle/meta/_journal.json')) as {
+			entries: Array<{ tag: string }>;
+		};
+		expect(journal.entries.some((entry) => /excel/i.test(entry.tag))).toBe(false);
+	});
+
+	it('is pointed to from ADR 0006, IMPORT.md and EXCEL-LAYOUT.md', () => {
+		expect(readText('docs/decisions/0006-import-pipeline.md')).toContain('ADR 0007');
+		expect(readText('docs/IMPORT.md')).toContain('0007-excel-importer.md');
+		expect(readText('docs/EXCEL-LAYOUT.md')).toContain('ADR 0007');
+	});
+
+	it('is reflected in the security and deployment notes', () => {
+		const security = readText('docs/SECURITY.md');
+		expect(security).toContain('.xlsx');
+		expect(security).toContain('DOCTYPE');
+		expect(security).toContain('macro');
+		const deployment = readText('docs/DEPLOYMENT.md');
+		expect(deployment).toContain('xlsx/');
+	});
+
+	it('no longer suggests exceljs in IMPORT.md', () => {
+		const section = readText('docs/IMPORT.md').match(/## Excel import\n([\s\S]*?)\n## /)?.[1] ?? '';
+		expect(section).toContain('exceljs');
+		expect(section).toContain('is not used');
+	});
+});

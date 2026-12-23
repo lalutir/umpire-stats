@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -21,10 +21,24 @@ describe('line endings', () => {
 		expect(rules).toContain('*.png binary');
 		expect(rules).toContain('*.ico binary');
 		expect(rules).toContain('*.pdf binary');
+		expect(rules).toContain('*.xlsx binary');
 	});
 
 	it('Prettier writes LF too', () => {
 		expect((JSON.parse(readText('.prettierrc')) as { endOfLine?: string }).endOfLine).toBe('lf');
+	});
+});
+
+// The tests use workbooks and PDFs built in code and never touch the owner's private folder
+// (CLAUDE.md: never read import/private/). Only this file may name the path, to pin the ignore rule.
+describe('tests stay away from private data', () => {
+	it('no other test or helper mentions import/private', () => {
+		const offenders = readdirSync(resolve(root, 'tests'), { recursive: true, encoding: 'utf8' })
+			.filter((name) => /\.(ts|mjs|js)$/.test(name))
+			.map((name) => name.split(sep).join('/'))
+			.filter((name) => name !== 'unit/repo-hygiene.test.ts')
+			.filter((name) => readText(`tests/${name}`).includes('import/private'));
+		expect(offenders).toEqual([]);
 	});
 });
 

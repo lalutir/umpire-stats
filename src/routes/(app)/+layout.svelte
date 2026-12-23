@@ -24,6 +24,9 @@
 		>
 			{nl.nav.cards}
 		</a>
+		<a href={resolve('/matches/bulk')} aria-current={here === '/matches/bulk' ? 'page' : undefined}>
+			{nl.nav.bulk}
+		</a>
 		<a href={resolve('/settings')} aria-current={here === '/settings' ? 'page' : undefined}>
 			{nl.nav.settings}
 		</a>
@@ -54,6 +57,8 @@
 
 	nav {
 		display: flex;
+		/* Five links: wrap rather than push the logout button off a 390px screen. */
+		flex-wrap: wrap;
 		gap: 0.25rem;
 	}
 

@@ -35,13 +35,14 @@ Caddy sets `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Refe
 
 ## Uploaded files
 
-The only upload is the feedback PDF import (`/import`, behind the login like every route).
+The uploads are the feedback PDF import (`/import`) and the Excel import (`/import/excel`), both behind the login like every route.
 
 - Limits are enforced before anything is parsed: 300 files, 2 MB each, 64 MB in total, `%PDF` header and at most 6 pages; the server refuses larger bodies (`BODY_SIZE_LIMIT`).
 - A file is only read for text and font information with `pdfjs-dist` (no rendering, no scripts run). A file that cannot be read is recorded as failed and nothing of it is imported.
 - Originals are stored on the data volume under their SHA-256 (`pdf/ab/cd/<sha256>.pdf`). The uploader's file name never becomes part of a path; it is kept only as text (control characters removed, at most 200 characters) and escaped when shown.
 - The attachments folder is outside `static/` and no route serves it. Whenever a download route is added it must sit behind the session check and send `Content-Disposition: attachment`.
-- Import runs, confirmations and undos are written to the audit log (`import.applied`, `import.discarded`, `import.undone`).
+- An uploaded `.xlsx` (ADR 0007) is checked before anything is parsed: the name must end in `.xlsx`, the bytes must start with the ZIP signature, at most 5 MB (the route refuses a larger body before reading it), at most 200 ZIP entries, no ZIP64, no encryption, no duplicate or unsafe entry names, and a declared uncompressed size of at most 50 MB read from the central directory before anything is inflated. Each part is inflated with a hard output cap equal to its declared size and its length and CRC are verified, so a lying header cannot inflate past the limit; nothing is extracted to disk. Macro workbooks (`vbaProject.bin`, macro content types) are refused. The XML is read by `saxes` with a DOCTYPE refused and no entity expansion. External links are never followed: the reader looks only at the workbook, sheet and shared-string parts. At most 5,000 rows a sheet and 60 columns. A refused file gives a Dutch message and nothing is stored. The original is kept under its hash (`xlsx/ab/cd/<sha256>.xlsx`), never under the uploader's name.
+- Import runs, confirmations and undos are written to the audit log (`import.applied`, `import.discarded`, `import.undone`), and a bulk edit of matches writes `match.bulk_edit`.
 
 ## Dependency and supply chain
 

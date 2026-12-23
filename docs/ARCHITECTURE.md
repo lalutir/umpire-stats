@@ -33,21 +33,24 @@ src/
   lib/
     server/
       db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
-                     matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts
+                     matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts,
+                     bulk-edit.ts (discipline and competition on many matches in one transaction)
       auth/          guard.ts (allow-list, classify) + handle.ts (the one default-deny hook), sessions, password
                      hashing, TOTP, recovery codes, rate limiting from audit_log, login/enrolment flows,
                      cli.ts (owner creation; relative imports only so the CLI runs outside Vite)
       import/        shared pipeline: runs.ts (upload, preview, confirm, discard, undo), execute.ts (match, names,
                      grades; one function serves preview and write), entities.ts, decisions.ts, storage.ts, types.ts;
-                     pdf/ (extract, layout, forms, parse, normalise) for the feedback PDFs; excel.ts and
-                     refassist.ts to come
+                     pdf/ (extract, layout, forms, parse, normalise) for the feedback PDFs; xlsx/ (zip, read: bounded
+                     reader for an uploaded workbook) and excel/ (grades, sheet, link, compare, plan, tournament,
+                     ledger, execute, lifecycle, verify) for the owner's sheet; refassist.ts to come
       stats/         pure query/aggregation functions, one file per report
     i18n/nl.ts
     components/
   routes/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
-      matches/ competitions/ teams/ venues/ stats/ import/ settings/
+      matches/ (cards-missing, bulk) competitions/ teams/ venues/ stats/ settings/
+      import/ (PDF upload, excel/ upload, run page and report)
     api/             only what the PWA sync needs
   hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg); the manifest source is src/lib/pwa/manifest.ts

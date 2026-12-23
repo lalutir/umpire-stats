@@ -70,3 +70,7 @@ All grades are on a 1 to 10 scale. Empty means "not received/not applicable", ne
 4. **Statistics**: no wishes yet beyond what the `Totaal` sheets show.
 
 Still unexplained: the two international rows both numbered 2 (probably two matches in one day; harmless).
+
+## Where this is implemented
+
+The import (`src/lib/server/import/excel/`, ADR 0007, `docs/IMPORT.md`) reads exactly this layout by header label. The known problems above are handled and tested there: the `Totaal nationaal` hard-coded range `AVERAGE(Nationaal!B3:B21)` is detected from its formula text and shown as a known exception in the verification report (`excel/verify.ts`, `tests/integration/excel-verify.test.ts`), the `(blank)` partner is ignored, a typed `Cijfer` that the grades do not reproduce is flagged, and the international tournament grade becomes one `tournament_grade`. The dividers are the table in `excel/grades.ts` (`tests/unit/excel-grades.test.ts`).

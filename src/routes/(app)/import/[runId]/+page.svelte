@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
+	import NameReview from '$lib/components/NameReview.svelte';
 	import { formatGrade } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
@@ -137,40 +138,7 @@
 
 			{@render fileList()}
 
-			{#if preview.names.length > 0}
-				<section aria-labelledby="names-heading">
-					<h2 id="names-heading">{nl.import.names.heading}</h2>
-					<p>{nl.import.names.intro}</p>
-					{#each preview.names as name (name.refId)}
-						<fieldset>
-							<legend>
-								{fill(nl.import.names.legend, {
-									kind: name.kind === 'person' ? nl.import.names.person : nl.import.names.team,
-									printed: name.printed
-								})}
-							</legend>
-							<label class="choice">
-								<input type="radio" name={`name.${name.refId}`} value="new" checked={name.choice === 'new'} />
-								<span>{nl.import.names.newOne}</span>
-							</label>
-							{#each name.candidates as candidate (candidate.id)}
-								<label class="choice">
-									<input
-										type="radio"
-										name={`name.${name.refId}`}
-										value={candidate.id}
-										checked={name.choice === candidate.id}
-									/>
-									<span>{fill(nl.import.names.candidate, {
-										name: candidate.displayName,
-										percent: candidate.percent
-									})}</span>
-								</label>
-							{/each}
-						</fieldset>
-					{/each}
-				</section>
-			{/if}
+			<NameReview names={preview.names} />
 
 			<section aria-labelledby="matches-heading">
 				<h2 id="matches-heading">{nl.import.run.matches}</h2>
