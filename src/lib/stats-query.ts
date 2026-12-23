@@ -3,9 +3,11 @@
 // The match list reads the drill-down only together with `stat=1`. Client-safe.
 
 import {
+	COMPETITION_SCOPES,
 	DISCIPLINES,
 	GRADE_SOURCES,
 	MATCH_SCOPES,
+	type CompetitionScope,
 	type Discipline,
 	type GradeSource,
 	type MatchScope
@@ -70,7 +72,8 @@ export type Missing = (typeof MISSING)[number];
 export interface StatsFilter {
 	season?: string;
 	discipline?: Discipline;
-	scope?: MatchScope;
+	/** The competition's scope; without a competition, the match's own (as in the match list). */
+	scope?: CompetitionScope;
 	/** Age or gender group. */
 	class?: string;
 	/** Inclusive, YYYY-MM-DD. */
@@ -186,7 +189,7 @@ export function parseStatsFilter(params: URLSearchParams): StatsFilter {
 	return compact<StatsFilter>({
 		season: id(params.get('season')),
 		discipline: oneOf(DISCIPLINES, params.get('discipline')),
-		scope: oneOf(MATCH_SCOPES, params.get('scope')),
+		scope: oneOf(COMPETITION_SCOPES, params.get('scope')),
 		class: matching(CLASS_GROUP, params.get('class')),
 		from: isoDate(params.get('from')),
 		to: isoDate(params.get('to'))

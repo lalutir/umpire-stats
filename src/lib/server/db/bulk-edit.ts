@@ -252,8 +252,7 @@ export function bulkSetClassification(
 						name,
 						row.seasonId,
 						now,
-						row.scope as MatchScope,
-						'normalised'
+						row.scope as MatchScope
 					);
 					if (row.competitionId !== competitionId) patch.competitionId = competitionId;
 					if (!row.classLabel) patch.classLabel = name;

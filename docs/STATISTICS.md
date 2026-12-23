@@ -4,7 +4,7 @@ The statistics screen is the main reason this app exists. This file is the contr
 
 ## Global rules
 
-- **Filters on every view**: season (or all time), discipline (outdoor/indoor/all), scope (national/international/all), class level (e.g. O14, O16, Heren, Dames, Master), and a "from/to" date range. The filter is in the URL.
+- **Filters on every view**: season (or all time), discipline (outdoor/indoor/all), scope (national/district/other/international/all), class level (e.g. O14, O16, Heren, Dames, Master), and a "from/to" date range. The filter is in the URL.
 - **Every number is clickable** and opens the match list filtered to exactly the matches behind it.
 - **Counting rules**: deleted matches are excluded. A match counts for a team if the team is home or away. Averages ignore missing values (a missing grade or unknown card count is never 0) and always show the number of matches they are based on ("8,2 (n=31)").
 - **Coverage banner**: some statistics need data that only exists for part of the matches (teams, score and date come from the feedback PDFs; cards come from the Excel or manual entry). Each statistic shows "based on X of Y matches" when X is smaller than Y, so a half-filled database never looks complete.
@@ -14,7 +14,8 @@ The statistics screen is the main reason this app exists. This file is the contr
 ## Definitions (statistics 1 to 6)
 
 - **A match** is a live match with status `played`; every role counts. Soft-deleted matches and grades count nowhere.
-- **Class group** (the class-level filter and the age/gender grouping) is read from free text: national matches try the competition name, class label, then category; international ones the category, class label, then competition name. Masters/veterans and ages of 30 and up are `Master`, `O16`/`JO16`/`U16` are `O16`, then `Dames` and `Heren`, else unknown. **Level** is the text after the first ` - ` of the label. The label is the competition name, else the class label; the poule is never read.
+- **Scope** (the filter) is the competition's scope, else the match's own, as in the match list: a match without a competition counts as national, and `national` leaves district and other competitions out. Completeness and the international overview still go by the match's own scope.
+- **Class group** (the class-level filter and the age/gender grouping) is read from free text: national matches try the competition name, class label, then category; international ones the category, class label, then competition name. Masters/veterans and ages of 30 and up are `Master`, `O16`/`JO16`/`U16` are `O16`, then `Dames` and `Heren`, else unknown. **Level** is the text after the first ` - ` of the label. The label is the competition name, else the class label; the poule is never read. A level or group set on the competition goes before what is read from the text.
 - **Averages**: overall is the mean of each match's overall grade; a source average is the mean of that source's grades. No grade means no average, never 0.
 - **Cards** are known only when green, yellow and red are all filled in; otherwise the match is left out of every card number.
 - **Scorelines** need both scores. A shoot-out is flagged only where an imported feedback PDF had a bracketed score and the score is unchanged. **Walkovers cannot be detected** from the stored data and are not flagged.

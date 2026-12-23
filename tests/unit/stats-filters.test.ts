@@ -53,6 +53,26 @@ describe('global filters', () => {
 	});
 });
 
+describe('the scope filter', () => {
+	// The competition's scope counts; without one, the match's own.
+	const facts = [
+		fact({ id: 'n', competitionScope: 'national' }),
+		fact({ id: 'd', competitionScope: 'district' }),
+		fact({ id: 'o', competitionScope: 'other' }),
+		fact({ id: 'i', scope: 'international' }),
+		fact({ id: 'x' })
+	];
+
+	it.each<[StatsFilter['scope'], string[]]>([
+		['national', ['n', 'x']],
+		['district', ['d']],
+		['other', ['o']],
+		['international', ['i']]
+	])('%s selects %o', (scope, expected) => {
+		expect(selectMatches(facts, { scope }).map((match) => match.id)).toEqual(expected);
+	});
+});
+
 describe('drill-down', () => {
 	it.each<[Drill, string[]]>([
 		[{ dseason: 's2' }, ['b']],

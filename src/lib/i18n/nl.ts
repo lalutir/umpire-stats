@@ -35,6 +35,7 @@ export const nl = {
 		import: 'Importeren',
 		cards: 'Kaarten',
 		bulk: 'Bulk bewerken',
+		manage: 'Beheer',
 		settings: 'Instellingen',
 		logout: 'Uitloggen',
 		skipToContent: 'Naar de inhoud'
@@ -1172,6 +1173,8 @@ export const nl = {
 			stale: 'Deze wedstrijd is intussen gewijzigd. Bekijk de geschiedenis en probeer het opnieuw.',
 			deleted: 'Deze wedstrijd is verwijderd. Zet haar eerst terug.',
 			invalid: 'Deze versie kan niet worden hersteld.',
+			merged:
+				'Deze versie kan niet worden hersteld: door een samenvoeging zouden thuis- en uitteam hetzelfde worden.',
 			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
 		}
 	},
@@ -1236,6 +1239,127 @@ export const nl = {
 			status: 'Status',
 			notes: 'Notities',
 			legacyOverallGrade: 'Cijfer in Excel'
+		}
+	},
+	manage: {
+		label: 'Beheer',
+		tabs: {
+			seasons: 'Seizoenen',
+			competitions: 'Competities',
+			teams: 'Teams',
+			venues: 'Accommodaties'
+		},
+		saved: 'Opgeslagen.',
+		choose: 'Kies…',
+		save: 'Opslaan',
+		/** Error codes of the management forms. */
+		errors: {
+			required: 'Vul dit veld in.',
+			too_long: 'Deze tekst is te lang.',
+			choice: 'Maak een keuze uit de lijst.',
+			label: 'Vul twee opeenvolgende jaren in, zoals 2026-2027.',
+			date: 'Vul een geldige datum in.',
+			dates_order: 'De einddatum ligt voor de begindatum.',
+			season_exists: 'Dit seizoen bestaat al.',
+			season_same: 'Kies een ander seizoen dan het bronseizoen.',
+			season_used:
+				'Deze competitie heeft wedstrijden of een cijfer en blijft daarom in haar seizoen.',
+			duplicate_name: 'Er is in dit seizoen al een competitie met deze naam.',
+			not_found: 'Dit bestaat niet (meer).',
+			same: 'Kies twee verschillende namen.',
+			home_away:
+				'Samenvoegen kan niet: in een wedstrijd zouden thuis- en uitteam dan hetzelfde zijn.',
+			count_changed:
+				'Het aantal wedstrijden is intussen gewijzigd. Controleer het overzicht en bevestig opnieuw.',
+			invalid: 'Dit formulier klopt niet. Laad de pagina opnieuw.',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+		},
+		seasons: {
+			title: 'Seizoenen',
+			list: 'Alle seizoenen',
+			none: 'Er zijn nog geen seizoenen.',
+			dates: '{start} tot en met {end}',
+			competitions: 'Competities: {count}',
+			editDates: 'Data van {season} wijzigen',
+			createHeading: 'Nieuw seizoen',
+			labelField: 'Seizoen',
+			labelHint: 'Bijvoorbeeld 2026-2027.',
+			start: 'Begindatum',
+			end: 'Einddatum',
+			datesHint: 'Leeg is 1 augustus tot en met 31 juli.',
+			create: 'Seizoen toevoegen',
+			rolloverHeading: 'Competities overnemen',
+			rolloverIntro:
+				'Kopieert de competities van een seizoen naar een ander seizoen. Gearchiveerde competities en toernooien gaan niet mee, en namen die er al zijn worden overgeslagen.',
+			from: 'Van seizoen',
+			to: 'Naar seizoen',
+			rollover: 'Overnemen',
+			rolled: 'Overgenomen competities: {count}.'
+		},
+		competitions: {
+			title: 'Competities',
+			filter: 'Seizoen',
+			allSeasons: 'Alle seizoenen',
+			show: 'Tonen',
+			list: 'Overzicht',
+			none: 'Er zijn nog geen competities.',
+			noneInSeason: 'Dit seizoen heeft nog geen competities.',
+			noSeason: 'Geen seizoen',
+			matches: 'Wedstrijden: {count}',
+			archived: 'Gearchiveerd',
+			createHeading: 'Nieuwe competitie',
+			needSeason: 'Voeg eerst een seizoen toe.',
+			create: 'Competitie toevoegen',
+			name: 'Naam',
+			season: 'Seizoen',
+			scope: 'Niveau van organisatie',
+			discipline: 'Veld of zaal',
+			both: 'Niet vastgelegd',
+			level: 'Klasse (optioneel)',
+			levelHint: 'Bijvoorbeeld Hoofdklasse of Topklasse.',
+			group: 'Leeftijds- of geslachtsgroep',
+			groupDerived: 'Afleiden uit de naam',
+			back: 'Alle competities',
+			renameHint:
+				'Oude wedstrijden houden hun klasse. Een latere PDF-import met de oude naam kan die competitie opnieuw aanmaken.',
+			tournamentHint:
+				'Dit is een toernooi: naam, seizoen en soort staan vast, omdat de Excel-import het op naam zoekt.',
+			archive: 'Archiveren',
+			archiveHint:
+				'Een gearchiveerde competitie wordt niet meer voorgesteld. De wedstrijden blijven in de lijst en de statistieken.',
+			unarchive: 'Uit archief halen',
+			done: {
+				created: 'De competitie is toegevoegd.',
+				saved: 'Opgeslagen.',
+				archived: 'De competitie is gearchiveerd.',
+				unarchived: 'De competitie is uit het archief gehaald.'
+			}
+		},
+		merge: {
+			teams: {
+				title: 'Teams',
+				intro: 'Voeg dubbele teams samen.',
+				none: 'Er zijn nog geen teams.'
+			},
+			venues: {
+				title: 'Accommodaties',
+				intro: 'Voeg dubbele accommodaties samen.',
+				none: 'Er zijn nog geen accommodaties.'
+			},
+			heading: 'Samenvoegen',
+			source: 'Dubbele naam (verdwijnt)',
+			target: 'Naam die blijft',
+			preview: 'Bekijk wat er verandert',
+			previewHeading: 'Bevestigen',
+			summary: '{source} gaat op in {target}.',
+			count: 'Wedstrijden die wijzigen (ook verwijderde): {count}.',
+			warning:
+				'Dit kan niet automatisch ongedaan worden gemaakt. Elke gewijzigde wedstrijd krijgt een nieuwe versie, waardoor een eerdere import van die wedstrijden niet meer ongedaan kan worden gemaakt.',
+			confirm: 'Samenvoegen bevestigen',
+			done: 'Samengevoegd. Gewijzigde wedstrijden: {count}.',
+			list: 'Alle namen',
+			matches: 'Wedstrijden: {count}',
+			aliases: 'Ook bekend als: {aliases}'
 		}
 	}
 } as const;

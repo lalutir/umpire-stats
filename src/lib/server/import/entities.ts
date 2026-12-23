@@ -15,7 +15,8 @@ import {
 	team,
 	teamAlias,
 	tournamentGrade,
-	venue
+	venue,
+	venueAlias
 } from '../db/schema';
 
 export type NameKind = 'person' | 'team';
@@ -167,14 +168,27 @@ export function createTeamAlias(db: Database, teamId: string, alias: string, now
 		.get().id;
 }
 
+export function createVenueAlias(db: Database, venueId: string, alias: string, now: string) {
+	return db
+		.insert(venueAlias)
+		.values({ venueId, alias: cleanName(alias), createdAt: now, updatedAt: now })
+		.returning({ id: venueAlias.id })
+		.get().id;
+}
+
 /** Sets deleted_at on an alias (an undo withdraws what the run learned). */
 export function softDeleteAlias(
 	db: Database,
-	table: 'person_alias' | 'team_alias',
+	table: 'person_alias' | 'team_alias' | 'venue_alias',
 	id: string,
 	now: string
 ): void {
-	if (table === 'person_alias') {
+	if (table === 'venue_alias') {
+		db.update(venueAlias)
+			.set({ deletedAt: now, updatedAt: now })
+			.where(and(eq(venueAlias.id, id), isNull(venueAlias.deletedAt)))
+			.run();
+	} else if (table === 'person_alias') {
 		db.update(personAlias)
 			.set({ deletedAt: now, updatedAt: now })
 			.where(and(eq(personAlias.id, id), isNull(personAlias.deletedAt)))
@@ -210,43 +224,37 @@ export function findOrCreateSeason(db: Database, label: string, now: string): st
 }
 
 /**
- * The competition with this name in the season and scope (national by default: the class without
- * poule; an international tournament for the Excel import). A competition can be played outdoor
- * and indoor, so the discipline stays open on the competition.
+ * The competition with this name in the season, created in the asked scope when there is none
+ * (national by default: the class without poule; an international tournament for the Excel import).
+ * A competition can be played outdoor and indoor, so the discipline stays open on the competition.
  *
- * A national name is compared exactly (the feedback PDFs print the class the same way every time).
- * A tournament name is typed by hand in the sheet, so another scope compares the normalised name
- * (case, accents, spacing), the rule the tournament grouping and the re-import compare already use:
- * 'Euro Cup' and 'euro  cup' are one competition, not two with the tournament grade on one of them.
- * A caller that takes a hand-typed name for any scope (the bulk edit) asks for 'normalised'.
+ * A tournament is found by its normalised name (case, accents, spacing), the rule the tournament
+ * grouping and the re-import compare use too: 'Euro Cup' and 'euro  cup' are one competition.
+ * The local scopes (national, district, other) are one pool, so a hand-made district competition is
+ * not duplicated as a national one: the exact name in the asked scope, then the normalised name in
+ * that scope, then in the other local scopes. Archived competitions are found too.
  */
 export function findOrCreateCompetition(
 	db: Database,
 	name: string,
 	seasonId: string,
 	now: string,
-	scope: CompetitionScope = 'national',
-	compare: 'exact' | 'normalised' = scope === 'national' ? 'exact' : 'normalised'
+	scope: CompetitionScope = 'national'
 ): string {
-	const sameSeasonAndScope = and(
-		eq(competition.seasonId, seasonId),
-		eq(competition.scope, scope),
-		isNull(competition.deletedAt)
-	);
+	const rows = db
+		.select({ id: competition.id, name: competition.name, scope: competition.scope })
+		.from(competition)
+		.where(and(eq(competition.seasonId, seasonId), isNull(competition.deletedAt)))
+		.orderBy(asc(competition.createdAt), asc(competition.id))
+		.all();
+	const local = scope !== 'international';
+	const inScope = rows.filter((row) => row.scope === scope);
+	const wanted = normalizeName(name);
+	const sameName = (row: { name: string }) => normalizeName(row.name) === wanted;
 	const existing =
-		compare === 'exact'
-			? db
-					.select({ id: competition.id })
-					.from(competition)
-					.where(and(eq(competition.name, name), sameSeasonAndScope))
-					.get()
-			: db
-					.select({ id: competition.id, name: competition.name })
-					.from(competition)
-					.where(sameSeasonAndScope)
-					.orderBy(asc(competition.createdAt), asc(competition.id))
-					.all()
-					.find((row) => normalizeName(row.name) === normalizeName(name));
+		(local ? inScope.find((row) => row.name === name) : undefined) ??
+		inScope.find(sameName) ??
+		(local ? rows.find((row) => row.scope !== 'international' && sameName(row)) : undefined);
 	if (existing) return existing.id;
 	return db
 		.insert(competition)
@@ -255,7 +263,10 @@ export function findOrCreateCompetition(
 		.get().id;
 }
 
-/** The venue with this name (compared without case and accents), created when it is new. */
+/**
+ * The venue with this name or alias (compared without case and accents), created when it is new.
+ * A venue's own name goes before another venue's alias.
+ */
 export function findOrCreateVenue(
 	db: Database,
 	name: string,
@@ -263,12 +274,17 @@ export function findOrCreateVenue(
 	now: string
 ): string {
 	const key = normalizeName(name);
-	const existing = db
-		.select()
-		.from(venue)
-		.where(isNull(venue.deletedAt))
-		.all()
-		.find((row) => normalizeName(row.name) === key);
+	const venues = db.select().from(venue).where(isNull(venue.deletedAt)).all();
+	const aliased = () =>
+		db
+			.select()
+			.from(venueAlias)
+			.where(isNull(venueAlias.deletedAt))
+			.all()
+			.filter((row) => normalizeName(row.alias) === key)
+			.map((row) => venues.find((entry) => entry.id === row.venueId))
+			.find(Boolean);
+	const existing = venues.find((row) => normalizeName(row.name) === key) ?? aliased();
 	if (existing) {
 		if (existing.city === null && city) {
 			db.update(venue).set({ city, updatedAt: now }).where(eq(venue.id, existing.id)).run();

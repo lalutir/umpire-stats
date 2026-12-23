@@ -23,7 +23,16 @@ export const AUDIT_ACTIONS = {
 	importApplied: 'import.applied',
 	importDiscarded: 'import.discarded',
 	importUndone: 'import.undone',
-	matchBulkEdit: 'match.bulk_edit'
+	matchBulkEdit: 'match.bulk_edit',
+	seasonCreated: 'season.created',
+	seasonUpdated: 'season.updated',
+	seasonRollover: 'season.rollover',
+	competitionCreated: 'competition.created',
+	competitionUpdated: 'competition.updated',
+	competitionArchived: 'competition.archived',
+	competitionUnarchived: 'competition.unarchived',
+	teamMerge: 'team.merge',
+	venueMerge: 'venue.merge'
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

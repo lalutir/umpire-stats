@@ -10,6 +10,25 @@ export type Discipline = (typeof DISCIPLINES)[number];
 export const COMPETITION_SCOPES = ['national', 'international', 'district', 'other'] as const;
 export type CompetitionScope = (typeof COMPETITION_SCOPES)[number];
 
+/** Age or gender group of a competition, in the vocabulary of the statistics. */
+export const CLASS_GROUPS = [
+	'O8',
+	'O9',
+	'O10',
+	'O11',
+	'O12',
+	'O13',
+	'O14',
+	'O15',
+	'O16',
+	'O17',
+	'O18',
+	'Heren',
+	'Dames',
+	'Master'
+] as const;
+export type ClassGroup = (typeof CLASS_GROUPS)[number];
+
 /** Scope of a match: the owner's sheet has a national and an international sheet. */
 export const MATCH_SCOPES = ['national', 'international'] as const;
 export type MatchScope = (typeof MATCH_SCOPES)[number];

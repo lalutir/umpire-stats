@@ -17,7 +17,7 @@
 
 The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
-The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`: 18 tables in all.
+The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables in all.
 
 Still to come with their own steps: `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
 
@@ -36,15 +36,15 @@ All three follow the conventions of ADR 0005 (UUID v7 `id`, `created_at`, `updat
 `id, label ('2026-2027'), start_date, end_date`. The sheet writes `2026/2027`; the importer normalises. Unique on label (format `YYYY-YYYY`, checked). `start_date` and `end_date` are optional local dates.
 
 ### competition
-`id, name ('Master World Cup', 'Jongens O14 - Topklasse'), scope ('national'|'international'|'district'|'other'), discipline ('outdoor'|'indoor'|null), season_id (nullable: a tournament can span seasons), external_ref (RefAssist id), notes`. National competitions arrive later from RefAssist.
+`id, name ('Master World Cup', 'Jongens O14 - Topklasse'), scope ('national'|'international'|'district'|'other'), discipline ('outdoor'|'indoor'|null), season_id (nullable: a tournament can span seasons), external_ref (RefAssist id), notes, level, class_group, archived_at`. A competition is one row per season. National competitions are entered by hand (`/competitions`) until a RefAssist import exists. `level` is free text and `class_group` one of `O8` to `O18`, `Heren`, `Dames`, `Master`; both are optional, validated in code, and go before what the name says in the statistics. An archived competition is no longer suggested by the match form (the newest season that has its name decides); its matches count everywhere.
 
 The competition record for statistics is the class without poule (`Jongens O14 - Topklasse`); the poule is stored on the match only.
 
 ### team
-`id, name (exact RefAssist team name, e.g. 'Klein Zwitserland JO14-1'), club_name ('Klein Zwitserland'), team_code ('JO14-1'), country (for international sides), external_ref`. Statistics count per exact team and can roll up to the club. plus `team_alias(team_id, alias)`. Both national clubs and national sides live here; international matches reference two teams or two countries (see match).
+`id, name (exact RefAssist team name, e.g. 'Klein Zwitserland JO14-1'), club_name ('Klein Zwitserland'), team_code ('JO14-1'), country (for international sides), external_ref`. Statistics count per exact team and can roll up to the club. plus `team_alias(team_id, alias)`. Both national clubs and national sides live here; international matches reference two teams or two countries (see match). A merged duplicate keeps its row with `deleted_at` and `merged_into_id` (plain text, no foreign key).
 
 ### venue
-`id, name, city, country, distance_km_from_home (optional), external_ref`.
+`id, name, city, country, distance_km_from_home (optional), external_ref, merged_into_id`, plus `venue_alias(venue_id, alias)`, unique per venue among live rows.
 
 ### person
 `id, display_name, normalized_name, notes`. Partner umpires and coaches; unique-ish on normalized name with a merge tool. `normalized_name` is the name without case, accents and extra spaces (`normalizeName` in `src/lib/names.ts`).

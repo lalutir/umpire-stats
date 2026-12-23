@@ -100,7 +100,13 @@ export const competition = sqliteTable(
 		/** Nullable: a tournament can span seasons. */
 		seasonId: text('season_id').references(() => season.id, restrict),
 		externalRef: text('external_ref'),
-		notes: text('notes')
+		notes: text('notes'),
+		/** Free text such as 'Topklasse'. Validated in code, not by a CHECK (docs/decisions/0008). */
+		level: text('level'),
+		/** One of CLASS_GROUPS, validated in code. */
+		classGroup: text('class_group'),
+		/** An archived competition is no longer suggested; its matches still count everywhere. */
+		archivedAt: text('archived_at')
 	},
 	(t) => [
 		timestampsCheck('competition'),
@@ -120,7 +126,9 @@ export const team = sqliteTable(
 		teamCode: text('team_code'),
 		/** For international sides. */
 		country: text('country'),
-		externalRef: text('external_ref')
+		externalRef: text('external_ref'),
+		/** The team this soft deleted duplicate was merged into. No foreign key: it would need a rebuild. */
+		mergedIntoId: text('merged_into_id')
 	},
 	(t) => [timestampsCheck('team'), index('team_name_idx').on(t.name)]
 );
@@ -148,11 +156,29 @@ export const venue = sqliteTable(
 		city: text('city'),
 		country: text('country'),
 		distanceKmFromHome: real('distance_km_from_home'),
-		externalRef: text('external_ref')
+		externalRef: text('external_ref'),
+		/** As team.merged_into_id. */
+		mergedIntoId: text('merged_into_id')
 	},
 	() => [
 		timestampsCheck('venue'),
 		checkOf('venue_distance_valid', numberAtLeast('distance_km_from_home', 0, { nullable: true }))
+	]
+);
+
+/** Another spelling of a venue's name, such as the name of a venue merged into it. */
+export const venueAlias = sqliteTable(
+	'venue_alias',
+	{
+		...baseColumns(),
+		venueId: text('venue_id')
+			.notNull()
+			.references(() => venue.id, restrict),
+		alias: text('alias').notNull()
+	},
+	(t) => [
+		timestampsCheck('venue_alias'),
+		uniqueIndex('venue_alias_venue_alias_live').on(t.venueId, t.alias).where(whereLive)
 	]
 );
 

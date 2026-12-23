@@ -4,6 +4,8 @@
 import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type {
+	ClassGroup,
+	CompetitionScope,
 	Discipline,
 	FormVersion,
 	GradeSource,
@@ -122,6 +124,9 @@ export function loadStatsFacts(db: AppDatabase): {
 			match,
 			season: season.label,
 			competition: competition.name,
+			competitionScope: competition.scope,
+			competitionLevel: competition.level,
+			competitionGroup: competition.classGroup,
 			partner: person.displayName,
 			venue: venue.name,
 			home: { id: home.id, name: home.name, clubName: home.clubName },
@@ -152,6 +157,9 @@ export function loadStatsFacts(db: AppDatabase): {
 				hall: cleanName(m.hallOrPitch ?? '') || null,
 				classLabel: m.classLabel,
 				competitionName: row.competition,
+				competitionScope: (row.competitionScope ?? m.scope) as CompetitionScope,
+				competitionLevel: row.competitionLevel,
+				competitionGroup: row.competitionGroup as ClassGroup | null,
 				category: m.category,
 				home: international ? countryRef(m.homeCountry) : teamRef(row.home),
 				away: international ? countryRef(m.awayCountry) : teamRef(row.away),

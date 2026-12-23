@@ -101,7 +101,8 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 				'team_alias',
 				'tournament_grade',
 				'user',
-				'venue'
+				'venue',
+				'venue_alias'
 			]);
 			expect(names('trigger')).toEqual([
 				'audit_log_no_delete',

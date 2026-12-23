@@ -1,7 +1,7 @@
 // What the match form needs from the database: defaults for a new match, suggestions for the text
 // fields, the grades of tournaments already graded, and the stored values of a match to edit.
 
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { FEEDBACK_SOURCES, FEEDBACK_ITEMS, type FeedbackSource } from '../../feedback-items';
 import { gradeText, itemField, scoreField, tournamentKey, type FormValues } from '../../match-form';
 import { normalizeName } from '../../names';
@@ -53,12 +53,40 @@ function distinct(values: (string | null)[]): string[] {
 	return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'nl'));
 }
 
-export function suggestions(db: AppDatabase): Suggestions {
-	const competitions = db
-		.select({ name: competition.name, scope: competition.scope })
+/**
+ * The competition names to offer. The newest season that has a name decides for it, so an older row
+ * of the same competition does not bring an archived one back. Tournaments are judged on their own.
+ */
+function offeredCompetitions(db: AppDatabase): { name: string; tournament: boolean }[] {
+	const rows = db
+		.select({
+			name: competition.name,
+			scope: competition.scope,
+			season: season.label,
+			archived: isNotNull(competition.archivedAt).mapWith(Boolean)
+		})
 		.from(competition)
+		.leftJoin(season, eq(season.id, competition.seasonId))
 		.where(notDeleted(competition))
 		.all();
+	const newest = new Map<string, { season: string; archived: boolean }>();
+	const keyed = rows.map((row) => {
+		const tournament = row.scope === 'international';
+		const key = `${tournament}:${normalizeName(row.name)}`;
+		const label = row.season ?? '';
+		const seen = newest.get(key);
+		if (!seen || label > seen.season) {
+			newest.set(key, { season: label, archived: row.archived });
+		} else if (label === seen.season) {
+			seen.archived ||= row.archived;
+		}
+		return { name: row.name, tournament, key };
+	});
+	return keyed.filter((row) => !newest.get(row.key)?.archived);
+}
+
+export function suggestions(db: AppDatabase): Suggestions {
+	const competitions = offeredCompetitions(db);
 	const matches = db
 		.select({
 			home: match.homeCountry,
@@ -68,8 +96,9 @@ export function suggestions(db: AppDatabase): Suggestions {
 		.from(match)
 		.where(notDeleted(match))
 		.all();
-	const named = (scope: 'national' | 'international') =>
-		distinct(competitions.filter((row) => row.scope === scope).map((row) => row.name));
+	// The national side of the form takes every local competition: national, district and other.
+	const named = (tournament: boolean) =>
+		distinct(competitions.filter((row) => row.tournament === tournament).map((row) => row.name));
 	return {
 		partners: distinct(
 			db
@@ -87,8 +116,8 @@ export function suggestions(db: AppDatabase): Suggestions {
 				.all()
 				.map((row) => row.name)
 		),
-		competitions: named('national'),
-		tournaments: named('international'),
+		competitions: named(false),
+		tournaments: named(true),
 		countries: distinct(matches.flatMap((row) => [row.home, row.away])),
 		categories: distinct(matches.map((row) => row.category))
 	};

@@ -10,6 +10,7 @@
 	const here = $derived(page.url.pathname);
 	// The list, a match and its edit page; the other pages under /matches have links of their own.
 	const inMatches = $derived(/^\/matches(\/[0-9a-f]{8}-[0-9a-f-]{27}(\/edit)?)?$/.test(here));
+	const inManage = $derived(/^\/(seasons|competitions|teams|venues)(\/|$)/.test(here));
 </script>
 
 <a class="skip-link" href="#main">{nl.nav.skipToContent}</a>
@@ -37,6 +38,9 @@
 		</a>
 		<a href={resolve('/matches/bulk')} aria-current={here === '/matches/bulk' ? 'page' : undefined}>
 			{nl.nav.bulk}
+		</a>
+		<a href={resolve('/seasons')} aria-current={inManage ? 'page' : undefined}>
+			{nl.nav.manage}
 		</a>
 		<a href={resolve('/settings')} aria-current={here === '/settings' ? 'page' : undefined}>
 			{nl.nav.settings}
@@ -68,7 +72,7 @@
 
 	nav {
 		display: flex;
-		/* Eight links: wrap rather than push the logout button off a 390px screen. */
+		/* Nine links: wrap rather than push the logout button off a 390px screen. */
 		flex-wrap: wrap;
 		gap: 0.25rem;
 	}

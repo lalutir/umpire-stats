@@ -30,11 +30,17 @@ describe('parseStatsFilter', () => {
 		expect(
 			parseStatsFilter(
 				params(
-					'season=x&discipline=all&scope=district&class=O99x&from=2025-02-30&to=morgen&unknown=1'
+					'season=x&discipline=all&scope=regional&class=O99x&from=2025-02-30&to=morgen&unknown=1'
 				)
 			)
 		).toEqual({});
 		expect(parseStatsFilter(params('season=&discipline=&scope=all&class=&from=&to='))).toEqual({});
+	});
+});
+
+describe('parseStatsFilter: scope', () => {
+	it.each(['national', 'district', 'other', 'international'])('accepts %s', (scope) => {
+		expect(parseStatsFilter(params(`scope=${scope}`))).toEqual({ scope });
 	});
 });
 

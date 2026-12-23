@@ -54,11 +54,12 @@ const TABLES = [
 	'team_alias',
 	'tournament_grade',
 	'user',
-	'venue'
+	'venue',
+	'venue_alias'
 ];
 
 describe('tables', () => {
-	it('are exactly the eighteen tables of the database, auth and import layers', () => {
+	it('are exactly the nineteen tables of the database, auth, import and management layers', () => {
 		const names = (
 			t.sqlite
 				.prepare(

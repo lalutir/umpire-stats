@@ -20,7 +20,7 @@ import {
 	type MatchSnapshot,
 	type RevisionContext
 } from './revisions';
-import { match, matchGrade, matchRevision } from './schema';
+import { match, matchGrade, matchRevision, team, venue } from './schema';
 
 export type MatchRow = typeof match.$inferSelect;
 export type GradeRow = typeof matchGrade.$inferSelect;
@@ -438,6 +438,67 @@ export function softDeleteGrade(
 	});
 }
 
+/** The columns a merge of duplicate teams or venues rewrites. */
+export type MergeablePatch = Partial<Pick<MatchRow, 'homeTeamId' | 'awayTeamId' | 'venueId'>>;
+
+/**
+ * Points a match at the surviving team or venue of a merge ('edit' revision). Unlike updateMatch it
+ * also changes soft deleted matches, so a restored one never refers to a merged-away record. Only
+ * the team and venue columns can be written. Nothing to change: nothing is written.
+ */
+export function repointMatch(
+	db: Database,
+	id: string,
+	patch: MergeablePatch,
+	options: WriteOptions = {}
+): boolean {
+	return write(db, options, (tx, context) => {
+		const current = loadMatch(tx, id);
+		const changes: MergeablePatch = {};
+		for (const key of ['homeTeamId', 'awayTeamId', 'venueId'] as const) {
+			const value = patch[key];
+			if (value !== undefined && value !== current[key]) changes[key] = value;
+		}
+		if (Object.keys(changes).length === 0) return false;
+		tx.update(match)
+			.set({ ...changes, updatedAt: context.now })
+			.where(eq(match.id, id))
+			.run();
+		recordRevision(tx, id, options.reason ?? 'edit', context);
+		return true;
+	});
+}
+
+/** The record an id stands for today: follows merged_into_id (a loop ends where it started). */
+function survivor(tx: DbTransaction, table: typeof team | typeof venue, id: unknown): unknown {
+	const seen = new Set<unknown>();
+	let current = id;
+	while (typeof current === 'string' && !seen.has(current)) {
+		seen.add(current);
+		const next = tx
+			.select({ into: table.mergedIntoId })
+			.from(table)
+			.where(eq(table.id, current))
+			.get()?.into;
+		if (!next) break;
+		current = next;
+	}
+	return current;
+}
+
+/** A snapshot with its team and venue ids replaced by the records they were merged into. */
+function withSurvivors(tx: DbTransaction, snapshot: Record<string, unknown>) {
+	const result = { ...snapshot };
+	for (const [column, table] of [
+		['home_team_id', team],
+		['away_team_id', team],
+		['venue_id', venue]
+	] as const) {
+		if (column in result) result[column] = survivor(tx, table, result[column]);
+	}
+	return result;
+}
+
 /** The snapshot's values of the fields that differ from the row. A column it lacks is left alone. */
 function differences(
 	fields: ReadonlyArray<{ key: string; column: string }>,
@@ -455,7 +516,9 @@ function differences(
  * Puts the match and its grades back as they were in an earlier revision, as one new 'restore'
  * revision; the existing revisions stay as they are. A grade the snapshot did not have is soft
  * deleted, one that has gone since is added as a new row. id, source, externalId and deletedAt are
- * never changed. When nothing differs nothing is written.
+ * never changed. When nothing differs nothing is written. A team or venue that was merged away
+ * since is restored as the record it was merged into; when that would make the home and away team
+ * the same, InvalidMatchError is thrown.
  *
  * `latestSeen` is the newest revision the caller was looking at. When something was written after
  * it, a restore that would change anything is refused as stale; one with nothing left to change (a
@@ -483,7 +546,15 @@ export function restoreRevision(
 		}
 
 		let changed = false;
-		const patch = differences(RESTORABLE_MATCH_FIELDS, snapshot.match, current);
+		const patch = differences(RESTORABLE_MATCH_FIELDS, withSurvivors(tx, snapshot.match), current);
+		const restored: Record<string, unknown> = { ...current, ...patch };
+		if (
+			('homeTeamId' in patch || 'awayTeamId' in patch) &&
+			restored.homeTeamId !== null &&
+			restored.homeTeamId === restored.awayTeamId
+		) {
+			throw new InvalidMatchError('Home and away team would be the same after a merge');
+		}
 		if (Object.keys(patch).length > 0) {
 			tx.update(match)
 				.set({ ...patch, updatedAt: context.now })
