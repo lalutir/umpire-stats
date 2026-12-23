@@ -3,7 +3,7 @@
 // label. No other attribute and nothing outside the cards is read, so the token and account ids of
 // the page never reach the database or a log. The page is never stored.
 //
-// The structure was taken from the table in docs/IMPORT.md, not from a page in this repository: a
+// The structure follows docs/IMPORT.md; the repository holds only generated pages. A
 // card that cannot be read is failed with a reason and anything unexpected is flagged, not guessed.
 
 import type { ChildNode } from 'domhandler';
@@ -39,6 +39,10 @@ const SKIPPED = new Set([
 	'button'
 ]);
 
+// Parts of a real card that carry no appointment data: the card menu, the travel distance and the
+// strip with report and message counters.
+const SKIPPED_CLASSES = ['dropdown-wrapper', 'ca-footer-distance', 'ca-reports-info'];
+
 const LABELS = {
 	accommodatie: 'venue',
 	poules: 'poules',
@@ -52,6 +56,8 @@ type Section = 'teams' | 'meta' | 'role' | 'title' | null;
 interface Line {
 	text: string;
 	section: Section;
+	/** Which .ca-field holds the line, counted from 1; 0 outside every field. */
+	field: number;
 }
 
 const SECTION_CLASSES: Record<string, Section> = {
@@ -68,27 +74,28 @@ const classesOf = (node: ChildNode): string[] =>
 function linesOf(card: ChildNode): Line[] {
 	const lines: Line[] = [];
 	let buffer = '';
-	const flush = (section: Section) => {
+	let fieldCount = 0;
+	const flush = (section: Section, field: number) => {
 		const text = cleanName(buffer);
-		if (text) lines.push({ text: text.slice(0, MAX_LINE), section });
+		if (text) lines.push({ text: text.slice(0, MAX_LINE), section, field });
 		buffer = '';
 	};
-	const walk = (node: ChildNode, section: Section) => {
+	const walk = (node: ChildNode, section: Section, field: number) => {
 		if (node.type === 'text') {
 			buffer += node.data;
 			return;
 		}
 		if (!('children' in node)) return;
 		if ('name' in node && SKIPPED.has(node.name)) return;
-		flush(section);
-		const own = classesOf(node)
-			.map((name) => SECTION_CLASSES[name])
-			.find(Boolean);
-		const inner = own ?? section;
-		for (const child of node.children) walk(child, inner);
-		flush(inner);
+		const classes = classesOf(node);
+		if (classes.some((name) => SKIPPED_CLASSES.includes(name))) return;
+		flush(section, field);
+		const inner = classes.map((name) => SECTION_CLASSES[name]).find(Boolean) ?? section;
+		const innerField = classes.includes('ca-field') ? ++fieldCount : field;
+		for (const child of node.children) walk(child, inner, innerField);
+		flush(inner, innerField);
 	};
-	walk(card, null);
+	walk(card, null, 0);
 	return lines;
 }
 
@@ -118,7 +125,8 @@ function fieldsOf(lines: Line[]) {
 	const fields: Partial<Record<FieldName, string[]>> = {};
 	const loose: string[] = [];
 	let current: string[] | null = null;
-	for (const { text, section } of lines) {
+	let currentField = 0;
+	for (const { text, section, field } of lines) {
 		if (section) {
 			current = null;
 			continue;
@@ -126,7 +134,8 @@ function fieldsOf(lines: Line[]) {
 		const label = labelOf(text);
 		if (label) {
 			current = fields[label.field] = label.value ? [label.value] : [];
-		} else if (current) {
+			currentField = field;
+		} else if (current && field === currentField) {
 			if (current.length < MAX_LIST) current.push(text);
 		} else {
 			loose.push(text);

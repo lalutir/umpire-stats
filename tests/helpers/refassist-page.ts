@@ -48,14 +48,21 @@ export function matchCardHtml(spec: MatchSpec = {}): string {
 	<div class="ca-header">
 		<div class="ca-teams"><span>${s.home}</span> <span>vs</span> <span>${s.away}</span></div>
 		<div class="ca-meta"><span>${s.date}</span><span>${s.time}</span></div>
+		<div class="ca-toolbar-right"><div class="dropdown-wrapper"><button></button>
+			<div class="dropdown-menu"><div class="dropdown-item">Wedstrijddetails</div>
+			<div class="dropdown-item">Ingevulde formulieren</div></div></div></div>
 	</div>
-	<div class="ca-body">
+	<div class="ca-footer"><span class="ca-footer-role">${s.role}</span><span class="ca-footer-distance">12 km</span></div>
+	<div class="ca-body"><div class="ca-fields">
 		${s.venue === null ? '' : field('Accommodatie', s.venue)}
 		${s.poules === null ? '' : field('Poules', s.poules)}
 		${s.colleagues === null ? '' : field("Collega's", s.colleagues)}
 		${s.extra}
 	</div>
-	<div class="ca-footer"><span class="ca-footer-role">${s.role}</span><button>Details</button></div>
+	<div class="ca-confirm-strip">
+		<div class="ca-reports-info"><div class="ca-reports-top"><span class="ca-label">Afgewerkte rapporten</span><span>1 / 1</span></div></div>
+		<div class="ca-reports-info d-none"><div class="ca-reports-top"><span class="ca-label">Berichten</span><span>0 nieuw</span></div></div>
+	</div></div>
 </div>`;
 }
 
