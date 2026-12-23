@@ -714,3 +714,105 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/match-overview-detail` (gitignored). Base commit: `bd65b6f5414c0e8f7358a770a8f0c25dbd2f8413`.
 <!-- implement:run:match-overview-detail:end -->
+
+<!-- implement:run:statistics-part-1:start -->
+
+### Statistics section, part 1: six owner statistics with global filters and drill-down (statistics-part-1)
+
+2026-12-23, branch `implement/statistics-part-1`, base branch `main`, base commit `1e7f658daabf31f0d635191a25173c9ac751e27f`.
+
+### Request
+
+> Build the statistics section from docs/STATISTICS.md, part 1: the six statistics the owner asked for (matches per exact team with club roll-up toggle, scoreline frequency as played and normalised with a heatmap, cards totals and per match, average grades overall and per source, matches per competition without poule, matches per colleague) plus the global filters (season, discipline, scope, class level, date range, in the URL), the "based on X of Y matches" coverage indicator, clickable numbers that open the filtered match list, and a text table next to every chart. Put each aggregation in a pure function under src/lib/server/stats/ with a hand-computed fixture test that documents the expected numbers. Averages ignore missing grades, unknown cards are not zero, deleted matches are excluded.
+
+### What was built
+
+`/stats` shows statistics 1 to 6 of `docs/STATISTICS.md` with filters in the query string, coverage lines, sortable tables, SVG bars and a goals heatmap. Numbers link to `/matches?stat=1&...`, which lists the matches behind them. No migration and no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.3): one page, six pure aggregations over one fact set, shared predicates, drill-down by id intersection with `match-list.ts` unchanged.
+- Robust, rejected: more surface and structure than six read-only statistics need.
+- Idiomatic, rejected: more modules and layers with no extra coverage.
+
+### How it works
+
+Start at the "Definitions" section of `docs/STATISTICS.md`, then `src/routes/(app)/stats/+page.server.ts`.
+
+- `db/stats-facts.ts` loads live `played` matches, their live grades, tournament grades and the shoot-out flag (from applied import rows).
+- `stats/filters.ts` holds the predicates that both the aggregations and the drill-down use; one module per statistic sits beside it.
+- `stats-query.ts` parses the query string (invalid values are ignored); `stats-links.ts` builds the links behind each number.
+- `matches/+page.server.ts` with `stat=1` intersects the chosen ids with the list query, keeping only sort and direction.
+
+### Files
+
+From git: 13 tracked files changed (11 modified, 2 `.gitkeep` deleted; 256 insertions, 60 deletions) and 39 untracked files, excluding the ignored `.claude/runs/`; nothing staged or committed. This entry is not in those counts.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/stats/*.ts` (10), `src/lib/server/db/stats-facts.ts` | new | aggregations, predicates, fact loader |
+| `src/lib/{stats-query,stats-links}.ts` | new | query string and links |
+| `src/routes/(app)/stats/{+page.server.ts,+page.svelte}` | new | statistics page |
+| `src/lib/components/{StatTable,BarChart,Heatmap}.svelte`, `components/stats/*` | new | tables, charts, six sections, coverage |
+| `src/routes/(app)/matches/{+page.server.ts,+page.svelte}`, `(app)/+layout.svelte` | modified | drill-down list, nav link |
+| `src/lib/{format.ts,i18n/nl.ts}`, `src/lib/server/matches/history.ts` | modified | formatters, Dutch strings, shared date format |
+| `README.md`, `docs/{ARCHITECTURE,STATISTICS}.md` | modified | status, layout, definitions |
+| `tests/unit/stats-*.test.ts` (10), `tests/integration/stats.test.ts`, `tests/e2e/stats.spec.ts`, `tests/helpers/stats-facts.ts` | new | fixtures, drill-down equality, rendered page, 390px e2e |
+| `tests/integration/route-enumeration.test.ts`, `tests/unit/project-layout.test.ts` | modified | new route pinned |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1; Windows, Node 22.23.1, existing `node_modules`), all exit 0:
+
+- `npm run lint`: clean. `npm run check`: 1140 files, 0 errors, 0 warnings.
+- `npm test`: 96 files, 1992 tests passed. `npm run build`: succeeds.
+- `npm run test:e2e`: 49 passed (Chromium). `npm run db:generate`: no schema changes.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Small wording, layout and focus fixes from 390px screenshots with seeded data |
+| Backend | senior-backend | no | Heatmap grid capped at 99 goals, so a misread imported score cannot render millions of cells |
+| Data and migrations | database-designer | no (analyzers not run, checks by hand) | No change |
+| Security | security-review | no (inline, no sub-tasks) | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Duplication removed, behaviour preserved |
+
+### Verification
+
+- Verified: the commands above. A test server-renders `/stats` and checks its match-list links against the lists they open, under four queries. Test confidence: high (ledger).
+- NOT verified: a real phone, screen readers, browsers other than Chromium, use without JavaScript, the heatmap focus ring by eye, performance (all facts load on each request), a fresh `npm ci`, Docker, Linux, CI, coverage.
+- The test stage lists visual layout as not verified; the only visual review is the UI pass above, made before the simplify pass and fix round 1.
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer).
+
+- Round 1: 14 findings, 1 confirmed major, fixed (F1): category `Womens` was not read as Dames. The verifier judged the severity overstated.
+- Round 2: 10 findings, none confirmed. Open minor: the back link from a drill-down list loses the club toggle; shoot-out detection re-parses import `raw_json` with its own type and regex, not tied to the importer's.
+- Open nits: hidden inputs keyed by parameter name, copied filter form styles, a wrong range in the `CLASS_GROUP` comment, `statLink` only renames `drillSearch`, repeated enum literals. Round 1 nits not relisted in round 2: a dropped drill value widens the list, a filter value with no matches shows as "Alle", a weak card colour test, the untested run status condition of the shoot-out flag.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- "Class level" means the age or gender group (O14, Heren, Master), not the playing level.
+- Only `played` matches count, in any role. Cards count only when all three colours are filled in.
+- Walkovers cannot be detected and are not flagged.
+
+### Honesty flags
+
+- Restarts 1 (ledger); two test runs. Debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although one command exited non-zero (first run of the new tests). Its notes say one new assertion was wrong and the test, not the source, was fixed. The build stage also had one e2e failure from an ambiguous locator, fixed in the test.
+- Ledger and git differ: the build file list omits `format.ts`, `matches/history.ts` and `tests/unit/stats-cells.test.ts`; its environment note names branch `worktree-statistics-part-1`, git shows `implement/statistics-part-1`. Git is trusted.
+- The invocation contains `--gate-plan` while `flags.gate_plan` is false; whether a plan gate ran is not established here.
+
+### Reproduce
+
+```
+/implement --gate-plan Build the statistics section from docs/STATISTICS.md, part 1: the six statistics the owner asked for (matches per exact team with club roll-up toggle, scoreline frequency as played and normalised with a heatmap, cards totals and per match, average grades overall and per source, matches per competition without poule, matches per colleague) plus the global filters (season, discipline, scope, class level, date range, in the URL), the "based on X of Y matches" coverage indicator, clickable numbers that open the filtered match list, and a text table next to every chart. Put each aggregation in a pure function under src/lib/server/stats/ with a hand-computed fixture test that documents the expected numbers. Averages ignore missing grades, unknown cards are not zero, deleted matches are excluded.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/statistics-part-1` (gitignored). Base commit: `1e7f658daabf31f0d635191a25173c9ac751e27f`.
+<!-- implement:run:statistics-part-1:end -->

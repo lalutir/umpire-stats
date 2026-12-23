@@ -23,6 +23,9 @@
 		<a href={resolve('/matches')} aria-current={inMatches ? 'page' : undefined}>
 			{nl.nav.matches}
 		</a>
+		<a href={resolve('/stats')} aria-current={here === '/stats' ? 'page' : undefined}>
+			{nl.nav.stats}
+		</a>
 		<a href={resolve('/import')} aria-current={here.startsWith('/import') ? 'page' : undefined}>
 			{nl.nav.import}
 		</a>
@@ -65,7 +68,7 @@
 
 	nav {
 		display: flex;
-		/* Seven links: wrap rather than push the logout button off a 390px screen. */
+		/* Eight links: wrap rather than push the logout button off a 390px screen. */
 		flex-wrap: wrap;
 		gap: 0.25rem;
 	}

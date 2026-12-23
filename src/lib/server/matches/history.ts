@@ -2,6 +2,7 @@
 // Dutch words and dates, and per revision what differs from the one before it.
 
 import { GRADE_SOURCES } from '../../enums';
+import { formatDate } from '../../format';
 import { nl } from '../../i18n/nl';
 import { gradeText } from '../../match-form';
 import { formatLocalDateTime } from '../../time';
@@ -33,10 +34,6 @@ const EMPTY = nl.history.empty;
 
 const euros = (cents: number) => `€ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 
-function localDate(date: string): string {
-	return date.split('-').reverse().join('-');
-}
-
 /** Returns the text of one field of a match. Names of soft deleted rows are still found. */
 export function fieldFormatter(
 	db: AppDatabase
@@ -60,7 +57,7 @@ export function fieldFormatter(
 		if (value === null || value === undefined || value === '') return EMPTY;
 		const text = String(value);
 		if (field.endsWith('Id')) return names.get(text) ?? text;
-		if (field === 'matchDate') return localDate(text);
+		if (field === 'matchDate') return formatDate(text);
 		if (field === 'kickoffAt') return formatLocalDateTime(text);
 		if (field === 'feeCents' || field === 'travelCostCents') return euros(Number(value));
 		if (field === 'travelKm' || field === 'legacyOverallGrade') return gradeText(Number(value));

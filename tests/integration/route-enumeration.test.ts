@@ -92,7 +92,8 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/matches',
 			'/matches/new',
 			'/matches/dummy-value',
-			'/matches/dummy-value/edit'
+			'/matches/dummy-value/edit',
+			'/stats'
 		]) {
 			expect(paths).toContain(wanted);
 			// None of them is on the public allow-list, whatever the method.

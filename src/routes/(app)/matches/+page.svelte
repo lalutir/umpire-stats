@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { formatDate } from '$lib/format';
 	import { nl } from '$lib/i18n/nl';
 
 	let { data } = $props();
 
 	const text = nl.matchList;
 	const query = $derived(data.query);
-	const localDate = (date: string) => date.split('-').reverse().join('-');
 	// Without a direction in the address, each column has its own (newest first, A to Z). The form
 	// must not send the one in use along, or it would carry over to the next column chosen.
 	const chosenDirection = $derived(page.url.searchParams.get('dir'));
@@ -46,6 +46,30 @@
 	<title>{nl.matches.listTitle} - {nl.app.name}</title>
 </svelte:head>
 
+{#snippet sorting()}
+	<div class="field">
+		<label for="sort">{text.sort}</label>
+		<select id="sort" name="sort">
+			{#each options(text.sorts) as choice (choice.value)}
+				<option value={choice.value} selected={choice.value === query.sort}>
+					{choice.label}
+				</option>
+			{/each}
+		</select>
+	</div>
+	<div class="field">
+		<label for="dir">{text.direction}</label>
+		<select id="dir" name="dir">
+			<option value="">{text.directionDefault}</option>
+			{#each options(text.directions) as choice (choice.value)}
+				<option value={choice.value} selected={choice.value === chosenDirection}>
+					{choice.label}
+				</option>
+			{/each}
+		</select>
+	</div>
+{/snippet}
+
 <main>
 	<h1>{nl.matches.listHeading}</h1>
 
@@ -58,59 +82,64 @@
 
 	<p><a class="button block" href={resolve('/matches/new')}>{nl.matches.newLink}</a></p>
 
-	<!-- A plain GET form, so the view is in the address. Rebuilt for every address: the controls
-	     must follow "clear" and the back button too. -->
-	{#key page.url.search}
-		<details open={filtered}>
-			<summary>{text.filters}</summary>
+	{#if data.statsQuery !== null}
+		<p class="notice">
+			{nl.stats.selection.notice}
+			<a href={resolve(`/stats?${data.statsQuery}`)}>{nl.stats.selection.back}</a>
+			·
+			<a href={resolve('/matches')}>{nl.stats.selection.all}</a>
+		</p>
+		<!-- Only sorting here: the selection itself travels along in hidden fields. -->
+		{#key page.url.search}
 			<form method="GET" action="#results">
+				{#each [...page.url.searchParams] as [name, value] (name)}
+					{#if name !== 'sort' && name !== 'dir'}
+						<input type="hidden" {name} {value} />
+					{/if}
+				{/each}
 				<div class="grid">
-					{#each selects as select (select.name)}
-						<div class="field">
-							<label for={select.name}>{select.label}</label>
-							<select id={select.name} name={select.name}>
-								<option value="">{text.all}</option>
-								{#each select.choices as choice (choice.value)}
-									<option value={choice.value} selected={choice.value === query[select.name]}>
-										{choice.label}
-									</option>
-								{/each}
-							</select>
-						</div>
-					{/each}
-					<div class="field">
-						<label for="sort">{text.sort}</label>
-						<select id="sort" name="sort">
-							{#each options(text.sorts) as choice (choice.value)}
-								<option value={choice.value} selected={choice.value === query.sort}>
-									{choice.label}
-								</option>
-							{/each}
-						</select>
-					</div>
-					<div class="field">
-						<label for="dir">{text.direction}</label>
-						<select id="dir" name="dir">
-							<option value="">{text.directionDefault}</option>
-							{#each options(text.directions) as choice (choice.value)}
-								<option value={choice.value} selected={choice.value === chosenDirection}>
-									{choice.label}
-								</option>
-							{/each}
-						</select>
-					</div>
+					{@render sorting()}
 				</div>
-				<label class="choice">
-					<input type="checkbox" name="deleted" value="1" checked={query.deleted} />
-					{text.deleted}
-				</label>
 				<p class="actions">
 					<button class="button" type="submit">{text.apply}</button>
-					<a class="button secondary" href={resolve('/matches')}>{text.clear}</a>
 				</p>
 			</form>
-		</details>
-	{/key}
+		{/key}
+	{:else}
+		<!-- A plain GET form, so the view is in the address. Rebuilt for every address: the controls
+		     must follow "clear" and the back button too. -->
+		{#key page.url.search}
+			<details open={filtered}>
+				<summary>{text.filters}</summary>
+				<form method="GET" action="#results">
+					<div class="grid">
+						{#each selects as select (select.name)}
+							<div class="field">
+								<label for={select.name}>{select.label}</label>
+								<select id={select.name} name={select.name}>
+									<option value="">{text.all}</option>
+									{#each select.choices as choice (choice.value)}
+										<option value={choice.value} selected={choice.value === query[select.name]}>
+											{choice.label}
+										</option>
+									{/each}
+								</select>
+							</div>
+						{/each}
+						{@render sorting()}
+					</div>
+					<label class="choice">
+						<input type="checkbox" name="deleted" value="1" checked={query.deleted} />
+						{text.deleted}
+					</label>
+					<p class="actions">
+						<button class="button" type="submit">{text.apply}</button>
+						<a class="button secondary" href={resolve('/matches')}>{text.clear}</a>
+					</p>
+				</form>
+			</details>
+		{/key}
+	{/if}
 
 	<!-- The filter form jumps here: on a phone the results are below the open form. -->
 	<p id="results" role="status">
@@ -120,7 +149,8 @@
 	</p>
 
 	{#if data.matches.length === 0}
-		<p>{filtered ? text.noResults : nl.matches.empty}</p>
+		<!-- An empty selection of the statistics is not an empty database. -->
+		<p>{filtered || data.statsQuery !== null ? text.noResults : nl.matches.empty}</p>
 	{:else}
 		<table>
 			<caption class="visually-hidden">
@@ -149,7 +179,7 @@
 								{item.season}{item.partner ? ` · ${item.partner}` : ''}
 							</span>
 						</th>
-						<td class="date">{item.date ? localDate(item.date) : nl.matches.noDate}</td>
+						<td class="date">{item.date ? formatDate(item.date) : nl.matches.noDate}</td>
 						<td>{nl.matches.statuses[item.status]}</td>
 						<td class="wide date">{item.season}</td>
 						<td class="wide">{text.scopes[item.scope]}</td>
