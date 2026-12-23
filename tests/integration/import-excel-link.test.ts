@@ -3,7 +3,7 @@
 // and never changes a PDF grade. Matches come from the PDF importer itself (forms built in code).
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { updateMatch } from '../../src/lib/server/db/matches';
+import { restoreMatch, softDeleteMatch, updateMatch } from '../../src/lib/server/db/matches';
 import {
 	applyExcelRun,
 	createExcelRun,
@@ -147,6 +147,32 @@ describe('a row that agrees with a PDF match', () => {
 		).toEqual([{ cards_green: 2, cards_yellow: 0, cards_red: 0 }]);
 		const [row] = storedExcelRows(getExcelRun(env.t.db, runId).rows);
 		expect(row.flags).toContain('kept_differs:cards_green');
+	});
+});
+
+describe('a row whose linked PDF match was deleted', () => {
+	it('is held on the next upload: no second match, until the match is restored', async () => {
+		const matchId = await importPdf();
+		const self = selfOf(matchId);
+		env.importWorkbook(sheet({ self, partnerGrade: 8 }));
+		softDeleteMatch(env.t.db, matchId, { reason: 'delete' });
+		const before = env.snapshot();
+
+		// The same file, and a changed one: neither may make a match for this row.
+		for (const bytes of [sheet({ self, partnerGrade: 8 }), sheet({ self, partnerGrade: 7 })]) {
+			const runId = env.importWorkbook(bytes);
+			const [row] = storedExcelRows(getExcelRun(env.t.db, runId).rows);
+			expect(row).toMatchObject({ status: 'skipped', reason: 'linked_deleted', matchId: null });
+			expect(row.flags).toContain('linked_deleted');
+			expect(env.snapshot()).toEqual(before);
+		}
+		expect(env.count('match')).toBe(1);
+
+		restoreMatch(env.t.db, matchId);
+		const runId = env.importWorkbook(sheet({ self, partnerGrade: 7 }));
+		const [row] = storedExcelRows(getExcelRun(env.t.db, runId).rows);
+		expect(row).toMatchObject({ target: 'linked', matchId });
+		expect(env.count('match')).toBe(1);
 	});
 });
 

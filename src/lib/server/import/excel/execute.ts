@@ -12,7 +12,8 @@
 //   3. plan.ts decides what changes on an existing match (three-way: the sheet now, the sheet at
 //      the last import, the database), and this file carries the plan out;
 //   4. a row whose partner changed under an existing key (a row inserted above it shifts the
-//      positions) is held back unless the owner applies it.
+//      positions) is held back unless the owner applies it;
+//   5. a row linked to a match that is deleted now is held back: no second match is made for it.
 // After the rows: one tournament grade per international competition and season, the original file
 // as an attachment (when something was written), and the run-level warnings.
 
@@ -28,7 +29,7 @@ import {
 	type MatchRow,
 	type WriteOptions
 } from '../../db/matches';
-import type { DbTransaction } from '../../db/revisions';
+import { latestRevision, type DbTransaction } from '../../db/revisions';
 import { attachment, competition, match, matchGrade, season } from '../../db/schema';
 import {
 	CANDIDATE_THRESHOLD,
@@ -41,7 +42,6 @@ import {
 	NameIndex
 } from '../entities';
 import { hash12, nameRefId, resolveName, takeNameOps, type NameRun } from '../execute';
-import { latestRevision } from '../runs';
 import { safeFilename } from '../storage';
 import { InvalidDecisionError, type Decisions, type Op } from '../types';
 import { loadLedger, type LedgerEntry } from './ledger';
@@ -112,6 +112,8 @@ interface Item {
 	own: MatchRow | null;
 	/** The match of an earlier run that this row was linked to (a PDF match), still live. */
 	ledgerTarget: MatchRow | null;
+	/** The row was linked to a PDF match that is deleted now: nothing is written for it. */
+	targetDeleted: boolean;
 	/** The row as it was at the last applied import, typed again. */
 	base: TypedRow | undefined;
 }
@@ -288,7 +290,8 @@ function prepare(run: ExcelRun, input: ExcelExecuteInput): Item[] {
 		row.grades = gradeScores(typed);
 		const own = ownMatches.get(raw.externalId) ?? null;
 		const entry = run.ledger.get(raw.externalId) ?? null;
-		const ledgerTarget = !own && entry ? liveForeign(tx, entry.matchId) : null;
+		const foreign = !own && entry ? loadForeign(tx, entry.matchId) : null;
+		const ledgerTarget = foreign?.deletedAt === null ? foreign : null;
 		const baseRaw = entry?.raw && (own ? entry.matchId === own.id : !!ledgerTarget) ? entry.raw : null;
 		items.push({
 			input: inputRow,
@@ -298,6 +301,7 @@ function prepare(run: ExcelRun, input: ExcelExecuteInput): Item[] {
 			row,
 			own,
 			ledgerTarget,
+			targetDeleted: !!foreign && foreign.deletedAt !== null,
 			base: baseRaw ? typeRow(baseRaw) : undefined
 		});
 	}
@@ -306,16 +310,16 @@ function prepare(run: ExcelRun, input: ExcelExecuteInput): Item[] {
 	return items;
 }
 
-/** A live match that did not come from the sheet (the target of a linked row), or null. */
-function liveForeign(tx: DbTransaction, id: string): MatchRow | null {
+/** A match that did not come from the sheet (the target of a linked row), deleted or not, or null. */
+function loadForeign(tx: DbTransaction, id: string): MatchRow | null {
 	const row = loadMatchById(tx, id);
-	return row && row.deletedAt === null && row.source !== 'excel' ? row : null;
+	return row && row.source !== 'excel' ? row : null;
 }
 
 /** The link candidates of every row that has no match yet, in one read-only pass over the rows. */
 function planCandidates(run: ExcelRun, items: Item[]): void {
 	const tx = run.tx;
-	const open = items.filter((item) => !item.own && !item.ledgerTarget);
+	const open = items.filter((item) => !item.own && !item.ledgerTarget && !item.targetDeleted);
 	const rows: LinkableRow[] = [];
 	const seasonIds = new Set<string>();
 	for (const item of open) {
@@ -539,6 +543,14 @@ function processRow(run: ExcelRun, item: Item, ops: Op[]): RowResult {
 	const tx = run.tx;
 	let current: MatchRow | null;
 	let target: RowTarget;
+
+	if (item.targetDeleted) {
+		// The owner removed the match this row belongs to. A new one would be a duplicate of it.
+		row.status = 'skipped';
+		row.reason = 'linked_deleted';
+		row.flags.push('linked_deleted');
+		return 'held';
+	}
 
 	if (item.own) {
 		target = item.own.deletedAt === null ? 'own' : 'restored';

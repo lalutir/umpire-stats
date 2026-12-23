@@ -33,6 +33,13 @@ async function openNew(page: Page) {
 	await expect(saveButton(page)).toBeEnabled();
 }
 
+/** The list links to the match; its page links to the form. */
+async function openEditFromList(page: Page, name: RegExp) {
+	await page.getByRole('link', { name }).click();
+	await page.getByRole('main').getByRole('link', { name: 'Bewerken', exact: true }).click();
+	await expect(saveButton(page)).toBeEnabled();
+}
+
 async function expectNoSidewaysScroll(page: Page) {
 	expect(
 		await page.evaluate(
@@ -137,8 +144,7 @@ test('completes a scheduled match later, with item grades', async ({ page }) => 
 		{ status: 'scheduled', cards_green: null }
 	]);
 
-	await page.getByRole('link', { name: /HC Later H1/ }).click();
-	await expect(saveButton(page)).toBeEnabled();
+	await openEditFromList(page, /HC Later H1/);
 	await page.getByRole('radio', { name: 'Gespeeld' }).check();
 	await page.getByRole('button', { name: 'Geen kaarten' }).click();
 	await page.locator('summary', { hasText: 'Zelf' }).click();
@@ -177,8 +183,7 @@ test('completes a scheduled match later, with item grades', async ({ page }) => 
 	]);
 
 	// The server refuses going back to scheduled, and links the message to the field.
-	await page.getByRole('link', { name: /HC Later H1/ }).click();
-	await expect(saveButton(page)).toBeEnabled();
+	await openEditFromList(page, /HC Later H1/);
 	await page.getByRole('radio', { name: 'Gepland' }).check();
 	await page.getByLabel('Notities').fill('Blijft staan');
 	await saveButton(page).click();

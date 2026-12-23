@@ -91,6 +91,7 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/matches/bulk',
 			'/matches',
 			'/matches/new',
+			'/matches/dummy-value',
 			'/matches/dummy-value/edit'
 		]) {
 			expect(paths).toContain(wanted);

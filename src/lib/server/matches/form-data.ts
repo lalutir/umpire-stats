@@ -10,7 +10,7 @@ import type { AppDatabase } from '../db/client';
 import { getMatch, listGrades } from '../db/match-queries';
 import { competition, match, person, season, team, tournamentGrade } from '../db/schema';
 import { notDeleted } from '../db/soft-delete';
-import { latestRevision } from '../import/runs';
+import { latestRevision } from '../db/revisions';
 
 export interface Suggestions {
 	partners: string[];

@@ -11,7 +11,7 @@ import { amsterdamDate, seasonLabelForDate } from '../../time';
 import type { AppDatabase } from '../db/client';
 import { listGrades } from '../db/match-queries';
 import { createMatch, setGrade, updateMatch, type MatchPatch, type MatchRow } from '../db/matches';
-import type { DbTransaction } from '../db/revisions';
+import { latestRevision, type DbTransaction } from '../db/revisions';
 import { competition, match, person, team } from '../db/schema';
 import {
 	createPerson,
@@ -25,7 +25,6 @@ import {
 	NameIndex,
 	softDeleteTournamentGrade
 } from '../import/entities';
-import { latestRevision } from '../import/runs';
 
 /** A refusal that only the database can know about: which field, and the code of its text. */
 export class MatchFormError extends Error {

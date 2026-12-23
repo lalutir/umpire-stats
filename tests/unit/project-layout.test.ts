@@ -60,6 +60,7 @@ describe('folder layout', () => {
 		'src/routes/(app)/matches/+page.server.ts',
 		'src/routes/(app)/matches/new/+page.server.ts',
 		'src/routes/(app)/matches/[id]/edit/+page.server.ts',
+		'src/routes/(app)/matches/[id]/+page.server.ts',
 		'src/lib/server/import/excel/execute.ts',
 		'src/lib/server/import/excel/lifecycle.ts',
 		'src/lib/server/import/xlsx/zip.ts',

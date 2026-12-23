@@ -1,14 +1,14 @@
 // Match repository, the read side. Soft deleted rows are left out unless the caller passes
 // includeDeleted. A grade of a soft deleted match counts as deleted too, so statistics never see it.
 
-import { and, asc, count, desc, eq, ne, or, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, or, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import type { MatchScope } from '../../enums';
+import type { MatchScope, RevisionReason } from '../../enums';
 import { overallGrade } from '../../overall-grade';
 import type { AppDatabase } from './client';
 import type { GradeRow, MatchRow } from './matches';
-import type { Database } from './revisions';
-import { match, matchGrade, team } from './schema';
+import type { Database, MatchSnapshot } from './revisions';
+import { match, matchGrade, matchRevision, team } from './schema';
 import { notDeleted, visible, type ReadOptions } from './soft-delete';
 
 export interface MatchFilter extends ReadOptions {
@@ -164,30 +164,26 @@ export function listCardsMissing(db: AppDatabase, limit = 25, offset = 0): Cards
 		.all();
 }
 
-/** How many matches that are not scheduled the recent list shows. */
-export const RECENT_MATCHES = 20;
+/** One stored version of a match. */
+export interface Revision {
+	revisionNo: number;
+	createdAt: string;
+	reason: RevisionReason;
+	snapshot: MatchSnapshot;
+}
 
-/**
- * Every scheduled match (soonest first), then the most recent others (matches without a date last),
- * with the team names: what the match list links to the edit page.
- */
-export function listRecentMatches(db: AppDatabase): CardsMissingItem[] {
-	const home = alias(team, 'home_team');
-	const away = alias(team, 'away_team');
-	const select = () =>
-		db
-			.select({ match, homeName: home.name, awayName: away.name })
-			.from(match)
-			.leftJoin(home, eq(home.id, match.homeTeamId))
-			.leftJoin(away, eq(away.id, match.awayTeamId));
-	const scheduled = select()
-		.where(and(notDeleted(match), eq(match.status, 'scheduled')))
-		.orderBy(asc(match.matchDate), asc(match.createdAt), asc(match.id))
-		.all();
-	const others = select()
-		.where(and(notDeleted(match), ne(match.status, 'scheduled')))
-		.orderBy(desc(match.matchDate), desc(match.createdAt), desc(match.id))
-		.limit(RECENT_MATCHES)
-		.all();
-	return [...scheduled, ...others];
+/** Every revision of a match, newest first. Also for a soft deleted match. */
+export function listRevisions(db: AppDatabase, matchId: string): Revision[] {
+	return db
+		.select()
+		.from(matchRevision)
+		.where(eq(matchRevision.matchId, matchId))
+		.orderBy(desc(matchRevision.revisionNo))
+		.all()
+		.map((row) => ({
+			revisionNo: row.revisionNo,
+			createdAt: row.createdAt,
+			reason: row.reason as RevisionReason,
+			snapshot: JSON.parse(row.snapshotJson) as MatchSnapshot
+		}));
 }
