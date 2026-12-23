@@ -503,3 +503,113 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false (ledger). Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/excel-importer` (gitignored). Base commit: `f866b6c83272ca86d491d321d85aeb1ce4c55734`.
 <!-- implement:run:excel-importer:end -->
+
+<!-- implement:run:new-match-flow:start -->
+### Fast phone-first "new match" flow with optional grades and later completion (new-match-flow)
+
+2026-12-23, branch `implement/new-match-flow`, base branch `main`, base commit `ba10dbea5895f522466605d23261e7c81c58e76b`.
+
+### Request
+
+> Build the "new match" flow, optimised for one-handed phone use right after a game and doable in under 30 seconds: Dutch UI, large touch targets, a single scrolling form with sensible defaults (current season, last used scope and discipline), fields for national vs international, date, competition, category, teams or countries, partner umpire (autocomplete with inline create), card counters with plus/minus buttons, optional score, notes, and a "save and add another" button. Grades are optional per source (self, partner, umpire coach, home team, away team): show them in a collapsible section, accept either the 1 to 10 grade directly or the feedback-form item scores with the item names from docs/FORMS.md (self and partner forms 4 items, coach 5 items, team forms 3 items, each scored 1 to 5 with the five option texts shown as the choices) with the 10-scale grade computed live as sum / (items x 5) x 10 and shown next to the inputs. For international matches, the grade is entered once per tournament, not per match. A grade can be added to an existing match later, since feedback often arrives days after the game, and a match can start as "scheduled" and be completed afterwards. Client-side generate the match UUID so a retry never duplicates. Validate on the server with the same schema, show errors next to the field, keep everything accessible (WCAG 2.2 AA). Add Playwright tests for the main path at a 390x844 viewport.
+
+### What was built
+
+Protected routes `/matches/new`, `/matches/[id]/edit` and `/matches` (scheduled and recent matches), with one Dutch form that creates a match or completes and grades it later. It takes optional per-source grades (direct or from form items) and one tournament grade per international tournament and season. The PDF importer now offers hand-entered matches as link candidates and marks a linked scheduled or cancelled one as played. No migration and no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.7): one native-POST `MatchForm` over the existing repository in one transaction; handles undated imports and NULL data.
+- Idiomatic, rejected: edit requires a date (invents dates on undated imports) and leaves the competition in the old season.
+- Robust, rejected: larger surface, importer refactor and unasked rules; only its date guard and a light conflict check are used.
+
+### How it works
+
+Start at `src/lib/match-form.ts`, then `src/lib/server/matches/save.ts`.
+
+- `match-form.ts` is the zod schema for browser and server; `feedback-items.ts` holds grade sources, items and the 10-scale arithmetic.
+- `saveNewMatch` and `saveEdit` run one immediate transaction through the match repository (revision per change). New rows have source `manual`; the season follows the date (1 August to 31 July).
+- Retry safety: the browser makes a UUID v7; a second post of the same id writes nothing and redirects to the edit page.
+- Edit writes only changed fields and leaves off-form columns alone. A stale revision that would change something is refused. Cards and score are NULL unless `played`.
+- `form-data.ts` supplies defaults (from the latest manual match), suggestions and stored values.
+- `import/execute.ts` offers a dated match only to forms of that date, and a manual match by date and teams or by kickoff.
+
+### Files
+
+From git: 19 tracked files modified (412 insertions, 41 deletions) and 17 new files, excluding the ignored `.claude/runs/`; nothing staged or committed. This entry is not in those counts.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/{match-form,feedback-items}.ts` | new | shared schema, grade items and arithmetic |
+| `src/lib/server/matches/{save,form-data}.ts` | new | writes; defaults and stored values |
+| `src/lib/components/{MatchForm,GradeSource,CardCounter}.svelte` | new | the form, grade entry, counters |
+| `src/routes/(app)/matches/{+page*,new/,[id]/edit/}` | new | list, create, edit |
+| `src/lib/server/db/match-queries.ts` | modified | `listRecentMatches`; `listGrades` takes a transaction |
+| `src/lib/server/import/{execute,runs,types}.ts`, `src/routes/(app)/import/[runId]/+page.svelte` | modified | linking PDFs to manual matches, column label |
+| `src/lib/i18n/nl.ts`, `src/app.css`, `src/lib/components/ErrorSummary.svelte`, `src/routes/(app)/{+layout,+page}.svelte` | modified | strings, global form styles, errors, nav and home link |
+| `README.md`, `docs/{ARCHITECTURE,DATA-MODEL,FORMS,IMPORT}.md` | modified | status and behaviour |
+| `tests/unit/match-form.test.ts`, `tests/integration/{match-save,match-routes}.test.ts`, `tests/e2e/new-match.spec.ts` | new | schema, saving, routes, main path at 390x844 |
+| `tests/integration/{import-pdf,route-enumeration}.test.ts`, `tests/unit/project-layout.test.ts`, `tests/e2e/import.spec.ts` | modified | link cases, new routes pinned, one scoped lookup |
+
+### How to run and test
+
+Last test run (run 3, after fix round 2), all exit 0:
+
+- `npm run lint`: clean. `npm run check`: 1090 files, 0 errors, 0 warnings.
+- `npm test`: 83 files, 1844 tests passed. `npm run build`: succeeds.
+- `npm run test:e2e`: 46 passed (Chromium, 390x844).
+- `npm run db:generate`: no schema changes. `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Small fixes from 390px and 320px screenshots; a closed grade section shows its grade |
+| Backend | senior-backend | no | Fixed: played back to scheduled kept cards and score; now NULL |
+| Data and migrations | database-designer | no | No change needed |
+| Security | security-review | no (sub-task step done inline) | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Duplication removed, no intended behaviour change |
+
+### Verification
+
+- Verified: the commands above. Test confidence: high (ledger).
+- NOT verified: a real phone, one-handed use and the 30-second target; iOS datalist; screen readers; Firefox and WebKit; Docker build and run; Linux; CI; coverage; a fresh `npm ci` after the final changes; no e2e or real-PDF check of the fix round 2 changes.
+- Layout at 320px: the build stage did not check it; the UI pass reviewed 320px screenshots; the final test stage lists visual layout and 320px as not verified.
+
+### Review
+
+Three rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer).
+
+- Round 1: 13 findings, 1 confirmed major, fixed: a later PDF import duplicated hand-entered matches.
+- Round 2: 14 findings, 3 confirmed major, fixed: a PDF-linked scheduled match stayed scheduled (two findings), and the link panel labelled manual matches as Excel matches.
+- Round 3: 15 findings, none confirmed. 12 minor and 3 nit remain open:
+  - Duplicates and linking: a manual class and a PDF class can become two competitions; an Excel link leaves a scheduled manual match scheduled; an Excel re-upload defaults to a duplicate of a manual match without grades.
+  - Data entry: the stale-edit message advises a reload that cannot work; resubmitting an id with changed fields drops the changes; a typed tournament grade does not follow a tournament change (two findings); typed grades are silently dropped on switching to Gepland or Internationaal.
+  - Code and copy: the home page still says match logging comes later; `latestRevision` is imported from the import module; new global form styles duplicate scoped ones; paths remain untested.
+  - Nits: stale `ExcelCandidate` names, `listRecentMatches` return type, card limit declared three times.
+- Open from round 1: grades cannot be removed, and clearing the tournament grade does nothing.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- International matches get no per-match grade, including Zelf; only the tournament grade. Existing per-match grades are kept.
+- Partner items are 4, as requested, although `docs/FORMS.md` gives the 2026/27 partner form one item; enter such a grade directly.
+- Only date and scope are required. Competition and teams are free text with suggestions.
+- "Last used" defaults come from the database, not browser storage. Grade and counter interaction needs JavaScript.
+- A dated match cannot have its date emptied, and a match with grades cannot go back to `scheduled`.
+
+### Honesty flags
+
+- Restarts 2 (ledger); three test runs. Debug attempts 0, degraded none, caveats none.
+- Ledger and git differ: the build file list omits `docs/IMPORT.md`, `import/{runs,types}.ts`, the import run page and `tests/e2e/import.spec.ts`; git has them. Its "one candidate filter" for the PDF importer predates the review fixes; git shows wider linking changes. Its environment note names branch `worktree-new-match-flow`; git shows `implement/new-match-flow`.
+- Needs owner awareness: the new POST actions write to permanent data, and no one has used the form on a phone.
+
+### Reproduce
+
+```
+/implement Build the "new match" flow, optimised for one-handed phone use right after a game and doable in under 30 seconds: Dutch UI, large touch targets, a single scrolling form with sensible defaults (current season, last used scope and discipline), fields for national vs international, date, competition, category, teams or countries, partner umpire (autocomplete with inline create), card counters with plus/minus buttons, optional score, notes, and a "save and add another" button. Grades are optional per source (self, partner, umpire coach, home team, away team): show them in a collapsible section, accept either the 1 to 10 grade directly or the feedback-form item scores with the item names from docs/FORMS.md (self and partner forms 4 items, coach 5 items, team forms 3 items, each scored 1 to 5 with the five option texts shown as the choices) with the 10-scale grade computed live as sum / (items x 5) x 10 and shown next to the inputs. For international matches, the grade is entered once per tournament, not per match. A grade can be added to an existing match later, since feedback often arrives days after the game, and a match can start as "scheduled" and be completed afterwards. Client-side generate the match UUID so a retry never duplicates. Validate on the server with the same schema, show errors next to the field, keep everything accessible (WCAG 2.2 AA). Add Playwright tests for the main path at a 390x844 viewport.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/new-match-flow` (gitignored). Base commit: `ba10dbea5895f522466605d23261e7c81c58e76b`.
+<!-- implement:run:new-match-flow:end -->

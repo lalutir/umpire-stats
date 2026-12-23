@@ -139,6 +139,8 @@ Rule for the importer: `Hal` at the start of the bracket means indoor, `veld` an
 
 ## What this means for the app
 
+- **Typing a form in by hand** (the match form): the items are self and partner 4, coach 5, home and away team 3, each scored 1 to 5, shown with the T3 option texts, and stored as `v2_1to5` with the item scores keyed by item code. The one-item T3 partner form and old 1 to 3 forms are entered as a grade on the 10 scale.
+
 - A form is a **submission**: author role, submitted time (when present), the item scores, the free text, and the original PDF (kept forever, hash-addressed). The hash is the idempotency key; the `(1)` copies are different files (the other side's form), not duplicates.
 - Several forms belong to one match: self, partner, coach, home team, away team. They are matched by (start datetime, home team, away team), which every PDF contains. In the sample this key grouped 258 forms into 90 matches, and no header field (class, poule, venue, address, result, people) differed between forms of one match. A match has between 1 and 5 forms.
 - Match facts come from the first form imported for a match; later forms confirm them (a mismatch is flagged).

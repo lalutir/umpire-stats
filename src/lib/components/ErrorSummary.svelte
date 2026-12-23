@@ -21,7 +21,7 @@
 	<div class="error-summary" tabindex="-1" bind:this={box} role="alert">
 		<h2>{nl.form.errorSummaryTitle}</h2>
 		<ul>
-			{#each problems as problem (problem.text)}
+			{#each problems as problem ((problem.field ?? '') + problem.text)}
 				<li>
 					{#if problem.field}
 						<a href={`#${problem.field}`}>{problem.text}</a>

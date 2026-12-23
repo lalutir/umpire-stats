@@ -31,6 +31,8 @@ One deployable app, one database file, no external services at runtime except th
 ```
 src/
   lib/
+    match-form.ts    the match form's zod schema, shared by browser and server
+    feedback-items.ts  grade sources, form items and the 10-scale arithmetic
     server/
       db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
                      matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts,
@@ -43,13 +45,15 @@ src/
                      pdf/ (extract, layout, forms, parse, normalise) for the feedback PDFs; xlsx/ (zip, read: bounded
                      reader for an uploaded workbook) and excel/ (grades, sheet, link, compare, plan, tournament,
                      ledger, execute, lifecycle, verify) for the owner's sheet; refassist.ts to come
+      matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
+                     (defaults, suggestions, values of a stored match)
       stats/         pure query/aggregation functions, one file per report
     i18n/nl.ts
     components/
   routes/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
-      matches/ (cards-missing, bulk) competitions/ teams/ venues/ stats/ settings/
+      matches/ (list, new, [id]/edit, cards-missing, bulk) competitions/ teams/ venues/ stats/ settings/
       import/ (PDF upload, excel/ upload, run page and report)
     api/             only what the PWA sync needs
   hooks.server.ts    init (config, migrations) and the default-deny handle

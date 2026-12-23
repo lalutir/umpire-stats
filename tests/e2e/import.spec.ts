@@ -71,7 +71,7 @@ test('uploads several files, previews, confirms, ignores a repeat and undoes', a
 	await expect(
 		page.getByRole('heading', { level: 3, name: new RegExp(`${home} – ${away}`) })
 	).toBeVisible();
-	await expect(page.getByText('Nieuwe wedstrijd', { exact: true })).toBeVisible();
+	await expect(page.getByRole('main').getByText('Nieuwe wedstrijd', { exact: true })).toBeVisible();
 	await expect(page.getByText('Kaarten onbekend')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Bevestigen en importeren' }).click();

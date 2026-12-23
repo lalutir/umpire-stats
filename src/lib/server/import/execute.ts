@@ -17,7 +17,7 @@
 // reported as failed.
 
 import { createHash } from 'node:crypto';
-import { and, eq, isNull, max } from 'drizzle-orm';
+import { and, eq, isNull, max, or } from 'drizzle-orm';
 import type { GradeSource } from '../../enums';
 import { cleanName, nameSimilarity, normalizeName } from '../../names';
 import {
@@ -230,12 +230,31 @@ function findExcelCandidates(
 	run: Run,
 	seasonId: string,
 	partnerId: string | null,
+	homeTeamId: string,
+	awayTeamId: string,
 	forms: Prepared[]
 ): ExcelCandidate[] {
+	const { kickoffAt, matchDate } = forms[0].n.match;
 	const rows = run.tx
 		.select()
 		.from(match)
-		.where(and(eq(match.seasonId, seasonId), isNull(match.kickoffAt), isNull(match.deletedAt)))
+		.where(
+			and(
+				eq(match.seasonId, seasonId),
+				or(
+					and(
+						isNull(match.kickoffAt),
+						// A match with a date of its own (entered by hand) is only offered for that
+						// date: linking fills the kickoff, which would move the match.
+						or(isNull(match.matchDate), eq(match.matchDate, matchDate))
+					),
+					// A hand-entered match linked to an earlier form has that kickoff but keeps its
+					// own team spellings, so the natural key can miss it: later forms can join it here.
+					and(eq(match.source, 'manual'), eq(match.kickoffAt, kickoffAt))
+				),
+				isNull(match.deletedAt)
+			)
+		)
 		.all();
 	const candidates: ExcelCandidate[] = [];
 	for (const row of rows) {
@@ -243,6 +262,14 @@ function findExcelCandidates(
 		let score = 0;
 		const partnerMatches = partnerId !== null && row.partnerId === partnerId;
 		if (partnerMatches) score += 3;
+		// A hand-entered match is also the same match by its start, or by its date and teams.
+		const sameFixture =
+			row.source === 'manual' &&
+			(row.kickoffAt === kickoffAt ||
+				(row.matchDate === matchDate &&
+					row.homeTeamId === homeTeamId &&
+					row.awayTeamId === awayTeamId));
+		if (sameFixture) score += 3;
 		const existing = liveGrades(run.tx, row.id);
 		const grades: ExcelCandidate['grades'] = [];
 		for (const form of forms) {
@@ -329,12 +356,21 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 		: null;
 	const venueId = facts.venueName ? findOrCreateVenue(tx, facts.venueName, facts.city, run.now) : null;
 	const partnerId = partnerName?.entityId ?? null;
+	const candidatesFor = () =>
+		findExcelCandidates(
+			run,
+			seasonId,
+			partnerId,
+			homeName.entityId!,
+			awayName.entityId!,
+			group
+		);
 
 	// 3. the match: linked by the owner, found by natural key, restored, or new
 	let existing: MatchRow | null = null;
 	const linkId = run.decisions.links[outcome.id];
 	if (linkId) {
-		const candidates = findExcelCandidates(run, seasonId, partnerId, group);
+		const candidates = candidatesFor();
 		// Candidates are computed against the same state as the preview; one that no longer
 		// qualifies (it changed since) cannot be chosen.
 		if (!candidates.some((candidate) => candidate.matchId === linkId)) {
@@ -378,7 +414,7 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 					outcome.target = 'existing';
 				}
 			} else {
-				outcome.candidates = findExcelCandidates(run, seasonId, partnerId, group);
+				outcome.candidates = candidatesFor();
 			}
 		}
 	}
@@ -410,6 +446,12 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 				patch[field] = value;
 				before[field] = null;
 			}
+		}
+		// A feedback form means the game was played: a hand-entered match that was still planned
+		// (or cancelled) is completed, and an undo puts its status back.
+		if (existing.source === 'manual' && existing.status !== 'played') {
+			patch.status = 'played';
+			before.status = existing.status;
 		}
 		if (existing.discipline !== null && facts.discipline && existing.discipline !== facts.discipline) {
 			outcome.warnings.push('discipline_differs');

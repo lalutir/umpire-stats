@@ -10,7 +10,7 @@ import type { ImportRowStatus, ImportRunStatus, ImportSource } from '../../enums
 import { AUDIT_ACTIONS, writeAudit } from '../auth/audit';
 import type { AppDatabase } from '../db/client';
 import { setGrade, softDeleteGrade, softDeleteMatch, updateMatch } from '../db/matches';
-import type { DbTransaction } from '../db/revisions';
+import type { Database, DbTransaction } from '../db/revisions';
 import { attachment, importRow, importRun, matchRevision } from '../db/schema';
 import { softDeleteAlias, softDeleteTournamentGrade } from './entities';
 import { executeImport } from './execute';
@@ -409,7 +409,7 @@ function opsOf(row: RowRow): Op[] {
 	return result.ops ?? [];
 }
 
-export function latestRevision(tx: DbTransaction, matchId: string): number {
+export function latestRevision(tx: Database, matchId: string): number {
 	return (
 		tx
 			.select({ latest: max(matchRevision.revisionNo) })

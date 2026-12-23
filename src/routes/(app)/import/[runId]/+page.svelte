@@ -237,7 +237,7 @@
 												<thead>
 													<tr>
 														<th scope="col">{nl.import.link.source}</th>
-														<th scope="col">{nl.import.link.inExcel}</th>
+														<th scope="col">{nl.import.link.inStored}</th>
 														<th scope="col">{nl.import.link.inForm}</th>
 														<th scope="col">{nl.import.link.result}</th>
 													</tr>

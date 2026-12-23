@@ -70,7 +70,7 @@ export interface GradeConflict {
 	decision: 'keep' | 'replace';
 }
 
-/** An existing match without a date (from the Excel sheet) that this group's forms may belong to. */
+/** An existing match (from the Excel sheet or entered by hand) that this group's forms may belong to. */
 export interface ExcelCandidate {
 	matchId: string;
 	seqInSeason: number | null;
