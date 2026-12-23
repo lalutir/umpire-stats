@@ -903,6 +903,204 @@ export const nl = {
 			given: 'Cijfer van collega',
 			last: 'Laatst samen'
 		},
+		views: {
+			label: 'Onderdelen van de statistieken',
+			overview: 'Overzicht',
+			development: 'Ontwikkeling',
+			feedback: 'Feedback',
+			matches: 'Wedstrijdbeeld',
+			people: 'Coaches',
+			international: 'Internationaal',
+			completeness: 'Compleetheid'
+		},
+		unnamed: 'Wedstrijd zonder teams',
+		date: 'Datum',
+		match: 'Wedstrijd',
+		share: 'Aandeel',
+		percent: '{value}%',
+		noNational: 'Er zijn geen landelijke wedstrijden in deze selectie.',
+		items: {
+			heading: 'Onderdelen van het formulier',
+			intro:
+				'Gemiddelde per onderdeel op de schaal tot 10, zodat formulieren met 1 tot 3 en 1 tot 5 punten samen kunnen.',
+			item: 'Onderdeel',
+			overallItem: 'Algeheel beeld',
+			caption: 'Onderdelen per beoordelaar',
+			chart: 'Elk nummer in de grafiek is een onderdeel:'
+		},
+		trend: {
+			heading: 'Verloop van de cijfers',
+			intro:
+				'De dunne lijn met punten is het cijfer, de dikke lijn het gemiddelde van de laatste 5.',
+			change: 'Vanaf {date} een formulier met 1 tot 5 punten in plaats van 1 tot 3.',
+			marker: 'Nieuwe schaal',
+			grade: 'Cijfer',
+			rolling: 'Gemiddelde van de laatste 5',
+			points: 'Verloop: {source}',
+			seasons: 'Per seizoen: {source}'
+		},
+		calibration: {
+			heading: 'Eigen oordeel vergeleken',
+			intro:
+				'Verschil tussen je eigen cijfer en dat van een ander, bij wedstrijden met beide. Een plus betekent dat je jezelf hoger beoordeelt.',
+			other: 'Vergeleken met',
+			gap: 'Verschil in cijfer',
+			items: 'Verschil per onderdeel: {source}',
+			caption: 'Eigen cijfer min dat van een ander'
+		},
+		progression: {
+			heading: 'Ontwikkeling per niveau',
+			group: 'Groep',
+			level: 'Niveau',
+			first: 'Eerste wedstrijd',
+			levels: 'Per niveau',
+			seasons: 'Wedstrijden per niveau per seizoen'
+		},
+		bests: {
+			heading: 'Persoonlijke records',
+			highest: 'Hoogste cijfer',
+			lowest: 'Laagste cijfer',
+			record: 'Record',
+			value: 'Waarde',
+			matches: 'Wedstrijden',
+			bestItem: 'Sterkste onderdeel',
+			weakestItem: 'Zwakste onderdeel',
+			grades: 'Cijfers',
+			items: 'Onderdelen',
+			runs: 'Langste reeks op niveau',
+			runIntro:
+				'Opeenvolgende wedstrijden waarin elk onderdeel minstens op het verwachte niveau is (zonder onderdelen: cijfer 6 of hoger). Een wedstrijd zonder cijfer breekt de reeks.',
+			from: 'Van',
+			to: 'Tot en met',
+			milestones: 'Mijlpalen',
+			milestone: 'Mijlpaal',
+			nth: 'Wedstrijd {number}',
+			noMilestone: 'Nog geen 50 wedstrijden met een datum.'
+		},
+		feedback: {
+			heading: 'Feedback',
+			search: 'Zoek in de tekst',
+			source: 'Van wie',
+			submit: 'Zoeken',
+			count: 'Opmerkingen:',
+			inMatches: 'Wedstrijden met deze opmerkingen:',
+			none: 'Geen opmerkingen gevonden.',
+			clearSearch: 'Wis de zoekopdracht',
+			list: 'Opmerkingen, nieuwste eerst',
+			by: 'door {name}',
+			undated: 'Zonder datum'
+		},
+		teamFeedback: {
+			heading: 'Cijfer van teams en de uitslag',
+			result: 'Uitslag voor het beoordelende team',
+			results: { won: 'Gewonnen', drawn: 'Gelijkgespeeld', lost: 'Verloren' }
+		},
+		character: {
+			heading: 'Doelpunten en wedstrijdbeeld',
+			goals: 'Doelpunten per wedstrijd:',
+			difference: 'Doelverschil',
+			differences: 'Wedstrijden per doelverschil',
+			outcome: 'Afloop',
+			outcomes: { home: 'Thuisploeg wint', draw: 'Gelijkspel', away: 'Uitploeg wint' },
+			outcomeCaption: 'Winst, gelijkspel en verlies',
+			highest: 'Meeste doelpunten',
+			score: 'Uitslag',
+			total: 'Doelpunten',
+			cards: 'Kaarten per doelverschil',
+			cardsAverage: 'Kaarten per wedstrijd'
+		},
+		venues: {
+			heading: 'Accommodaties',
+			venues: 'Per accommodatie',
+			venue: 'Accommodatie',
+			halls: 'Per hal of veld',
+			hall: 'Hal of veld'
+		},
+		rhythm: {
+			heading: 'Belasting en ritme',
+			months: 'Per maand',
+			month: 'Maand',
+			seasons: 'Per seizoen, veld en zaal',
+			busiest: 'Drukste dag',
+			day: 'Dag',
+			multi: 'Dagen met twee of meer wedstrijden:',
+			multiMatches: 'wedstrijden op die dagen:',
+			weekdays: 'Per weekdag',
+			weekday: 'Weekdag',
+			weekdayNames: [
+				'Maandag',
+				'Dinsdag',
+				'Woensdag',
+				'Donderdag',
+				'Vrijdag',
+				'Zaterdag',
+				'Zondag'
+			],
+			hours: 'Per aanvangsuur',
+			hour: 'Aanvangsuur',
+			hourValue: '{hour}:00',
+			gaps: 'Tijd tussen wedstrijden',
+			averageGap: 'Gemiddeld aantal dagen ertussen:',
+			longestGap: 'Langste pauze in dagen:'
+		},
+		rematches: {
+			heading: 'Opnieuw dezelfde teams',
+			teams: 'Teams die je drie keer of vaker floot',
+			pairs: 'Dezelfde twee teams twee keer of vaker',
+			pair: 'Teams',
+			noTeams: 'Nog geen team drie keer gefloten.',
+			noPairs: 'Nog geen twee teams vaker dan een keer samen.'
+		},
+		coaches: {
+			heading: 'Scheidsrechterscoaches',
+			coach: 'Coach',
+			average: 'Cijfer van coach',
+			gap: 'Eigen cijfer min coach'
+		},
+		colleague: {
+			title: 'Met {name}',
+			back: 'Alle collega’s',
+			together: 'Wedstrijden samen:',
+			self: 'Eigen cijfer',
+			given: 'Cijfer van collega',
+			cards: 'Kaarten',
+			perMatch: 'Kaarten per wedstrijd',
+			list: 'Wedstrijden samen',
+			empty: 'Geen wedstrijden samen met deze filters.'
+		},
+		completeness: {
+			heading: 'Compleetheid van de feedback',
+			intro:
+				'Internationale wedstrijden krijgen een cijfer per toernooi en tellen hier niet mee als ontbrekend.',
+			due: 'Landelijke wedstrijden:',
+			rates: 'Reactie per beoordelaar',
+			received: 'Ontvangen',
+			missing: 'Ontbreekt',
+			rate: 'Percentage',
+			todo: 'Nog in te vullen',
+			todoItem: 'Wat ontbreekt',
+			cards: 'Zonder kaarten',
+			teams: 'Zonder teams',
+			colleague: 'Zonder collega',
+			forms: 'Formulieren per wedstrijd',
+			count: 'Aantal',
+			yes: 'ja',
+			no: 'nee'
+		},
+		international: {
+			heading: 'Internationaal',
+			none: 'Er zijn geen internationale wedstrijden in deze selectie.',
+			total: 'Internationale wedstrijden:',
+			tournaments: 'Toernooien',
+			tournament: 'Toernooi',
+			grade: 'Toernooicijfer',
+			gradesChart: 'Toernooicijfers in de tijd',
+			countries: 'Wedstrijden per land',
+			country: 'Land',
+			competitions: 'Wedstrijden per competitie',
+			categories: 'Wedstrijden per categorie',
+			category: 'Categorie'
+		},
 		selection: {
 			notice: 'Selectie uit de statistieken.',
 			back: 'Terug naar de statistieken',

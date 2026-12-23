@@ -23,7 +23,7 @@
 		<a href={resolve('/matches')} aria-current={inMatches ? 'page' : undefined}>
 			{nl.nav.matches}
 		</a>
-		<a href={resolve('/stats')} aria-current={here === '/stats' ? 'page' : undefined}>
+		<a href={resolve('/stats')} aria-current={here.startsWith('/stats') ? 'page' : undefined}>
 			{nl.nav.stats}
 		</a>
 		<a href={resolve('/import')} aria-current={here.startsWith('/import') ? 'page' : undefined}>

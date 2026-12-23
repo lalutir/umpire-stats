@@ -1,7 +1,13 @@
 // The plain data the statistics work on. db/stats-facts.ts loads it; nothing in this folder reads
 // the database, so every statistic is a pure function over these.
 
-import type { Discipline, GradeSource, MatchScope, TournamentGradeSource } from '../../enums';
+import type {
+	Discipline,
+	FormVersion,
+	GradeSource,
+	MatchScope,
+	TournamentGradeSource
+} from '../../enums';
 
 /** One side of a match: a team, or a country in an international match. */
 export interface TeamRef {
@@ -9,6 +15,17 @@ export interface TeamRef {
 	name: string;
 	clubKey: string;
 	clubName: string;
+}
+
+/** One live grade of a match, with what its feedback form said when that is stored. */
+export interface GradeFact {
+	source: GradeSource;
+	score10: number;
+	formVersion?: FormVersion | null;
+	/** The stored item scores as parsed JSON: an object by item code, or an array in form order. */
+	itemScores?: unknown;
+	note?: string | null;
+	author?: string | null;
 }
 
 /** One live, played match with its live grades. */
@@ -19,6 +36,10 @@ export interface MatchFact {
 	scope: MatchScope;
 	discipline: Discipline | null;
 	date: string | null;
+	/** ISO 8601 UTC instant. */
+	kickoffAt?: string | null;
+	venue?: { key: string; name: string } | null;
+	hall?: string | null;
 	classLabel: string | null;
 	competitionName: string | null;
 	category: string | null;
@@ -28,7 +49,7 @@ export interface MatchFact {
 	awayScore: number | null;
 	cards: { green: number | null; yellow: number | null; red: number | null };
 	partner: { id: string; name: string } | null;
-	grades: { source: GradeSource; score10: number }[];
+	grades: GradeFact[];
 	/** The imported result had a bracketed score. */
 	shootout: boolean;
 }

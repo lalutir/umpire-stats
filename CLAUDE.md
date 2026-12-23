@@ -816,3 +816,110 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/statistics-part-1` (gitignored). Base commit: `1e7f658daabf31f0d635191a25173c9ac751e27f`.
 <!-- implement:run:statistics-part-1:end -->
+<!-- implement:run:statistics-part-2:start -->
+### Statistics section, part 2: statistics 7 to 21 (statistics-part-2)
+
+2026-12-23, branch `implement/statistics-part-2`, base branch `main`, base commit `d577c34658ce1b7580e86e6939a4b8d2142de01e`.
+
+### Request
+
+> Build the statistics section from docs/STATISTICS.md, part 2: statistics 7 to 21 (item scores with radar chart, grade trend with a marker at the form-version change, calibration gap, level progression, personal bests, searchable feedback log, team feedback versus result, goals and match character, venues, load and rhythm, teams meeting again, coaches, colleague detail page, feedback completeness worklist, international overview). Skip any the owner struck out in docs/STATISTICS.md. Same rules as part 1: pure functions, fixture tests with documented expected numbers, filters, coverage indicator, clickable numbers, accessible chart plus table.
+
+### What was built
+
+Statistics 7 to 21 on `/stats/[view]` pages and a colleague detail page at `/stats/colleagues/[id]`, with the global URL filters and links to the matching match list. Nothing in `docs/STATISTICS.md` is struck out, so all 15 are in scope. Calibration and personal bests are tables without charts. No migration and no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.3): pure modules on the part 1 fact pipeline, one dynamic view route plus colleague detail, shared predicates and link tests.
+- Idiomatic, rejected: repeats loader, filter and auth wiring across static sub-pages without extra coverage.
+- Robust, rejected: more structure than read-only statistics for one owner need.
+
+### How it works
+
+Start at `docs/STATISTICS.md`, then `src/routes/(app)/stats/[view]/+page.server.ts`.
+
+- `db/stats-facts.ts` loads the facts (now also notes and item JSON); `db/stats-selection.ts` is the loader shared by the three statistics routes.
+- One pure module per statistic in `src/lib/server/stats/`; `stats/filters.ts` holds the predicates that the drill-down also uses.
+- `stats-query.ts` adds the new drill and `HAS` values; section components call `statLink` with a drill object.
+- `RadarChart.svelte` and `TrendChart.svelte` are SVG; each view has a section component in `components/stats/`.
+
+### Files
+
+From git, before this entry: 24 tracked files modified (1330 insertions, 202 deletions) and 54 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/stats/*.ts` (15 new; `common`, `filters`, `types` modified) | new, modified | aggregations and predicates |
+| `src/lib/server/db/{stats-facts,stats-selection}.ts` | modified, new | fact loading |
+| `src/routes/(app)/stats/{[view],colleagues/[id]}/` | new | view and colleague pages |
+| `src/routes/(app)/stats/{+page*}`, `(app)/+layout.svelte` | modified | navigation, shared loader |
+| `src/lib/components/{RadarChart,TrendChart}.svelte`, `components/stats/*` (17 new) | new, modified | charts, sections, filters, jump menu |
+| `src/lib/{stats-query,format}.ts`, `i18n/nl.ts`, `components/StatTable.svelte` | modified | query keys, formatting, Dutch strings |
+| `README.md`, `docs/{ARCHITECTURE,STATISTICS}.md` | modified | status, layout, definitions |
+| `tests/unit/stats-*.test.ts` (15 new, 2 modified), `tests/{integration,e2e,helpers}/*`, `tests/unit/project-layout.test.ts` | new, modified | fixtures, link equality, routes, 390px e2e |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1), all exit 0:
+
+- `npm run lint`: clean. `npm run check`: 1198 files, 0 errors, 0 warnings.
+- `npm test`: 111 files, 2121 tests passed. `npm run build`: succeeds.
+- `npm run test:e2e`: 50 passed (Chromium). `npm run db:generate`: no schema changes.
+- `npm audit --omit=dev --audit-level=high`: 0 vulnerabilities.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Small fixes from 390px screenshots with seeded data |
+| Backend | senior-backend | no (generic guide, checks by hand, scripts not run) | No change |
+| Data and migrations | database-designer | no | No change; no new index warranted |
+| Security | security-review | no (inline, no sub-tasks) | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Duplication removed, no intended behaviour change |
+
+### Verification
+
+- Verified: the commands above. Test confidence: high (ledger).
+- NOT verified: real data, a real phone, screen readers, browsers other than Chromium, use without JavaScript, visual layout (test stage), performance, a fresh `npm ci`, Docker, Linux, CI, coverage.
+- No dedicated test for the jump menu or the clear-search link. The assumption that Excel item lists are in form order is unchecked against a real sheet.
+- The build stage's screenshots used sparse data; the people, feedback, international and colleague views had no visual review there.
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer).
+
+- Round 1: 17 findings, 2 confirmed major (F1, F15: the trend season average linked to more matches than it counted, including undated ones), followed by fix round 1.
+- Round 2: 16 findings, none confirmed. Open minor:
+  - A sorted item table can throw after a filter change removes a source column.
+  - Coverage gaps against the requested rules: personal bests show only date coverage; the cards-by-goal-difference coverage disappears when no match qualifies; the tournament table silently drops matches without a competition.
+  - The average gap between matches is shown without n.
+  - The tournament grade chart omits the newest tournaments after ten.
+  - Code: stale `stats-links.ts` header, feedback search keys parsed in the route, duplicated select and link CSS.
+- Open nits: radar legend can list a source with no plotted value, radar outline skips missing values, rebuilt newest-first order in `completeness.ts`, duplicated mean helpers, optional fact fields the loader always sets.
+- Open from round 1 and not relisted in round 2: type casts on `resolve`, the view name `people` does not match its content, `filters.ts` also holds domain derivations.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Item scores from 1-3 and 1-5 forms are combined on the 10 scale, never raw.
+- The "at or above 3" streak means every present grade and item at the template's expected level; a grade without items needs 6.0; an ungraded match breaks it.
+- One PR for all 15. "Class level" is the class group and level as parsed in part 1.
+- The feedback log covers grade notes from all five sources, not match notes. Feedback comments and coach names are third-party text, rendered escaped; the search text is in the query string.
+- The match list's back link returns to `/stats`, not to the originating view.
+
+### Honesty flags
+
+- Restarts 1 (ledger); two test runs. Debug attempts 0, degraded none, caveats none.
+- Ledger and git differ: the build file list omits `components/stats/JumpMenu.svelte`; git has it. Git is trusted.
+- Some requested rules are only partly met (coverage lines and n, see Review).
+
+### Reproduce
+
+```
+/implement Build the statistics section from docs/STATISTICS.md, part 2: statistics 7 to 21 (item scores with radar chart, grade trend with a marker at the form-version change, calibration gap, level progression, personal bests, searchable feedback log, team feedback versus result, goals and match character, venues, load and rhythm, teams meeting again, coaches, colleague detail page, feedback completeness worklist, international overview). Skip any the owner struck out in docs/STATISTICS.md. Same rules as part 1: pure functions, fixture tests with documented expected numbers, filters, coverage indicator, clickable numbers, accessible chart plus table.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/statistics-part-2` (gitignored). Base commit: `d577c34658ce1b7580e86e6939a4b8d2142de01e`.
+<!-- implement:run:statistics-part-2:end -->

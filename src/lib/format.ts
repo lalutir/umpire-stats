@@ -19,6 +19,17 @@ export function formatAverage(value: number): string {
 	return average.format(value);
 }
 
+const gap = new Intl.NumberFormat('nl-NL', {
+	minimumFractionDigits: 1,
+	maximumFractionDigits: 1,
+	signDisplay: 'exceptZero'
+});
+
+/** A difference between two averages, with its sign. */
+export function formatGap(value: number): string {
+	return gap.format(value);
+}
+
 /** A stored YYYY-MM-DD date as DD-MM-YYYY. */
 export function formatDate(date: string): string {
 	return date.split('-').reverse().join('-');

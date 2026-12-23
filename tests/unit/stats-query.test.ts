@@ -75,3 +75,57 @@ describe('parseDrill', () => {
 		).toEqual({});
 	});
 });
+
+describe('parseDrill: the keys of statistics 7 to 21', () => {
+	const drill: Drill = {
+		dscope: 'international',
+		item: 'algeheel_beeld',
+		pair: 'away_team',
+		result: 'drawn',
+		diff: 0,
+		outcome: 'draw',
+		month: '2025-12',
+		day: '2025-12-07',
+		days: 'multi',
+		weekday: 7,
+		hour: 0,
+		venue: 'sportcentrum',
+		hall: 'hal x2',
+		vs1: 'c:belgie',
+		vs2: 'c:nederland',
+		coach: 'carla proef',
+		cat: 'unknown',
+		missing: 'colleague',
+		nq: 'positie & "fluit"',
+		nsrc: 'home_team',
+		overall: '7.8500',
+		rfrom: `2025-09-01~${uuidv7()}`,
+		rto: `2025-09-30~${uuidv7()}`
+	};
+
+	it('round-trips every key', () => {
+		expect(parseDrill(params(drillSearch({}, drill)))).toEqual(drill);
+		for (const has of [
+			'items',
+			'date',
+			'trend',
+			'kickoff',
+			'venue',
+			'note',
+			'bothteams'
+		] as const) {
+			expect(parseDrill(params(drillSearch({}, { has })))).toEqual({ has });
+		}
+	});
+
+	it('drops invalid values', () => {
+		expect(
+			parseDrill(
+				params(
+					'dscope=x&item=x&pair=self&result=x&diff=-1&outcome=x&month=2025-13&day=2025-02-30' +
+						'&days=1&weekday=8&hour=24&missing=x&nsrc=other&overall=8&rfrom=2025-09-01&rto=x~y'
+				)
+			)
+		).toEqual({});
+	});
+});

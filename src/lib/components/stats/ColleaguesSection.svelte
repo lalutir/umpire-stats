@@ -4,7 +4,7 @@
 	import { nl } from '$lib/i18n/nl';
 	import type { colleagueStats } from '$lib/server/stats/colleagues';
 	import { colleagueLinks } from '$lib/stats-links';
-	import type { StatsFilter } from '$lib/stats-query';
+	import { statsSearch, type StatsFilter } from '$lib/stats-query';
 	import { countCell, dateCell, meanCell, rankCell, textCell } from './cells';
 	import Coverage from './Coverage.svelte';
 
@@ -19,7 +19,10 @@
 				key: row.key,
 				cells: [
 					rankCell(row),
-					textCell(row.name),
+					{
+						...textCell(row.name),
+						colleague: { id: row.key, query: statsSearch(filter) }
+					},
 					countCell(row.count, links.count),
 					meanCell(row.average, links.average),
 					meanCell(row.given, links.given),

@@ -107,3 +107,36 @@ export function classGroups(facts: readonly MatchFact[]) {
 		compareClassGroups(a.key, b.key)
 	);
 }
+
+/**
+ * The mean over matches of the mean of the values each match holds, so `n` counts matches, which is
+ * what the list behind the number shows. A match without values is left out.
+ */
+export function meanPerMatch(
+	facts: readonly MatchFact[],
+	values: (fact: MatchFact) => number[]
+): Mean {
+	return mean(
+		facts.flatMap((fact) => {
+			const value = mean(values(fact)).value;
+			return value === null ? [] : [value];
+		})
+	);
+}
+
+/** The matches with a date, oldest first; matches of one day in id order. */
+export function inDateOrder(facts: readonly MatchFact[]): (MatchFact & { date: string })[] {
+	return facts
+		.filter((fact): fact is MatchFact & { date: string } => fact.date !== null)
+		.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+
+/** Newest first, matches without a date last; matches of one day in reverse id order. */
+export const newestFirst = (a: MatchFact, b: MatchFact) =>
+	(b.date ?? '').localeCompare(a.date ?? '') || b.id.localeCompare(a.id);
+
+/** 'Home - Away', or what else is known; null without a team or competition. */
+export function matchName(fact: MatchFact): string | null {
+	const teams = [fact.home?.name, fact.away?.name].filter(Boolean).join(' - ');
+	return teams || fact.competitionName || fact.classLabel;
+}

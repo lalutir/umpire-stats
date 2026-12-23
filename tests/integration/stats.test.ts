@@ -7,13 +7,18 @@ import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { load as listLoad } from '../../src/routes/(app)/matches/+page.server';
 import { load as statsLoad } from '../../src/routes/(app)/stats/+page.server';
+import { load as colleagueLoad } from '../../src/routes/(app)/stats/colleagues/[id]/+page.server';
+import ColleaguePage from '../../src/routes/(app)/stats/colleagues/[id]/+page.svelte';
+import { load as viewLoad } from '../../src/routes/(app)/stats/[view]/+page.server';
+import ViewPage from '../../src/routes/(app)/stats/[view]/+page.svelte';
 import StatsPage from '../../src/routes/(app)/stats/+page.svelte';
 import { createAuthContext, setAuthContext } from '../../src/lib/server/auth/context';
 import {
 	createMatch,
 	setGrade,
 	softDeleteGrade,
-	softDeleteMatch
+	softDeleteMatch,
+	updateMatch
 } from '../../src/lib/server/db/matches';
 import { loadStatsFacts } from '../../src/lib/server/db/stats-facts';
 import { cardStats } from '../../src/lib/server/stats/cards';
@@ -24,6 +29,21 @@ import { gradeStats } from '../../src/lib/server/stats/grades';
 import { scorelineStats } from '../../src/lib/server/stats/scorelines';
 import { teamStats } from '../../src/lib/server/stats/teams';
 import type { MatchFact, TournamentFact } from '../../src/lib/server/stats/types';
+import { bestsStats } from '../../src/lib/server/stats/bests';
+import { calibrationStats } from '../../src/lib/server/stats/calibration';
+import { coachStats } from '../../src/lib/server/stats/coaches';
+import { colleagueDetail } from '../../src/lib/server/stats/colleague-detail';
+import { completenessStats } from '../../src/lib/server/stats/completeness';
+import { feedbackStats } from '../../src/lib/server/stats/feedback';
+import { internationalStats } from '../../src/lib/server/stats/international';
+import { itemStats } from '../../src/lib/server/stats/items';
+import { matchCharacterStats } from '../../src/lib/server/stats/match-character';
+import { progressionStats } from '../../src/lib/server/stats/progression';
+import { rematchStats } from '../../src/lib/server/stats/rematches';
+import { rhythmStats } from '../../src/lib/server/stats/rhythm';
+import { teamFeedbackStats } from '../../src/lib/server/stats/team-feedback';
+import { trendStats } from '../../src/lib/server/stats/trend';
+import { venueStats } from '../../src/lib/server/stats/venues';
 import { GRADE_SOURCES } from '../../src/lib/enums';
 import {
 	cardLinks,
@@ -443,47 +463,57 @@ const section = (html: string, id: string) =>
 
 /** Every link to the match list, with what it shows. */
 function listLinks(html: string) {
-	return [...html.matchAll(/<a\b[^>]*?href="[^"]*?matches\?([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map(
-		([, query, content]) => ({ query: query.replaceAll('&amp;', '&'), text: textOf(content) })
-	);
+	const links = html.matchAll(/<a\b[^>]*?href="([^"]*?)matches\?([^"]*)"[^>]*>([\s\S]*?)<\/a>/g);
+	// '/stats/matches?...' is a statistics page, not the match list.
+	return [...links]
+		.filter(([, before]) => !before.endsWith('stats/'))
+		.map(([, , query, content]) => ({
+			query: query.replaceAll('&amp;', '&'),
+			text: textOf(content)
+		}));
+}
+
+/** Every link shows the number of matches, or the sum or average, of exactly its own list. */
+function expectLinksToHold(links: ReturnType<typeof listLinks>) {
+	const facts = loadStatsFacts(t.db).matches;
+	for (const link of links) {
+		const found = listed(link.query);
+		const behind = facts.filter((match) => found.includes(match.id));
+		const drill = new URLSearchParams(link.query);
+		const colour = drill.get('cards');
+		const mean = /\(n=(\d+)\)$/.exec(link.text);
+		if (colour === 'green' || colour === 'yellow' || colour === 'red' || colour === 'any') {
+			const sum = behind.reduce(
+				(total, match) =>
+					total +
+					(colour === 'any'
+						? match.cards.green! + match.cards.yellow! + match.cards.red!
+						: match.cards[colour]!),
+				0
+			);
+			expect(String(sum), link.query).toBe(link.text);
+		} else if (drill.has('maxcards')) {
+			expect(drill.get('maxcards'), link.query).toBe(link.text);
+			expect(found.length, link.query).toBeGreaterThan(0);
+		} else if (mean) {
+			expect(found.length, link.query).toBe(Number(mean[1]));
+		} else if (/^\d+$/.test(link.text)) {
+			expect(found.length, link.query).toBe(Number(link.text));
+		} else {
+			// An average or a tournament grade: there are matches behind it.
+			expect(link.text, link.query).toMatch(/^\d+,\d+$/);
+			expect(found.length, link.query).toBeGreaterThan(0);
+		}
+	}
 }
 
 describe('the rendered statistics page', () => {
 	it.each(['', 'club=1', 'scope=national', 'from=2025-10-01'])(
 		'shows at every link the number its match list holds (query "%s")',
 		(query) => {
-			const facts = loadStatsFacts(t.db).matches;
 			const links = listLinks(renderStats(query));
 			expect(links.length).toBeGreaterThan(20);
-			for (const link of links) {
-				const found = listed(link.query);
-				const behind = facts.filter((match) => found.includes(match.id));
-				const drill = new URLSearchParams(link.query);
-				const colour = drill.get('cards');
-				const mean = /\(n=(\d+)\)$/.exec(link.text);
-				if (colour === 'green' || colour === 'yellow' || colour === 'red' || colour === 'any') {
-					const sum = behind.reduce(
-						(total, match) =>
-							total +
-							(colour === 'any'
-								? match.cards.green! + match.cards.yellow! + match.cards.red!
-								: match.cards[colour]!),
-						0
-					);
-					expect(String(sum), link.query).toBe(link.text);
-				} else if (drill.has('maxcards')) {
-					expect(drill.get('maxcards'), link.query).toBe(link.text);
-					expect(found.length, link.query).toBeGreaterThan(0);
-				} else if (mean) {
-					expect(found.length, link.query).toBe(Number(mean[1]));
-				} else if (/^\d+$/.test(link.text)) {
-					expect(found.length, link.query).toBe(Number(link.text));
-				} else {
-					// An average or a tournament grade: there are matches behind it.
-					expect(link.text, link.query).toMatch(/^\d+,\d+$/);
-					expect(found.length, link.query).toBeGreaterThan(0);
-				}
-			}
+			expectLinksToHold(links);
 		}
 	);
 
@@ -515,5 +545,281 @@ describe('the rendered statistics page', () => {
 		const html = renderStats('from=2030-01-01');
 		expect(textOf(html)).toContain('Geen gefloten wedstrijden met deze filters.');
 		expect(html).not.toContain('<section');
+	});
+});
+
+const VIEWS = [
+	'development',
+	'feedback',
+	'matches',
+	'people',
+	'international',
+	'completeness'
+] as const;
+
+/** Gives the seeded matches what statistics 7 to 21 read: places, times, items, notes, coaches. */
+function enrich() {
+	const venueId = rawInsert(t.sqlite, 'venue', { name: 'Proefpark' });
+	updateMatch(t.db, ids.a, {
+		venueId,
+		hallOrPitch: 'Veld 1',
+		kickoffAt: '2025-09-06T12:00:00.000Z'
+	});
+	updateMatch(t.db, ids.b, { venueId });
+	setGrade(t.db, ids.a, {
+		source: 'self',
+		score10: 8,
+		formVersion: 'v2_1to5',
+		itemScores: { wedstrijdmanagement: 4, persoonlijkheid: 4, samenwerken: 4 }
+	});
+	setGrade(t.db, ids.a, {
+		source: 'coach',
+		score10: 6.67,
+		formVersion: 'v1_1to3',
+		itemScores: [2, 2, 2, 2, 2],
+		authorName: 'Carla Proef',
+		note: '<b>Goede positie</b>'
+	});
+	setGrade(t.db, ids.b, {
+		source: 'home_team',
+		score10: 8,
+		formVersion: 'v2_1to5',
+		itemScores: [4, 4, 4],
+		note: 'Rustig gefloten'
+	});
+	// The same two teams again, on the same day as a, and a third match for HC Alfa H1.
+	const again = createMatch(t.db, {
+		seasonId: refs.season1,
+		scope: 'national',
+		status: 'played',
+		matchDate: '2025-09-06',
+		homeTeamId: refs.beta,
+		awayTeamId: refs.alfa,
+		partnerId: refs.anna
+	}).id;
+	// Graded but undated, as an Excel import leaves it: no part of the trend or its season average.
+	const undated = createMatch(t.db, {
+		seasonId: refs.season1,
+		scope: 'national',
+		status: 'played',
+		partnerId: refs.anna
+	}).id;
+	setGrade(t.db, undated, { source: 'self', score10: 5 });
+	return { again };
+}
+
+function renderView(view: string, query = '') {
+	const path = `/stats/${view}?${query}`;
+	const { event } = fakeEvent({ path, locals: OWNER });
+	Object.assign(event, { params: { view } });
+	const data = (viewLoad as (event: never) => unknown)(event as never);
+	const { body } = render(ViewPage, {
+		props: { data } as never,
+		context: new Map([['__request__', { page: { url: new URL(path, 'http://localhost') } }]])
+	});
+	return body.replace(/<!--.*?-->/g, '');
+}
+
+function renderColleague(id: string, query = '', locals: App.Locals = OWNER) {
+	const path = `/stats/colleagues/${id}?${query}`;
+	const { event } = fakeEvent({ path, locals });
+	Object.assign(event, { params: { id } });
+	const data = (colleagueLoad as (event: never) => unknown)(event as never);
+	const { body } = render(ColleaguePage, {
+		props: { data } as never,
+		context: new Map([['__request__', { page: { url: new URL(path, 'http://localhost') } }]])
+	});
+	return body.replace(/<!--.*?-->/g, '');
+}
+
+function thrownBy(run: () => unknown): unknown {
+	try {
+		run();
+	} catch (error) {
+		return error;
+	}
+	throw new Error('expected a throw');
+}
+
+describe('statistics 7 to 21', () => {
+	it.each(['', 'scope=national', 'from=2025-10-01', 'class=O14&discipline=outdoor'])(
+		'every linked number on every page lists exactly its matches (query "%s")',
+		(query) => {
+			enrich();
+			const links = [
+				...VIEWS.flatMap((view) => listLinks(renderView(view, query))),
+				...listLinks(renderColleague(refs.anna, query))
+			];
+			expect(links.length).toBeGreaterThan(40);
+			expectLinksToHold(links);
+		}
+	);
+
+	it('lists the matches behind the new keys by id', () => {
+		const { again } = enrich();
+		const list = (drill: Drill) => listed(statLink({}, drill));
+		expect(list({ item: 'wedstrijdmanagement', source: 'self' })).toEqual([ids.a]);
+		expect(list({ pair: 'coach' })).toEqual([ids.a]);
+		expect(list({ result: 'won' })).toEqual([ids.b]);
+		expect(list({ coach: 'carla proef' })).toEqual([ids.a]);
+		expect(list({ nq: 'positie' })).toEqual([ids.a]);
+		expect(list({ days: 'multi' })).toEqual(sorted([ids.a, again]));
+		expect(list({ hour: 14 })).toEqual([ids.a]);
+		expect(list({ venue: 'proefpark', hall: 'veld 1' })).toEqual([ids.a]);
+		expect(list({ vs1: refs.alfa, vs2: refs.beta })).toEqual(sorted([ids.a, again]));
+		expect(list({ cat: 'men' })).toEqual([ids.d]);
+		expect(list({ dscope: 'national', missing: 'self' })).toEqual(sorted([ids.c, again]));
+		expect(list({ missing: 'colleague' })).toEqual(sorted([ids.c, ids.d]));
+	});
+
+	it('leaves deleted matches and grades and matches that were not played out', () => {
+		enrich();
+		const all = () => {
+			const { matches, tournaments } = loadStatsFacts(t.db);
+			return JSON.stringify([
+				itemStats(matches),
+				trendStats(matches),
+				calibrationStats(matches),
+				progressionStats(matches),
+				bestsStats(matches),
+				feedbackStats(matches),
+				teamFeedbackStats(matches),
+				matchCharacterStats(matches),
+				venueStats(matches),
+				rhythmStats(matches),
+				rematchStats(matches),
+				coachStats(matches),
+				colleagueDetail(matches, refs.anna),
+				completenessStats(matches),
+				internationalStats(matches, tournaments)
+			]);
+		};
+		const before = all();
+		const extra = {
+			seasonId: refs.season1,
+			scope: 'national' as const,
+			matchDate: '2025-09-06',
+			homeTeamId: refs.alfa,
+			awayTeamId: refs.beta,
+			homeScore: 9,
+			awayScore: 0,
+			partnerId: refs.anna,
+			cardsGreen: 5,
+			cardsYellow: 5,
+			cardsRed: 5
+		};
+		const deleted = createMatch(t.db, { ...extra, status: 'played' }).id;
+		setGrade(t.db, deleted, { source: 'coach', score10: 1, note: 'weg', authorName: 'Weg' });
+		softDeleteMatch(t.db, deleted);
+		for (const status of ['scheduled', 'cancelled'] as const) {
+			const id = createMatch(t.db, { ...extra, status }).id;
+			setGrade(t.db, id, { source: 'self', score10: 1, note: 'niet gespeeld' });
+		}
+		setGrade(t.db, ids.b, { source: 'partner', score10: 1, note: 'ingetrokken' });
+		softDeleteGrade(t.db, ids.b, 'partner');
+		expect(all()).toBe(before);
+	});
+
+	it('loads the place, the time and what the forms said', () => {
+		enrich();
+		const found = loadStatsFacts(t.db).matches.find((match) => match.id === ids.a)!;
+		expect(found).toMatchObject({
+			kickoffAt: '2025-09-06T12:00:00.000Z',
+			venue: { key: 'proefpark', name: 'Proefpark' },
+			hall: 'Veld 1'
+		});
+		expect(found.grades.find((grade) => grade.source === 'coach')).toMatchObject({
+			formVersion: 'v1_1to3',
+			itemScores: [2, 2, 2, 2, 2],
+			author: 'Carla Proef',
+			note: '<b>Goede positie</b>'
+		});
+	});
+
+	it('draws every chart next to a table, without inline styles', () => {
+		enrich();
+		for (const view of VIEWS) {
+			const html = renderView(view);
+			expect(html, view).not.toMatch(/\sstyle="/);
+			for (const [part] of html.matchAll(/<section [\s\S]*?<\/section>/g)) {
+				if (part.includes('<svg')) expect(part, view).toContain('<table');
+			}
+		}
+		const development = renderView('development');
+		expect(textOf(section(development, 'items'))).toContain('Positionering');
+		expect(textOf(section(development, 'trend'))).toContain('Gebaseerd op 2 van 6 wedstrijden.');
+	});
+
+	it('keeps every link inside the season, discipline, scope and end date filters', () => {
+		enrich();
+		for (const query of [
+			`season=${refs.season1}`,
+			'discipline=outdoor',
+			'scope=international',
+			'to=2025-09-30'
+		]) {
+			const inside = selectMatches(
+				loadStatsFacts(t.db).matches,
+				parseStatsFilter(new URLSearchParams(query))
+			).map((match) => match.id);
+			const links = [
+				...VIEWS.flatMap((view) => listLinks(renderView(view, query))),
+				...listLinks(renderColleague(refs.anna, query))
+			];
+			expect(links.length, query).toBeGreaterThan(0);
+			expectLinksToHold(links);
+			for (const link of links) {
+				expect(
+					listed(link.query).filter((id) => !inside.includes(id)),
+					link.query
+				).toEqual([]);
+			}
+		}
+	});
+
+	it('draws the radar and the trend, and marks the form change only when both scales occur', () => {
+		const { again } = enrich();
+		const before = renderView('development');
+		for (const id of ['items', 'trend']) {
+			expect(section(before, id), id).toContain('<svg');
+			expect(section(before, id), id).toContain('<table');
+		}
+		expect(section(before, 'trend')).not.toContain('class="marker');
+		setGrade(t.db, again, { source: 'coach', score10: 8, formVersion: 'v2_1to5' });
+		expect(section(renderView('development'), 'trend')).toContain('class="marker');
+	});
+
+	it('searches the feedback, keeps the search in the form and escapes the comments', () => {
+		enrich();
+		const all = renderView('feedback');
+		expect(all).toContain('&lt;b>Goede positie');
+		expect(all).not.toContain('<b>Goede');
+		expect(textOf(all)).toContain('Rustig gefloten');
+		const found = renderView('feedback', 'q=positie&source=coach');
+		expect(textOf(found)).not.toContain('Rustig gefloten');
+		expect(found).toContain('value="positie"');
+		expect(found).toMatch(/<input type="hidden" name="q" value="positie"/);
+		expect(textOf(renderView('feedback', 'source=self'))).toContain('Geen opmerkingen gevonden.');
+	});
+
+	it('applies the filters and says when they select nothing', () => {
+		enrich();
+		for (const view of VIEWS) {
+			const html = renderView(view, 'from=2030-01-01');
+			expect(textOf(html), view).toContain('Geen gefloten wedstrijden met deze filters.');
+			expect(html, view).not.toContain('<section');
+		}
+		expect(textOf(renderColleague(refs.anna, 'from=2030-01-01'))).toContain(
+			'Geen wedstrijden samen met deze filters.'
+		);
+	});
+
+	it('answers 404 for an unknown page or colleague and redirects without the owner', () => {
+		expect(thrownBy(() => renderView('nonsense'))).toMatchObject({ status: 404 });
+		expect(thrownBy(() => renderColleague('nobody'))).toMatchObject({ status: 404 });
+		expect(thrownBy(() => renderColleague(uuidv7()))).toMatchObject({ status: 404 });
+		const anonymous: App.Locals = { level: 'anonymous', user: null, session: null };
+		expect(isRedirect(thrownBy(() => renderColleague(refs.anna, '', anonymous)))).toBe(true);
+		expect(isRedirect(thrownBy(() => call(viewLoad, '/stats/matches', anonymous)))).toBe(true);
 	});
 });
