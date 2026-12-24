@@ -138,14 +138,48 @@ Then actually run the restore drill and write the date in `docs/DEPLOYMENT.md`.
 /implement --specialists=security,ui-ux,devops Review the whole application against docs/SECURITY.md and its hardening checklist. Fix what is wrong and add a test for each fix: headers and CSP, cookie flags, route enumeration, rate limits behind Caddy, dependency audit, Docker image (user, capabilities, read-only filesystem), error pages that leak nothing, noindex everywhere, and Dutch copy and accessibility of the login, TOTP and main match flows. Report anything that cannot be verified without the real server instead of claiming it is fine.
 ```
 
-## 14. Ideas for later (each is one `/implement`)
+## 14. Fully Dutch application (first, so later features follow the rule)
+
+```
+/implement --gate-plan Make the application fully Dutch for the person using it, while all code, identifiers, database names, comments, commit messages and docs stay English. Audit every page and every path that can produce text or a name the user sees: strings not yet in src/lib/i18n/nl.ts, enum values shown raw, validation and import error messages, SvelteKit and server fallback errors that are still English (see docs/SECURITY.md, known limits), aria labels and page titles, the offline page, the PWA manifest, date and number formats (nl-NL, Europe/Amsterdam), downloaded file names, and the messages and prompts of the owner CLI commands (command names and flags stay English). Page URLs and visible query parameters become Dutch too (for example /wedstrijden instead of /matches), with permanent redirects from the old URLs so bookmarks and stored offline pages keep working; /api, /healthz, static assets and the service worker keep their paths. Define the URL names in one place, update the public-route allow-list and its ADR, the service worker cache rules, the Caddy and smoke checks and the tests. Database values, export table and column names and the JSON export stay English. Add a test that fails when a Svelte component contains hard-coded user-facing text, and add the rule to the Conventions in CLAUDE.md.
+```
+
+Why first and gated: renaming URLs touches routing, offline caching and many tests, and every feature below should start from the Dutch names. If you only want the texts translated, delete the sentence about URLs before running it.
+
+## 15. Feedback notes per grade source
+
+PDF imports already store the form's "toelichting" per grade, and the feedback log (statistic 12) shows it. What is missing is typing and editing notes yourself.
+
+```
+/implement Add free-text feedback notes per grade source (self, partner, umpire coach, home team, away team). In the new and edit match form every grade source gets an optional multi-line note, usable after the game on a phone and also without a grade (decide in the plan how to store a note without a grade; a missing grade stays absent, never 0, and existing data is only added to). Notes imported from feedback PDFs are shown with their author and date and can be corrected by hand, with the original text kept in the revision history; a later re-import never overwrites a hand-edited note without showing the difference and asking. The international tournament grade gets the same optional note. Notes are part of match revisions, the diff and restore on the detail page, the offline outbox, the full export, the restore check and the searchable feedback log. Line breaks are preserved, text is always rendered escaped, and it is never written to logs.
+```
+
+## 16. Automated and manual feedback
+
+Assumption: "automated" means the app writes a feedback summary from your own data, without an external AI service, and "manual" means feedback you record yourself that is not on a RefAssist form. If you meant something else (for example fetching feedback forms from your mail automatically), change this prompt first.
+
+```
+/implement --gate-plan Add automated and manual feedback. Manual: I can record a feedback entry that is not on a grade form (verbal feedback after a match, my own reflection, a remark from a coach or colleague), with a date, who it came from, a type (top, tip or remark), optionally a form item (Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken, Positionering) and optionally a match, without a grade. I can turn a tip into a development point with a status (open, working on it, done) and see the open points on the home page. Automated: a feedback summary per season and per chosen period, computed by deterministic rules in pure functions from grades, item scores and notes: strongest and weakest items, change against the previous period, differences between my own grade and the others, coverage (on how many forms it is based) and the recent tips and tops quoted with source and date. It never invents advice, says when there is too little data, and links every statement to the matches behind it. No external AI or network service, because feedback contains other people's names and comments; record that in an ADR. Manual and automated feedback are clearly labelled and shown together on one page. Entries are soft-deleted only, keep their history, and are part of the export and the restore check. Fixture tests with hand-computed expected results.
+```
+
+## 17. Tournaments and tournament days
+
+```
+/implement --gate-plan Add tournaments and tournament days. A tournament is a named event (national championship weekend, pool phase, halve finals and finals, international tournament, youth tournament day) with a season, discipline, scope, venue and one or more days; a day groups the matches played on it and has its own optional notes. Extract them from the feedback PDFs as well: use the Klasse text (for example "Poulefase", "Halve Finales", "NK ..."), the extra officials on the people block (Bondgedelegeerde, Locatieleiding), and several matches on one date at one venue, and also use the RefAssist tournament cards that are now skipped for the tournament name and date range. Read docs/FORMS.md and docs/IMPORT.md ("Competition and round") and check what the existing parser already keeps. Extraction only proposes: the import preview shows the suggested tournament and day per match and I confirm or change it. Offer the same preview once for matches already imported, using the stored originals or import rows, with a match_revision for every match it changes. I can also create and edit a tournament by hand, add matches to it from the match form, and see a tournament page with its days, matches, rounds, cards, partners, grades and feedback. Keep the existing international tournament grade and round field working: link them, do not replace or rewrite them, and count a tournament grade once. Migrations are additive only, nothing is hard-deleted, imports stay idempotent and undoable, and tests use generated PDFs and pages with fictional names.
+```
+
+Before running it, it helps to put the PDFs of one tournament weekend in `import/private/` and check them with `npm run pdf:check -- <folder>`.
+
+## 18. Season report for the district umpire coordinator
+
+```
+/implement Add a season report for the district umpire coordinator: a Dutch print view for a chosen season (and optionally discipline or date range) that prints cleanly to A4 and "save as PDF" from the browser, using a print stylesheet and no new PDF library. Contents: period and coverage, number of matches by discipline, level and competition, tournaments and tournament days, average grade overall, per source and per item with the trend against the previous season, cards, development points and the feedback summary. Before printing I choose which sections to include and whether to include quoted feedback and names; names of colleagues, coaches and teams' comment authors are left out by default. Reuse the existing statistics functions so the numbers match the statistics pages, never count a missing grade or unknown cards as zero, exclude deleted matches, and state "based on X of Y matches" where data is incomplete. No KNHB logo or branding, a line saying the report is my own unofficial record, behind the login with no public or shareable link. Charts have a text table. Test the numbers against a hand-computed fixture and test the print layout with Playwright.
+```
+
+## 19. Ideas for later (each is one `/implement`)
 
 - Passkeys (WebAuthn) as an alternative to TOTP.
-- Free-text feedback notes per grade source, tournaments and tournament days.
-- Season-end PDF or print view for the district umpire coordinator.
 - Auto-deploy from GitHub Actions over SSH with a pre-deploy snapshot.
-- Dutch UI via the i18n file.
-- Automated feedback + manual feedback
 
 ## Tips
 
