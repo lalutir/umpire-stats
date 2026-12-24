@@ -8,6 +8,7 @@
 	import type { completenessStats } from '$lib/server/stats/completeness';
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof completenessStats>; filter: StatsFilter } =
 		$props();
@@ -17,13 +18,13 @@
 	const national = (drill: Drill = {}) => list({ dscope: 'national', ...drill });
 </script>
 
-<section id="completeness" aria-labelledby="completeness-heading">
+<section id={ANCHOR.completeness} aria-labelledby="completeness-heading">
 	<h2 id="completeness-heading">{text.heading}</h2>
 	<p class="hint">{text.intro}</p>
 	{#if stats.due === 0}
 		<p>{nl.stats.noNational}</p>
 	{:else}
-		<p>{text.due} <a href={resolve(`/matches?${national()}`)}>{stats.due}</a></p>
+		<p>{text.due} <a href={resolve(toPublic(`/matches?${national()}`) as '/')}>{stats.due}</a></p>
 		<BarChart
 			max={100}
 			bars={stats.sources.map((row) => ({

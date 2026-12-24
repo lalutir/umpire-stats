@@ -391,7 +391,7 @@ describe('POST /export/download', () => {
 				run({
 					locals: { level: resolved.level, user: resolved.user, session: resolved.session }
 				}))()
-		).rejects.toMatchObject({ status: 303, location: '/export?failed=1' });
+		).rejects.toMatchObject({ status: 303, location: '/exporteren?mislukt=1' });
 		expect(logged).toHaveBeenCalledOnce();
 		logged.mockRestore();
 	});
@@ -412,8 +412,8 @@ describe('the export page', () => {
 		const page = (query?: string) =>
 			render(ExportPage, { props: { data: load({ level: 'full' }, query) as never } }).body;
 
-		expect(page()).toMatch(/<form method="POST" action="[^"]*export\/download"/);
+		expect(page()).toMatch(/<form method="POST" action="[^"]*exporteren\/downloaden"/);
 		expect(page()).not.toContain(nl.dataExport.failed);
-		expect(page('?failed=1')).toContain(nl.dataExport.failed);
+		expect(page('?mislukt=1')).toContain(nl.dataExport.failed);
 	});
 });

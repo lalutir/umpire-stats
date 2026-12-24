@@ -32,6 +32,7 @@
 	import type { Suggestions } from '$lib/server/matches/form-data';
 	import { amsterdamDate, seasonLabelForDate } from '$lib/time';
 	import { uuidv7 } from '$lib/uuid';
+	import { internalQuery, toPublic } from '$lib/urls';
 
 	interface Props {
 		mode: 'new' | 'edit';
@@ -130,7 +131,10 @@
 
 	/** Lays what still waits on this device for this match over the form. */
 	async function restoreQueued() {
-		const id = mode === 'edit' ? values.id : new URLSearchParams(location.search).get('outbox');
+		const id =
+			mode === 'edit'
+				? values.id
+				: internalQuery(new URLSearchParams(location.search)).get('outbox');
 		if (!id) return;
 		const record = await outboxStore().get(id);
 		if (!record || record.userId !== userId || record.discardedAt) return;
@@ -256,15 +260,16 @@
 		try {
 			const result = await syncNow(userId, true);
 			const record = await outboxStore().get(id);
-			const target = then === 'new' ? resolve('/matches/new') : resolve('/matches');
+			const target = then === 'new' ? '/matches/new' : '/matches';
+			const go = (query: string) => location.assign(resolve(toPublic(`${target}?${query}`) as '/'));
 			if (!record) {
-				location.assign(`${target}?saved=${id}`);
+				go(`saved=${id}`);
 				return;
 			}
 			if (record.state === 'error') refused(record);
 			else if (result.loginNeeded) queued = loginNeeded = true;
 			// Without stored pages there is nowhere to go: stay, with what was typed.
-			else if (hasOfflinePages()) location.assign(`${target}?queued=${id}`);
+			else if (hasOfflinePages()) go(`queued=${id}`);
 			else queued = true;
 		} catch (error) {
 			console.error('Synchronising failed', error);
@@ -361,7 +366,7 @@
 		{nl.offline.savedHere}
 		{#if loginNeeded}
 			{nl.offline.loginToSync}
-			<a href={resolve(`/login?redirectTo=${here}`)}>{nl.offline.login}</a>
+			<a href={resolve(toPublic(`/login?redirectTo=${here}`) as '/')}>{nl.offline.login}</a>
 		{/if}
 	</p>
 {/if}

@@ -201,7 +201,7 @@ describe('the backup commands', () => {
 		expect(result.code, result.err).toBe(0);
 		expect(seasons(file)).toEqual(['2026-2027']);
 		expect(preRestores()).toEqual([]);
-		expect(result.out).not.toContain('previous database');
+		expect(result.out).not.toContain('vorige database');
 	});
 
 	it('leaves the restored database writable when the backup file is read-only', () => {
@@ -234,13 +234,17 @@ describe('the backup commands', () => {
 		const result = run(['restore', snapshot]);
 
 		expect(result.code).toBe(1);
-		expect(result.err).toMatch(/stop the app/);
+		expect(result.err).toMatch(/stop eerst de app/);
 		expect(db.$client.prepare('SELECT count(*) AS n FROM season').get()).toEqual({ n: 2 });
 		expect(preRestores()).toEqual([]);
 	});
 
 	it.each([
-		['is not a database', (path: string) => writeFileSync(path, 'nonsense'.repeat(100)), /cannot/],
+		[
+			'is not a database',
+			(path: string) => writeFileSync(path, 'nonsense'.repeat(100)),
+			/kan niet worden gelezen/
+		],
 		[
 			'belongs to something else',
 			(path: string) => {
@@ -248,7 +252,7 @@ describe('the backup commands', () => {
 				other.exec('CREATE TABLE __drizzle_migrations (created_at numeric)');
 				other.close();
 			},
-			/Not a database of this app/
+			/Geen database van deze app/
 		],
 		[
 			'comes from a newer version',
@@ -258,9 +262,9 @@ describe('the backup commands', () => {
 				newer.prepare('UPDATE __drizzle_migrations SET created_at = created_at + 1e12').run();
 				newer.close();
 			},
-			/newer version/
+			/nieuwere versie/
 		],
-		['does not exist', () => {}, /not found/]
+		['does not exist', () => {}, /niet gevonden/]
 	])('rejects a file that %s and leaves the database alone', (_name, make, message) => {
 		const db = database();
 		addSeason(db, '2026-2027');
@@ -283,23 +287,23 @@ describe('the backup commands', () => {
 
 		expect(run(['restore', snapshot])).toMatchObject({
 			code: 1,
-			err: expect.stringMatching(/not a complete copy/)
+			err: expect.stringMatching(/geen volledige kopie/)
 		});
 		expect(run(['restore', file])).toMatchObject({
 			code: 1,
-			err: expect.stringMatching(/the database itself/)
+			err: expect.stringMatching(/de database zelf/)
 		});
 		expect(seasons(file)).toEqual(['2026-2027', '2027-2028']);
 		expect(preRestores()).toEqual([]);
 	});
 
 	it('does not create a database for backup, and explains wrong usage', () => {
-		expect(run(['backup'])).toMatchObject({ code: 1, err: expect.stringMatching(/No database/) });
+		expect(run(['backup'])).toMatchObject({ code: 1, err: expect.stringMatching(/Geen database/) });
 		expect(existsSync(file)).toBe(false);
 		for (const argv of [[], ['restore'], ['backup', 'extra'], ['prune']]) {
 			expect(run(argv), argv.join(' ')).toMatchObject({
 				code: 2,
-				err: expect.stringContaining('Usage')
+				err: expect.stringContaining('Gebruik')
 			});
 		}
 	});

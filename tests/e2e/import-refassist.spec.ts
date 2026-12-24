@@ -24,7 +24,7 @@ test('imports a saved page and shows the round on the match and in the statistic
 	const owner = await createOwner();
 	await logIn(page, owner);
 
-	await page.goto('/import');
+	await page.goto('/importeren');
 	await page.getByRole('link', { name: 'Aanwijzingen uit RefAssist importeren' }).click();
 	await page.getByLabel('Opgeslagen pagina').setInputFiles({
 		name: 'aanwijzingen.htm',
@@ -33,7 +33,7 @@ test('imports a saved page and shows the round on the match and in the statistic
 	});
 	await page.getByRole('button', { name: 'Voorbeeld maken' }).click();
 
-	await expect(page).toHaveURL(/\/import\/refassist\/[0-9a-f-]{36}$/);
+	await expect(page).toHaveURL(/\/importeren\/refassist\/[0-9a-f-]{36}$/);
 	await expect(page.getByText('Dit is een voorbeeld. Er is nog niets opgeslagen.')).toBeVisible();
 	await expect(page.getByLabel('Competitie', { exact: true })).toHaveValue('Zilveren Cup Dames');
 	await expect(page.getByLabel('Ronde (leeg als er geen is)')).toHaveValue('Ronde 4');
@@ -44,11 +44,11 @@ test('imports a saved page and shows the round on the match and in the statistic
 	await page.getByRole('link', { name: /Wedstrijd openen/ }).click();
 	await expect(page.getByRole('main')).toContainText('Ronde 4');
 
-	await page.goto('/stats/matches?from=2018-09-01&to=2019-07-31');
+	await page.goto('/statistieken/wedstrijden?van=2018-09-01&tot=2019-07-31');
 	const rounds = page.getByRole('region', { name: 'Rondes per toernooi' });
 	await expect(rounds).toContainText('Zilveren Cup Dames');
 	await rounds.getByRole('table').getByRole('link', { name: '1', exact: true }).click();
-	await expect(page).toHaveURL(/\/matches\?stat=1&.*round=ronde\+4/);
+	await expect(page).toHaveURL(/\/wedstrijden\?selectie=1&.*ronde=ronde\+4/);
 	await expect(page.getByRole('main')).toContainText('Rondeclub D1');
 
 	expect(violations).toEqual([]);

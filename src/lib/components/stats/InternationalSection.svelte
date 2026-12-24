@@ -9,6 +9,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof internationalStats>; filter: StatsFilter } =
 		$props();
@@ -42,12 +43,12 @@
 	]);
 </script>
 
-<section id="international" aria-labelledby="international-heading">
+<section id={ANCHOR.international} aria-labelledby="international-heading">
 	<h2 id="international-heading">{text.heading}</h2>
 	{#if stats.total === 0}
 		<p>{text.none}</p>
 	{:else}
-		<p>{text.total} <a href={resolve(`/matches?${abroad()}`)}>{stats.total}</a></p>
+		<p>{text.total} <a href={resolve(toPublic(`/matches?${abroad()}`) as '/')}>{stats.total}</a></p>
 		{#if graded.length > 0}
 			<h3>{text.gradesChart}</h3>
 			<BarChart

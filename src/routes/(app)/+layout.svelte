@@ -5,6 +5,7 @@
 	import { nl } from '$lib/i18n/nl';
 	import { clearPageCaches, outboxStore } from '$lib/offline/client';
 	import { waiting } from '$lib/offline/outbox';
+	import { ANCHOR, internalPathname, toPublic } from '$lib/urls';
 
 	let { data, children } = $props();
 
@@ -28,53 +29,65 @@
 
 	// Marks the link of the page that is open, for screen readers and (as a thicker underline) for
 	// everyone else; colour alone never carries it.
-	const here = $derived(page.url.pathname);
+	const here = $derived(internalPathname(page.url.pathname));
 	// The list, a match and its edit page; the other pages under /matches have links of their own.
 	const inMatches = $derived(/^\/matches(\/[0-9a-f]{8}-[0-9a-f-]{27}(\/edit)?)?$/.test(here));
 	const inSettings = $derived(here === '/settings' || here === '/export');
 	const inManage = $derived(/^\/(seasons|competitions|teams|venues)(\/|$)/.test(here));
 </script>
 
-<a class="skip-link" href="#main">{nl.nav.skipToContent}</a>
+<a class="skip-link" href="#{ANCHOR.main}">{nl.nav.skipToContent}</a>
 
 <header class="bar">
 	<nav aria-label={nl.nav.label}>
 		<a href={resolve('/')} aria-current={here === '/' ? 'page' : undefined}>{nl.nav.home}</a>
-		<a href={resolve('/matches/new')} aria-current={here === '/matches/new' ? 'page' : undefined}>
+		<a
+			href={resolve(toPublic('/matches/new') as '/')}
+			aria-current={here === '/matches/new' ? 'page' : undefined}
+		>
 			{nl.nav.newMatch}
 		</a>
-		<a href={resolve('/matches')} aria-current={inMatches ? 'page' : undefined}>
+		<a href={resolve(toPublic('/matches') as '/')} aria-current={inMatches ? 'page' : undefined}>
 			{nl.nav.matches}
 		</a>
-		<a href={resolve('/stats')} aria-current={here.startsWith('/stats') ? 'page' : undefined}>
+		<a
+			href={resolve(toPublic('/stats') as '/')}
+			aria-current={here.startsWith('/stats') ? 'page' : undefined}
+		>
 			{nl.nav.stats}
 		</a>
-		<a href={resolve('/import')} aria-current={here.startsWith('/import') ? 'page' : undefined}>
+		<a
+			href={resolve(toPublic('/import') as '/')}
+			aria-current={here.startsWith('/import') ? 'page' : undefined}
+		>
 			{nl.nav.import}
 		</a>
 		<a
-			href={resolve('/matches/cards-missing')}
+			href={resolve(toPublic('/matches/cards-missing') as '/')}
 			aria-current={here === '/matches/cards-missing' ? 'page' : undefined}
 		>
 			{nl.nav.cards}
 		</a>
-		<a href={resolve('/matches/bulk')} aria-current={here === '/matches/bulk' ? 'page' : undefined}>
+		<a
+			href={resolve(toPublic('/matches/bulk') as '/')}
+			aria-current={here === '/matches/bulk' ? 'page' : undefined}
+		>
 			{nl.nav.bulk}
 		</a>
-		<a href={resolve('/seasons')} aria-current={inManage ? 'page' : undefined}>
+		<a href={resolve(toPublic('/seasons') as '/')} aria-current={inManage ? 'page' : undefined}>
 			{nl.nav.manage}
 		</a>
-		<a href={resolve('/settings')} aria-current={inSettings ? 'page' : undefined}>
+		<a href={resolve(toPublic('/settings') as '/')} aria-current={inSettings ? 'page' : undefined}>
 			{nl.nav.settings}
 		</a>
 	</nav>
 	<!-- Logout is a POST (a link would let any page log you out). -->
-	<form method="POST" action="/logout" onsubmit={logout}>
+	<form method="POST" action={toPublic('/logout')} onsubmit={logout}>
 		<button class="button secondary" type="submit">{nl.nav.logout}</button>
 	</form>
 </header>
 
-<div id="main" tabindex="-1">
+<div id={ANCHOR.main} class="main" tabindex="-1">
 	{#if logoutNotice}
 		<p class="notice page-column" role="alert">{logoutNotice}</p>
 	{/if}
@@ -124,7 +137,7 @@
 		}
 	}
 
-	#main:focus {
+	.main:focus {
 		outline: none;
 	}
 </style>

@@ -2,6 +2,7 @@
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { publicName, toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -41,7 +42,7 @@
 			{#each data.matches as item (item.id)}
 				<li>
 					<h2>{title(item)}</h2>
-					<form method="POST" action="?/save">
+					<form method="POST" action={toPublic('?/save')}>
 						<input type="hidden" name="matchId" value={item.id} />
 						<div class="counts">
 							<div class="field">
@@ -97,7 +98,12 @@
 							<button class="button" type="submit">
 								{nl.cards.save}<span class="visually-hidden"> ({title(item)})</span>
 							</button>
-							<button class="button secondary" type="submit" formaction="?/none" formnovalidate>
+							<button
+								class="button secondary"
+								type="submit"
+								formaction={toPublic('?/none')}
+								formnovalidate
+							>
 								{nl.cards.none}<span class="visually-hidden"> ({title(item)})</span>
 							</button>
 						</div>
@@ -109,12 +115,22 @@
 		{#if data.lastPage > 1}
 			<form class="pages" method="GET">
 				{#if data.page > 1}
-					<button class="button secondary" type="submit" name="page" value={data.page - 1}>
+					<button
+						class="button secondary"
+						type="submit"
+						name={publicName('page')}
+						value={data.page - 1}
+					>
 						{nl.cards.previous}
 					</button>
 				{/if}
 				{#if data.page < data.lastPage}
-					<button class="button secondary" type="submit" name="page" value={data.page + 1}>
+					<button
+						class="button secondary"
+						type="submit"
+						name={publicName('page')}
+						value={data.page + 1}
+					>
 						{nl.cards.next}
 					</button>
 				{/if}

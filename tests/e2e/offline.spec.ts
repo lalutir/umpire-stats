@@ -88,17 +88,17 @@ async function signIn(page: Page): Promise<SeededUser> {
 	});
 	await expect
 		.poll(() => storedPages(page))
-		.toEqual(expect.arrayContaining(['/', '/matches', '/matches/new']));
+		.toEqual(expect.arrayContaining(['/', '/wedstrijden', '/wedstrijden/nieuw']));
 	return owner;
 }
 
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Opslaan', exact: true });
 const offlinePanel = (page: Page) => page.getByRole('region', { name: 'Op dit apparaat' });
 /** The polite live region that says how many matches still wait. */
-const announcement = (page: Page) => page.locator('#main p[aria-live="polite"]');
+const announcement = (page: Page) => page.locator('#inhoud p[aria-live="polite"]');
 
 async function newMatch(page: Page, home: string) {
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	await expect(saveButton(page)).toBeEnabled();
 	// The default scope is that of the last match entered, by whichever test ran before.
 	await page.getByRole('radio', { name: 'Nationaal', exact: true }).check();
@@ -119,20 +119,20 @@ test('is installable', async ({ page, context }) => {
 test('reads the app and viewed pages without a connection', async ({ page, context }) => {
 	await signIn(page);
 	const id = await newMatch(page, 'HC Leesbaar H1');
-	await expect(page).toHaveURL(`/matches?saved=${id}`);
-	await page.goto(`/matches/${id}`);
-	await expect.poll(() => storedPages(page)).toContain(`/matches/${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?opgeslagen=${id}`);
+	await page.goto(`/wedstrijden/${id}`);
+	await expect.poll(() => storedPages(page)).toContain(`/wedstrijden/${id}`);
 
 	await goOffline(context);
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1, name: 'KNHB Statistieken' })).toBeVisible();
-	await page.goto('/matches');
+	await page.goto('/wedstrijden');
 	await expect(page.getByRole('link', { name: /HC Leesbaar H1/ })).toBeVisible();
-	await page.goto(`/matches/${id}`);
+	await page.goto(`/wedstrijden/${id}`);
 	await expect(page.getByRole('heading', { level: 1, name: /HC Leesbaar H1/ })).toBeVisible();
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	await expect(saveButton(page)).toBeEnabled();
-	await page.goto('/stats');
+	await page.goto('/statistieken');
 	await expect(page.getByRole('heading', { level: 1, name: 'Geen verbinding' })).toBeVisible();
 	await goOnline(context);
 });
@@ -140,29 +140,29 @@ test('reads the app and viewed pages without a connection', async ({ page, conte
 test('saves new and edited matches on the device and syncs them', async ({ page, context }) => {
 	await signIn(page);
 	const viewed = await newMatch(page, 'HC Bekeken H1');
-	await expect(page).toHaveURL(`/matches?saved=${viewed}`);
-	await page.goto(`/matches/${viewed}/edit`);
-	await expect.poll(() => storedPages(page)).toContain(`/matches/${viewed}/edit`);
+	await expect(page).toHaveURL(`/wedstrijden?opgeslagen=${viewed}`);
+	await page.goto(`/wedstrijden/${viewed}/bewerken`);
+	await expect.poll(() => storedPages(page)).toContain(`/wedstrijden/${viewed}/bewerken`);
 
 	await goOffline(context);
 	const id = await newMatch(page, 'HC Kelder H1');
-	await expect(page).toHaveURL(`/matches?queued=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
 	await expect(announcement(page)).toContainText('1 wedstrijd wacht op synchronisatie.');
 	await page.reload();
 	await expect(offlinePanel(page)).toContainText('HC Kelder H1');
 
 	// The unsynced match is edited again, and so is one that was viewed before.
 	await offlinePanel(page).getByRole('link', { name: 'Aanpassen' }).click();
-	await expect(page).toHaveURL(`/matches/new?outbox=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden/nieuw?concept=${id}`);
 	await expect(page.getByLabel('Thuisteam')).toHaveValue('HC Kelder H1');
 	await page.getByLabel('Notities').fill('Nog iets');
 	await saveButton(page).click();
-	await expect(page).toHaveURL(`/matches?queued=${id}`);
-	await page.goto(`/matches/${viewed}/edit`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
+	await page.goto(`/wedstrijden/${viewed}/bewerken`);
 	await expect(saveButton(page)).toBeEnabled();
 	await page.getByLabel('Notities').fill('Offline aangevuld');
 	await saveButton(page).click();
-	await expect(page).toHaveURL(`/matches?queued=${viewed}`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${viewed}`);
 	await expect(offlinePanel(page).getByRole('listitem')).toHaveCount(2);
 	expect(matchesWithHome('HC Kelder H1')).toEqual([]);
 
@@ -177,7 +177,7 @@ test('saves new and edited matches on the device and syncs them', async ({ page,
 
 test('save and add another starts a new match when the page cannot move on', async ({ page }) => {
 	const owner = await signIn(page);
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	await expect(saveButton(page)).toBeEnabled();
 	revokeSessions(owner);
 
@@ -201,7 +201,7 @@ test('keeps the outbox when the session ended, and syncs after logging in', asyn
 	const owner = await signIn(page);
 	await goOffline(context);
 	const id = await newMatch(page, 'HC Verlopen H1');
-	await expect(page).toHaveURL(`/matches?queued=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
 
 	// The session is revoked while the device is away.
 	revokeSessions(owner);
@@ -215,7 +215,7 @@ test('keeps the outbox when the session ended, and syncs after logging in', asyn
 	await login.click();
 	await logInWithRecoveryCode(page, owner, 0, {
 		stayOnPage: true,
-		landOn: `/matches?queued=${id}`
+		landOn: `/wedstrijden?wachtrij=${id}`
 	});
 	await expect.poll(() => matchesWithHome('HC Verlopen H1')).toMatchObject([{ id }]);
 	await expect(offlinePanel(page)).toHaveCount(0);
@@ -225,7 +225,7 @@ test('logout warns, empties the stored pages and keeps what was not synced', asy
 	await signIn(page);
 	await page.route('**/api/outbox', (route) => route.abort());
 	const id = await newMatch(page, 'HC Uitlog H1');
-	await expect(page).toHaveURL(`/matches?queued=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
 
 	let warning = '';
 	page.once('dialog', (dialog) => {
@@ -233,7 +233,7 @@ test('logout warns, empties the stored pages and keeps what was not synced', asy
 		void dialog.accept();
 	});
 	await page.getByRole('button', { name: 'Uitloggen' }).click();
-	await expect(page).toHaveURL('/login');
+	await expect(page).toHaveURL('/inloggen');
 	expect(warning).toContain('niet is gesynchroniseerd');
 	expect(await storedPages(page)).toEqual([]);
 	expect(await outbox(page)).toMatchObject([{ id, state: 'pending' }]);
@@ -253,11 +253,11 @@ test('shows a refused save in Dutch, to be fixed and sent again', async ({ page 
 	expect(await outbox(page)).toMatchObject([{ id, state: 'error' }]);
 
 	await page.unroute('**/api/outbox');
-	await page.goto('/matches');
+	await page.goto('/wedstrijden');
 	await offlinePanel(page).getByRole('link', { name: 'Aanpassen' }).click();
 	await expect(page.getByLabel('Thuisteam')).toHaveValue('HC Geweigerd H1');
 	await saveButton(page).click();
-	await expect(page).toHaveURL(`/matches?saved=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?opgeslagen=${id}`);
 	expect(matchesWithHome('HC Geweigerd H1')).toMatchObject([{ id }]);
 	expect(await outbox(page)).toEqual([]);
 });
@@ -265,16 +265,16 @@ test('shows a refused save in Dutch, to be fixed and sent again', async ({ page 
 test('never restores a deleted match, and discards only when asked', async ({ page, context }) => {
 	await signIn(page);
 	const id = await newMatch(page, 'HC Gewist H1');
-	await expect(page).toHaveURL(`/matches?saved=${id}`);
-	await page.goto(`/matches/${id}/edit`);
-	await expect.poll(() => storedPages(page)).toContain(`/matches/${id}/edit`);
+	await expect(page).toHaveURL(`/wedstrijden?opgeslagen=${id}`);
+	await page.goto(`/wedstrijden/${id}/bewerken`);
+	await expect.poll(() => storedPages(page)).toContain(`/wedstrijden/${id}/bewerken`);
 
 	await goOffline(context);
-	await page.goto(`/matches/${id}/edit`);
+	await page.goto(`/wedstrijden/${id}/bewerken`);
 	await expect(saveButton(page)).toBeEnabled();
 	await page.getByLabel('Notities').fill('Te laat');
 	await saveButton(page).click();
-	await expect(page).toHaveURL(`/matches?queued=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
 	const db = openDatabase(process.env.DATABASE_PATH!);
 	db.$client.prepare('UPDATE match SET deleted_at = updated_at WHERE id = ?').run(id);
 	db.$client.close();
@@ -304,7 +304,7 @@ test('logout without a connection empties the stored pages and says the session 
 	await signIn(page);
 	await goOffline(context);
 	const id = await newMatch(page, 'HC Zonderbereik H1');
-	await expect(page).toHaveURL(`/matches?queued=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
 
 	await page.getByRole('button', { name: 'Uitloggen' }).click();
 	await expect(page.getByRole('alert')).toContainText('je sessie is nog niet beëindigd');
@@ -332,7 +332,7 @@ test('offers an update, activates it on request and keeps the outbox', async ({ 
 		await signIn(page);
 		await page.route('**/api/outbox', (route) => route.abort());
 		const id = await newMatch(page, 'HC Nieuw H1');
-		await expect(page).toHaveURL(`/matches?queued=${id}`);
+		await expect(page).toHaveURL(`/wedstrijden?wachtrij=${id}`);
 		const prompt = page.getByText('Er is een nieuwe versie van de app.');
 		await expect(prompt).toHaveCount(0);
 
@@ -355,7 +355,7 @@ test('offers an update, activates it on request and keeps the outbox', async ({ 
 		await expect.poll(state).toBe(false);
 		await expect(prompt).toHaveCount(0);
 		expect(await outbox(page)).toMatchObject([{ id }]);
-		await expect.poll(() => storedPages(page)).toContain('/matches/new');
+		await expect.poll(() => storedPages(page)).toContain('/wedstrijden/nieuw');
 	} finally {
 		await context.close();
 		await updating.stop();

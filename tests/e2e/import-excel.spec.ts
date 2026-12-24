@@ -56,9 +56,9 @@ test('imports a sheet: preview, name review, confirm, repeat, bulk edit, undo or
 	await logIn(page, owner);
 
 	// --- First upload: preview, nothing saved, confirm ---------------------------------------------
-	await page.goto('/import');
+	await page.goto('/importeren');
 	await page.getByRole('link', { name: 'Excel-sheet importeren' }).click();
-	await expect(page).toHaveURL('/import/excel');
+	await expect(page).toHaveURL('/importeren/excel');
 	await expect(
 		page.getByRole('heading', { level: 1, name: 'Excel-sheet importeren' })
 	).toBeVisible();
@@ -67,7 +67,7 @@ test('imports a sheet: preview, name review, confirm, repeat, bulk edit, undo or
 		.setInputFiles(workbook('wedstrijden.xlsx', firstWorkbook()));
 	await page.getByRole('button', { name: 'Voorbeeld maken' }).click();
 
-	await expect(page).toHaveURL(/\/import\/excel\/[0-9a-f-]{36}$/);
+	await expect(page).toHaveURL(/\/importeren\/excel\/[0-9a-f-]{36}$/);
 	await expect(page.getByText('Dit is een voorbeeld. Er is nog niets opgeslagen.')).toBeVisible();
 	const totals = page.getByRole('region', { name: 'Samenvatting' });
 	await expect(totals).toContainText(/Nieuwe wedstrijden\s*3(?!\d)/);
@@ -75,7 +75,7 @@ test('imports a sheet: preview, name review, confirm, repeat, bulk edit, undo or
 	const firstRun = page.url();
 
 	// The preview is the real import, rolled back: the season of this workbook does not exist yet.
-	await page.goto('/matches/bulk');
+	await page.goto('/wedstrijden/bulkbewerken');
 	await expect(page.getByLabel('Seizoen').locator('option', { hasText: '2019-2020' })).toHaveCount(
 		0
 	);
@@ -88,7 +88,7 @@ test('imports a sheet: preview, name review, confirm, repeat, bulk edit, undo or
 	);
 
 	// --- Second upload: one more row, a typo in a name, "same as" ------------------------------------
-	await page.goto('/import/excel');
+	await page.goto('/importeren/excel');
 	await page
 		.getByLabel('Excel-bestand')
 		.setInputFiles(workbook('wedstrijden-bijgewerkt.xlsx', firstWorkbook({ extraRow: true })));
@@ -111,7 +111,7 @@ test('imports a sheet: preview, name review, confirm, repeat, bulk edit, undo or
 	const secondRun = page.url();
 
 	// --- The same file again: nothing changes ---------------------------------------------------------
-	await page.goto('/import/excel');
+	await page.goto('/importeren/excel');
 	await page
 		.getByLabel('Excel-bestand')
 		.setInputFiles(workbook('wedstrijden-bijgewerkt.xlsx', firstWorkbook({ extraRow: true })));
@@ -126,7 +126,7 @@ test('imports a sheet: preview, name review, confirm, repeat, bulk edit, undo or
 	await expect(page.getByRole('button', { name: 'Bevestigen en importeren' })).toHaveCount(0);
 
 	// --- Bulk edit: discipline and competition for the first two matches ---------------------------
-	await page.goto('/matches/bulk');
+	await page.goto('/wedstrijden/bulkbewerken');
 	await page.getByLabel('Seizoen').selectOption({ label: '2019-2020' });
 	await page.getByRole('button', { name: 'Filteren' }).click();
 	await expect(page.getByRole('checkbox')).toHaveCount(4 + 1 /* the "only without" filter */);
@@ -176,7 +176,7 @@ test('refuses a file that is not a workbook, in Dutch, and saves nothing', async
 	const owner = await createOwner();
 	await logIn(page, owner);
 
-	await page.goto('/import/excel');
+	await page.goto('/importeren/excel');
 	await page.getByLabel('Excel-bestand').setInputFiles({
 		name: 'wedstrijden.xlsx',
 		mimeType: XLSX,
@@ -186,6 +186,6 @@ test('refuses a file that is not a workbook, in Dutch, and saves nothing', async
 	await expect(page.getByRole('alert')).toContainText(
 		'Dit is geen Excel-bestand. Kies een bestand met de extensie .xlsx.'
 	);
-	await expect(page).toHaveURL(/\/import\/excel(\?.*)?$/);
+	await expect(page).toHaveURL(/\/importeren\/excel(\?.*)?$/);
 	expect(violations).toEqual([]);
 });

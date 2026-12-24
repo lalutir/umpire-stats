@@ -4,14 +4,14 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Database from 'better-sqlite3';
+import { fill } from '../i18n/format';
+import { nl } from '../i18n/nl';
 import { backupKeepDays, createBackup } from './backup';
 import { BUSY_TIMEOUT_MS, DEFAULT_MIGRATIONS_FOLDER } from './db/client';
 import { databasePath } from './db/path';
 import { restoreBackup } from './restore';
 
-export const BACKUP_USAGE = `Usage:
-  backup                  write today's snapshot now
-  restore <backup-file>   replace the database (stop the app first)`;
+export const BACKUP_USAGE = nl.cli.backup.usage;
 
 export interface BackupCliOptions {
 	argv: string[];
@@ -36,10 +36,11 @@ export function runBackupCli(options: BackupCliOptions): number {
 	try {
 		const target = databasePath(env);
 		if (command === 'backup') {
-			if (!existsSync(target)) throw new Error(`No database at ${resolve(target)}`);
+			if (!existsSync(target)) throw new Error(fill(nl.cli.noDatabase, { path: resolve(target) }));
 			const sqlite = new Database(target, { fileMustExist: true, timeout: BUSY_TIMEOUT_MS });
 			try {
-				out(`Backup written: ${createBackup(sqlite, backupKeepDays(env), now)}`);
+				const path = createBackup(sqlite, backupKeepDays(env), now);
+				out(fill(nl.cli.backup.written, { path }));
 			} finally {
 				sqlite.close();
 			}
@@ -50,12 +51,12 @@ export function runBackupCli(options: BackupCliOptions): number {
 				migrationsFolder: options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER,
 				now
 			});
-			out(`Restored ${resolve(file)}.`);
-			if (preRestore) out(`The previous database is kept as ${preRestore}`);
+			out(fill(nl.cli.backup.restored, { path: resolve(file) }));
+			if (preRestore) out(fill(nl.cli.backup.kept, { path: preRestore }));
 		}
 		return 0;
 	} catch (error) {
-		err(`error: ${error instanceof Error ? error.message : String(error)}`);
+		err(fill(nl.cli.failed, { reason: error instanceof Error ? error.message : String(error) }));
 		return 1;
 	}
 }

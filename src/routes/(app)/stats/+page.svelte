@@ -11,18 +11,19 @@
 	import StatsNav from '$lib/components/stats/StatsNav.svelte';
 	import { nl } from '$lib/i18n/nl';
 	import { statLink } from '$lib/stats-links';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { data } = $props();
 
 	const text = nl.stats;
 	const filter = $derived(data.filter);
 	const menu = $derived([
-		{ id: 'teams', label: data.club ? text.teams.clubHeading : text.teams.heading },
-		{ id: 'scorelines', label: text.scorelines.heading },
-		{ id: 'cards', label: text.cards.heading },
-		{ id: 'grades', label: text.grades.heading },
-		{ id: 'competitions', label: text.competitions.heading },
-		{ id: 'colleagues', label: text.colleagues.heading }
+		{ id: ANCHOR.teams, label: data.club ? text.teams.clubHeading : text.teams.heading },
+		{ id: ANCHOR.scorelines, label: text.scorelines.heading },
+		{ id: ANCHOR.cards, label: text.cards.heading },
+		{ id: ANCHOR.grades, label: text.grades.heading },
+		{ id: ANCHOR.competitions, label: text.competitions.heading },
+		{ id: ANCHOR.colleagues, label: text.colleagues.heading }
 	]);
 </script>
 
@@ -43,7 +44,9 @@
 
 	<p role="status">
 		{text.totalLabel}
-		<a class="total" href={resolve(`/matches?${statLink(filter)}`)}>{data.total}</a>
+		<a class="total" href={resolve(toPublic(`/matches?${statLink(filter)}`) as '/')}>
+			{data.total}
+		</a>
 	</p>
 
 	{#if data.total === 0}

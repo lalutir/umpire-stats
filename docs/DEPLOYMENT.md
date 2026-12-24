@@ -204,7 +204,7 @@ docker compose run --rm --no-deps -v ~/restore/attachments:/restore:ro app sh -c
    docker compose exec app node build/scripts/restore-verify.js /data/backups/knhb-2026-12-24.db
    ```
 
-   It runs `PRAGMA integrity_check` on the backup and prints the row count of every table in the backup and live. `result: ok` (exit 0) means intact and no table with more rows than live; fewer rows is normal for an older snapshot. It fails (exit 1) on a damaged or unreadable file, a table missing on either side (also a snapshot from before an update that added a table) or more rows in the backup than live, which should not happen because data is never deleted. A file from your own computer can be checked the same way as it is restored above: `docker compose run --rm --no-deps -v ~/restore:/restore:ro app node build/scripts/restore-verify.js /restore/knhb-2026-12-24.db`. From a checkout without Docker: `npm run restore:verify -- <backup.db>` (live database: `DATABASE_PATH`).
+   It runs `PRAGMA integrity_check` on the backup and prints the row count of every table in the backup and live. `resultaat: ok` (exit 0; the commands print Dutch) means intact and no table with more rows than live; fewer rows is normal for an older snapshot. It fails (exit 1) on a damaged or unreadable file, a table missing on either side (also a snapshot from before an update that added a table) or more rows in the backup than live, which should not happen because data is never deleted. A file from your own computer can be checked the same way as it is restored above: `docker compose run --rm --no-deps -v ~/restore:/restore:ro app node build/scripts/restore-verify.js /restore/knhb-2026-12-24.db`. From a checkout without Docker: `npm run restore:verify -- <backup.db>` (live database: `DATABASE_PATH`).
 2. Restore it somewhere that is not production, for example in a checkout on your own computer. Set `DATABASE_PATH` in the shell first (bash: `export DATABASE_PATH=./data/drill/app.db`; PowerShell: `$env:DATABASE_PATH = './data/drill/app.db'`), then run `npm run backup -- restore <backup.db>`. In the same shell, set `APP_SECRET` to the server's value (logging in needs it), start the app with `npm run dev`, log in and look at a few matches. Afterwards close that shell and remove the `data/drill` folder: it holds personal data.
 3. Add one line to the log.
 
@@ -296,8 +296,8 @@ Builds the production image, starts `app` and `caddy` from `docker-compose.yml` 
 
 - the app container becomes healthy, does not run as root, has a read-only root filesystem and keeps its database at `/data/app.db`;
 - Caddy runs with a read-only root filesystem and all capabilities dropped (it gets `NET_BIND_SERVICE` back);
-- `/login` carries `X-Robots-Tag: noindex`, and a login post above 16 KiB gets 413;
-- through Caddy, `/healthz` is `ok`, `http` redirects to `https`, `/login` has HSTS and exactly one `Content-Security-Policy`, `/` without a session redirects to `/login`, and the manifest, service worker and `robots.txt` are served;
+- `/inloggen` carries `X-Robots-Tag: noindex`, and a login post above 16 KiB gets 413;
+- through Caddy, `/healthz` is `ok`, `http` redirects to `https`, `/inloggen` has HSTS and exactly one `Content-Security-Policy`, `/` without a session redirects to `/inloggen`, and the manifest, service worker and `robots.txt` are served;
 - failed logins are logged with the real client address: made-up `X-Forwarded-For` and `CF-Connecting-IP` headers change nothing, another client gets another hash;
 - a snapshot appears in `/data/backups`, and database and snapshot survive recreating the app container;
 - a restore is refused while the app runs and works when it is stopped.
@@ -317,10 +317,10 @@ date | snapshot | integrity | row counts backup/live | restored on | pass or fai
 ```
 
 - `date`: day of the drill (YYYY-MM-DD); `snapshot`: file name that was checked.
-- `integrity`: the `integrity_check` line of `restore:verify`.
+- `integrity`: the `integriteitscontrole (integrity_check):` line of `restore:verify`.
 - `row counts`: backup/live for at least `match`, `match_grade`, `match_revision` and `audit_log`, plus any table that did not say `ok`.
 - `restored on`: where step 2 ran, or `not restored`.
-- `pass or fail`: pass only when `restore:verify` said `result: ok` and the restored app showed the data.
+- `pass or fail`: pass only when `restore:verify` said `resultaat: ok` and the restored app showed the data.
 
 Example (fictional, not a real drill):
 

@@ -2,9 +2,10 @@
 	import { resolve } from '$app/paths';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import NameReview from '$lib/components/NameReview.svelte';
-	import { formatGrade } from '$lib/format';
+	import { formatDate, formatGrade } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -113,7 +114,8 @@
 			link.homeTeam && link.awayTeam
 				? `${link.homeTeam} – ${link.awayTeam}`
 				: text.decisions.link.unknownTeams;
-		const parts = [link.date ?? text.decisions.link.noDate, teams];
+		const date = link.date ? formatDate(link.date) : text.decisions.link.noDate;
+		const parts = [date, teams];
 		if (link.classLabel) parts.push(link.classLabel);
 		return parts.join(' · ');
 	}
@@ -379,7 +381,7 @@
 {/snippet}
 
 <main>
-	<p><a href={resolve('/import/excel')}>{text.run.back}</a></p>
+	<p><a href={resolve(toPublic('/import/excel') as '/')}>{text.run.back}</a></p>
 	<h1>{fill(text.run.heading, { when: whenText })}</h1>
 	{#if data.run.filename}<p class="name">{data.run.filename}</p>{/if}
 	<p class="status" role="status">
@@ -414,7 +416,7 @@
 	{/if}
 
 	{#if previewing}
-		<form method="POST" action="?/confirm">
+		<form method="POST" action={toPublic('?/confirm')}>
 			{@render totalsBlock()}
 			{@render warningsBlock()}
 			<NameReview names={data.names} />
@@ -447,12 +449,12 @@
 
 			<div class="actions">
 				<button class="button block" type="submit">{nl.import.run.confirm}</button>
-				<button class="button secondary block" type="submit" formaction="?/refresh">
+				<button class="button secondary block" type="submit" formaction={toPublic('?/refresh')}>
 					{nl.import.run.refresh}
 				</button>
 			</div>
 		</form>
-		<form method="POST" action="?/discard">
+		<form method="POST" action={toPublic('?/discard')}>
 			<button class="button secondary block" type="submit">{nl.import.run.discard}</button>
 		</form>
 	{:else}
@@ -464,12 +466,12 @@
 		{@render rowsBlock()}
 
 		{#if data.run.status === 'applied'}
-			<p><a href={resolve(`/import/excel/${data.run.id}/report`)}>{text.run.report}</a></p>
-			<p><a href={resolve('/matches/bulk')}>{text.run.bulk}</a></p>
+			<p><a href={resolve(toPublic(`/import/excel/${data.run.id}/report`) as '/')}>{text.run.report}</a></p>
+			<p><a href={resolve(toPublic('/matches/bulk') as '/')}>{text.run.bulk}</a></p>
 			<section aria-labelledby="undo-heading">
 				<h2 id="undo-heading">{nl.import.run.undo}</h2>
 				<p>{text.run.undoIntro}</p>
-				<form method="POST" action="?/undo">
+				<form method="POST" action={toPublic('?/undo')}>
 					<button class="button secondary block" type="submit">{nl.import.run.undo}</button>
 				</form>
 			</section>

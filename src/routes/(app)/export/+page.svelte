@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data } = $props();
 </script>
@@ -23,11 +24,11 @@
 	<p>{nl.dataExport.secrets}</p>
 	<p><strong>{nl.dataExport.personal}</strong></p>
 	<!-- A native POST: the answer is an attachment, so the page stays. -->
-	<form method="POST" action={resolve('/export/download')}>
+	<form method="POST" action={resolve(toPublic('/export/download') as '/')}>
 		<button class="button block" type="submit">{nl.dataExport.submit}</button>
 		<p class="hint">{nl.dataExport.wait}</p>
 	</form>
-	<p><a class="back" href={resolve('/settings')}>{nl.dataExport.back}</a></p>
+	<p><a class="back" href={resolve(toPublic('/settings') as '/')}>{nl.dataExport.back}</a></p>
 </main>
 
 <style>

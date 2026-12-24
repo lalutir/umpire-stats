@@ -24,12 +24,12 @@ describe('src/hooks.server.ts', () => {
 			(match) => match[1]
 		);
 		expect(authImports.sort()).toEqual(['$lib/server/auth/context', '$lib/server/auth/handle']);
-		expect(source).toMatch(/import \{ createHandle \} from/);
+		expect(source).toMatch(/import \{[^}]*\bcreateHandle \} from/);
 		expect(source).toMatch(/import \{[^}]*\bstartApp\b[^}]*\} from/);
 	});
 
 	it('builds handle with createHandle and has no side effects at import time', () => {
-		expect(source).toMatch(/export const handle: Handle = createHandle\(getAuthContext\);/);
+		expect(source).toMatch(/export const handle: Handle = createHandle\(getAuthContext, \{\s*dev,/);
 		// everything that runs is inside the init function; there are no top-level calls
 		const topLevel = source
 			.split('\n')

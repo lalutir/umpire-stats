@@ -12,6 +12,7 @@ import {
 import { listSeasons } from '$lib/server/db/seasons';
 import { isOwner } from '$lib/server/import/http';
 import { submit } from '$lib/server/manage';
+import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 const DONE = ['saved', 'archived', 'unarchived'] as const;
@@ -23,13 +24,13 @@ function find(id: string) {
 }
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	return {
 		competition: find(params.id),
 		seasons: listSeasons(db),
 		levels: levelSuggestions(db),
-		done: DONE.find((code) => code === url.searchParams.get('done')) ?? null
+		done: DONE.find((code) => code === internalQuery(url.searchParams).get('done')) ?? null
 	};
 };
 
@@ -42,7 +43,7 @@ function archive(event: RequestEvent, archived: boolean) {
 }
 
 export const actions: Actions = {
-	save: (event) => {
+	[ACTION.save]: (event) => {
 		// A tournament posts no name, season or scope.
 		const tournament = isOwner(event.locals) && find(event.params.id).scope === 'international';
 		const schema = tournament ? competitionDetailsForm : competitionForm;
@@ -51,6 +52,6 @@ export const actions: Actions = {
 			return `/competitions/${event.params.id}?done=saved`;
 		});
 	},
-	archive: (event) => archive(event, true),
-	unarchive: (event) => archive(event, false)
+	[ACTION.archive]: (event) => archive(event, true),
+	[ACTION.unarchive]: (event) => archive(event, false)
 };

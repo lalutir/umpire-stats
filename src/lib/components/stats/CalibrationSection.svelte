@@ -6,6 +6,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof calibrationStats>; filter: StatsFilter } =
 		$props();
@@ -14,7 +15,7 @@
 	const list = (drill: Drill) => statLink(filter, drill);
 </script>
 
-<section id="calibration" aria-labelledby="calibration-heading">
+<section id={ANCHOR.calibration} aria-labelledby="calibration-heading">
 	<h2 id="calibration-heading">{text.heading}</h2>
 	<p class="hint">{text.intro}</p>
 	<Coverage coverage={stats.coverage} {filter} has="calibration" />

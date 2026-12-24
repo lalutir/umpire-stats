@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -16,7 +17,7 @@
 </svelte:head>
 
 <main>
-	<p><a class="back" href={resolve('/matches')}>{text.back}</a></p>
+	<p><a class="back" href={resolve(toPublic('/matches') as '/')}>{text.back}</a></p>
 	<h1>{data.title}</h1>
 
 	{#if form?.problem}
@@ -27,11 +28,15 @@
 
 	{#if data.deleted}
 		<p class="notice">{text.deletedNotice}</p>
-		<form method="POST" action="?/undelete">
+		<form method="POST" action={toPublic('?/undelete')}>
 			<button class="button block" type="submit">{text.undelete}</button>
 		</form>
 	{:else}
-		<p><a class="button block" href={resolve(`/matches/${data.id}/edit`)}>{text.edit}</a></p>
+		<p>
+			<a class="button block" href={resolve(toPublic(`/matches/${data.id}/edit`) as '/')}>
+				{text.edit}
+			</a>
+		</p>
 	{/if}
 
 	<h2>{text.data}</h2>
@@ -66,7 +71,7 @@
 		<details>
 			<summary>{text.delete}</summary>
 			<p>{text.deleteWarning}</p>
-			<form method="POST" action="?/delete">
+			<form method="POST" action={toPublic('?/delete')}>
 				<button class="button secondary" type="submit">{text.deleteConfirm}</button>
 			</form>
 		</details>
@@ -117,7 +122,7 @@
 							</span>
 						</summary>
 						<p>{numbered(history.restoreWarning, entry.revisionNo)}</p>
-						<form method="POST" action="?/restore">
+						<form method="POST" action={toPublic('?/restore')}>
 							<input type="hidden" name="revision" value={entry.revisionNo} />
 							<input type="hidden" name="latest" value={data.latest} />
 							<button class="button secondary" type="submit">

@@ -8,13 +8,15 @@ import { competitionStats } from '$lib/server/stats/competitions';
 import { gradeStats } from '$lib/server/stats/grades';
 import { scorelineStats } from '$lib/server/stats/scorelines';
 import { teamStats } from '$lib/server/stats/teams';
+import { internalQuery, toPublic } from '$lib/urls';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
-	const club = url.searchParams.get('club') === '1';
-	const { filter, selected, tournaments, options } = loadStatsSelection(db, url.searchParams);
+	const query = internalQuery(url.searchParams);
+	const club = query.get('club') === '1';
+	const { filter, selected, tournaments, options } = loadStatsSelection(db, query);
 	return {
 		filter,
 		club,

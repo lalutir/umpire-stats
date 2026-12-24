@@ -65,7 +65,7 @@ describe('no registration route', () => {
 	it('offers no form action named like registration', () => {
 		const names = routeFiles
 			.filter((file) => file.path.endsWith('+page.server.ts'))
-			.flatMap((file) => [...file.text.matchAll(/^\t(\w+): async/gm)].map((m) => m[1]));
+			.flatMap((file) => [...file.text.matchAll(/^\t\[ACTION\.(\w+)\]: async/gm)].map((m) => m[1]));
 		expect(names.length).toBeGreaterThan(3);
 		expect(names.filter((name) => /regist|signup|create|invite|reset/i.test(name))).toEqual([]);
 	});

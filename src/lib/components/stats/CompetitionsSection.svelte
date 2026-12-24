@@ -7,6 +7,7 @@
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import { countCell, groupName, rankCell, textCell } from './cells';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof competitionStats>; filter: StatsFilter } =
 		$props();
@@ -23,7 +24,7 @@
 		}));
 </script>
 
-<section id="competitions" aria-labelledby="competitions-heading">
+<section id={ANCHOR.competitions} aria-labelledby="competitions-heading">
 	<h2 id="competitions-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="comp" />
 	{#if stats.competitions.length === 0}

@@ -9,8 +9,12 @@ import {
 	safeRedirect,
 	wantsHtml
 } from '../../src/lib/server/auth/guard';
+import { PAGES } from '../../src/lib/urls';
 
 const root = resolve(import.meta.dirname, '../..');
+
+/** The English addresses that now redirect. */
+const OLD = PAGES.filter(([old, moved]) => old !== moved).map(([old]) => old);
 
 /** The first column of the table in ADR 0004, with its backticks removed. */
 function adrPaths(): string[] {
@@ -32,16 +36,17 @@ describe('the allow-list equals the table in ADR 0004', () => {
 			'/icons/',
 			'/service-worker.js',
 			'/_app/',
-			'/login',
-			'/logout'
+			'/inloggen',
+			'/uitloggen',
+			...OLD
 		]);
 	});
 
-	it('says in the ADR that /logout is POST only and /setup/totp is not public', () => {
+	it('says in the ADR that /uitloggen is POST only and /instellen/totp is not public', () => {
 		const adr = readFileSync(resolve(root, 'docs/decisions/0004-public-routes.md'), 'utf8');
-		expect(adr).toMatch(/`\/logout` \| `POST` only/);
-		expect(adr).toMatch(/`\/setup\/totp`[^\n]*needs a session/);
-		expect(PUBLIC_PATHS.find((entry) => entry.path === '/logout')?.methods).toEqual(['POST']);
+		expect(adr).toMatch(/`\/uitloggen` \| `POST` only/);
+		expect(adr).toMatch(/`\/instellen\/totp`[^\n]*needs a session/);
+		expect(PUBLIC_PATHS.find((entry) => entry.path === '/uitloggen')?.methods).toEqual(['POST']);
 	});
 
 	it('has an entry in classify() for every path of the table', () => {
@@ -52,11 +57,11 @@ describe('the allow-list equals the table in ADR 0004', () => {
 			'/icons/': ['/icons/pwa-192x192.png', 'GET'],
 			'/service-worker.js': ['/service-worker.js', 'GET'],
 			'/_app/': ['/_app/immutable/entry/app.abc123.js', 'GET'],
-			'/login': ['/login', 'POST'],
-			'/logout': ['/logout', 'POST']
+			'/inloggen': ['/inloggen', 'POST'],
+			'/uitloggen': ['/uitloggen', 'POST']
 		};
 		for (const entry of PUBLIC_PATHS) {
-			const [path, method] = sample[entry.path];
+			const [path, method] = sample[entry.path] ?? [entry.path.replace(':id', 'some-id'), 'GET'];
 			expect(classify(path, method), entry.path).toBe(entry.kind);
 		}
 	});
@@ -79,12 +84,15 @@ describe('classify', () => {
 		['/icons/maskable-icon-512x512.png', 'GET', 'open'],
 		['/_app/immutable/chunks/a-b_c.js', 'GET', 'open'],
 		['/_app/version.json', 'GET', 'open'],
-		['/login', 'GET', 'session-optional'],
-		['/login', 'POST', 'session-optional'],
-		['/logout', 'POST', 'session-optional'],
+		['/inloggen', 'GET', 'session-optional'],
+		['/inloggen', 'POST', 'session-optional'],
+		['/uitloggen', 'POST', 'session-optional'],
+		['/login', 'GET', 'redirect'],
+		['/logout', 'POST', 'redirect'],
+		['/settings', 'GET', 'redirect'],
 		['/', 'GET', 'protected'],
-		['/settings', 'GET', 'protected'],
-		['/setup/totp', 'GET', 'protected'],
+		['/instellingen', 'GET', 'protected'],
+		['/instellen/totp', 'GET', 'protected'],
 		['/api/anything', 'POST', 'protected']
 	])('%s %s is %s', (path, method, expected) => {
 		expect(classify(path, method)).toBe(expected);
@@ -93,10 +101,13 @@ describe('classify', () => {
 	it.each([
 		// look-alikes of the public paths
 		'/loginx',
-		'/login/',
 		'/login/extra',
 		'/LOGIN',
 		'/Login',
+		'/inloggenx',
+		'/inloggen/',
+		'/inloggen/extra',
+		'/INLOGGEN',
 		'/healthz/',
 		'/healthz/extra',
 		'/healthzz',
@@ -141,16 +152,16 @@ describe('classify', () => {
 		expect(classify(path, 'GET')).toBe('protected');
 	});
 
-	it('does not make GET /logout, PUT /logout or lower-case post public', () => {
+	it('does not make GET /uitloggen, PUT /uitloggen or lower-case post public', () => {
 		for (const method of ['GET', 'HEAD', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'post']) {
-			expect(classify('/logout', method), method).toBe('protected');
+			expect(classify('/uitloggen', method), method).toBe('protected');
 		}
 	});
 
 	it('sees what the WHATWG URL parser leaves of dot segments, which is what the guard receives', () => {
 		// The guard gets event.url.pathname, already normalised by the URL parser.
 		expect(new URL('http://x/icons/../settings').pathname).toBe('/settings');
-		expect(classify(new URL('http://x/icons/../settings').pathname, 'GET')).toBe('protected');
+		expect(classify(new URL('http://x/icons/../settings').pathname, 'GET')).toBe('redirect');
 		expect(new URL('http://x/_app/%2e%2e/settings').pathname).toBe('/settings');
 		// an encoded slash is not decoded by the parser, and is not public either
 		expect(classify(new URL('http://x/icons/..%2fsettings').pathname, 'GET')).toBe('protected');
@@ -160,13 +171,13 @@ describe('classify', () => {
 describe('safeRedirect', () => {
 	it.each([
 		['/', '/'],
-		['/settings', '/settings'],
-		['/settings?tab=sessions', '/settings?tab=sessions'],
+		['/instellingen', '/instellingen'],
+		['/settings?tab=sessions', '/instellingen?tab=sessions'],
 		[
 			'/matches/0192b3a4-0000-7000-8000-000000000001',
-			'/matches/0192b3a4-0000-7000-8000-000000000001'
+			'/wedstrijden/0192b3a4-0000-7000-8000-000000000001'
 		],
-		['/stats?season=2026-2027&x=%2F%2F', '/stats?season=2026-2027&x=%2F%2F']
+		['/stats?season=2026-2027&x=%2F%2F', '/statistieken?seizoen=2026-2027&x=%2F%2F']
 	])('keeps the same-site path %j', (input, expected) => {
 		expect(safeRedirect(input)).toBe(expected);
 	});
@@ -193,6 +204,8 @@ describe('safeRedirect', () => {
 		'/login?redirectTo=/settings',
 		'/login/',
 		'/logout',
+		'/inloggen',
+		'/uitloggen',
 		'/' + 'a'.repeat(600)
 	])('falls back to / for %j', (input) => {
 		expect(safeRedirect(input)).toBe('/');
@@ -209,16 +222,16 @@ describe('safeRedirect', () => {
 });
 
 describe('loginLocation, wantsHtml and isApiPath', () => {
-	it('sends to /login, with a way back for a real page', () => {
-		expect(loginLocation({ pathname: '/', search: '' })).toBe('/login');
-		expect(loginLocation({ pathname: '/settings', search: '' })).toBe(
-			'/login?redirectTo=%2Fsettings'
+	it('sends to /inloggen, with a way back for a real page', () => {
+		expect(loginLocation({ pathname: '/', search: '' })).toBe('/inloggen');
+		expect(loginLocation({ pathname: '/instellingen', search: '' })).toBe(
+			'/inloggen?verder=%2Finstellingen'
 		);
-		expect(loginLocation({ pathname: '/stats', search: '?season=2026-2027' })).toBe(
-			'/login?redirectTo=%2Fstats%3Fseason%3D2026-2027'
+		expect(loginLocation({ pathname: '/statistieken', search: '?seizoen=2026-2027' })).toBe(
+			'/inloggen?verder=%2Fstatistieken%3Fseizoen%3D2026-2027'
 		);
-		expect(loginLocation({ pathname: '//evil.example', search: '' })).toBe('/login');
-		expect(loginLocation({ pathname: '/logout', search: '' })).toBe('/login');
+		expect(loginLocation({ pathname: '//evil.example', search: '' })).toBe('/inloggen');
+		expect(loginLocation({ pathname: '/uitloggen', search: '' })).toBe('/inloggen');
 	});
 
 	it('wantsHtml is true for a browser navigation only', () => {

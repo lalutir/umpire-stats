@@ -2,6 +2,7 @@
 // imported row, and that every linked number opens a match list with exactly the matches behind it.
 // All names are fictional.
 
+import { ANCHOR, internalQuery } from '../../src/lib/urls';
 import { isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -464,12 +465,14 @@ const section = (html: string, id: string) =>
 
 /** Every link to the match list, with what it shows. */
 function listLinks(html: string) {
-	const links = html.matchAll(/<a\b[^>]*?href="([^"]*?)matches\?([^"]*)"[^>]*>([\s\S]*?)<\/a>/g);
-	// '/stats/matches?...' is a statistics page, not the match list.
+	const links = html.matchAll(
+		/<a\b[^>]*?href="([^"]*?)wedstrijden\?([^"]*)"[^>]*>([\s\S]*?)<\/a>/g
+	);
+	// '/statistieken/wedstrijden?...' is a statistics page, not the match list.
 	return [...links]
-		.filter(([, before]) => !before.endsWith('stats/'))
+		.filter(([, before]) => !before.endsWith('statistieken/'))
 		.map(([, , query, content]) => ({
-			query: query.replaceAll('&amp;', '&'),
+			query: internalQuery(new URLSearchParams(query.replaceAll('&amp;', '&'))).toString(),
 			text: textOf(content)
 		}));
 }
@@ -521,21 +524,28 @@ describe('the rendered statistics page', () => {
 	it('says what each statistic is based on only when it could not use every match', () => {
 		const all = renderStats('');
 		// only a and b have a score; c's yellow count is unknown
-		expect(textOf(section(all, 'scorelines'))).toContain('Gebaseerd op 2 van 4 wedstrijden.');
-		expect(textOf(section(all, 'cards'))).toContain('Gebaseerd op 3 van 4 wedstrijden.');
-		expect(textOf(section(all, 'grades'))).toContain('Gebaseerd op 2 van 4 wedstrijden.');
-		expect(textOf(section(all, 'teams'))).not.toContain('Gebaseerd op');
+		expect(textOf(section(all, ANCHOR.scorelines))).toContain('Gebaseerd op 2 van 4 wedstrijden.');
+		expect(textOf(section(all, ANCHOR.cards))).toContain('Gebaseerd op 3 van 4 wedstrijden.');
+		expect(textOf(section(all, ANCHOR.grades))).toContain('Gebaseerd op 2 van 4 wedstrijden.');
+		expect(textOf(section(all, ANCHOR.teams))).not.toContain('Gebaseerd op');
 	});
 
 	it('shows Dutch averages with n, the tournament grade apart and a table next to each chart', () => {
 		const html = renderStats('');
-		const grades = textOf(section(html, 'grades'));
+		const grades = textOf(section(html, ANCHOR.grades));
 		// a: (8 + 6) / 2 = 7; b: 9; mean 8,0 over 2
 		expect(grades).toContain('Gemiddeld over alle wedstrijden: 8,0 (n=2)');
 		expect(grades).toContain('Toernooicijfers');
 		expect(grades.split('Proef Cup')).toHaveLength(2);
 		expect(grades).toContain('8,50');
-		for (const id of ['teams', 'scorelines', 'cards', 'grades', 'competitions', 'colleagues']) {
+		for (const id of [
+			ANCHOR.teams,
+			ANCHOR.scorelines,
+			ANCHOR.cards,
+			ANCHOR.grades,
+			ANCHOR.competitions,
+			ANCHOR.colleagues
+		]) {
 			expect(section(html, id), id).toContain('<table');
 		}
 		// The security policy refuses inline styles.
@@ -747,8 +757,10 @@ describe('statistics 7 to 21', () => {
 			}
 		}
 		const development = renderView('development');
-		expect(textOf(section(development, 'items'))).toContain('Positionering');
-		expect(textOf(section(development, 'trend'))).toContain('Gebaseerd op 2 van 6 wedstrijden.');
+		expect(textOf(section(development, ANCHOR.items))).toContain('Positionering');
+		expect(textOf(section(development, ANCHOR.trend))).toContain(
+			'Gebaseerd op 2 van 6 wedstrijden.'
+		);
 	});
 
 	it('keeps every link inside the season, discipline, scope and end date filters', () => {
@@ -782,13 +794,13 @@ describe('statistics 7 to 21', () => {
 	it('draws the radar and the trend, and marks the form change only when both scales occur', () => {
 		const { again } = enrich();
 		const before = renderView('development');
-		for (const id of ['items', 'trend']) {
+		for (const id of [ANCHOR.items, ANCHOR.trend]) {
 			expect(section(before, id), id).toContain('<svg');
 			expect(section(before, id), id).toContain('<table');
 		}
-		expect(section(before, 'trend')).not.toContain('class="marker');
+		expect(section(before, ANCHOR.trend)).not.toContain('class="marker');
 		setGrade(t.db, again, { source: 'coach', score10: 8, formVersion: 'v2_1to5' });
-		expect(section(renderView('development'), 'trend')).toContain('class="marker');
+		expect(section(renderView('development'), ANCHOR.trend)).toContain('class="marker');
 	});
 
 	it('searches the feedback, keeps the search in the form and escapes the comments', () => {
@@ -800,7 +812,7 @@ describe('statistics 7 to 21', () => {
 		const found = renderView('feedback', 'q=positie&source=coach');
 		expect(textOf(found)).not.toContain('Rustig gefloten');
 		expect(found).toContain('value="positie"');
-		expect(found).toMatch(/<input type="hidden" name="q" value="positie"/);
+		expect(found).toMatch(/<input type="hidden" name="zoek" value="positie"/);
 		expect(textOf(renderView('feedback', 'source=self'))).toContain('Geen opmerkingen gevonden.');
 	});
 

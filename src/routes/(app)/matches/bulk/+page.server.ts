@@ -16,6 +16,7 @@ import {
 	MAX_COMPETITION_NAME
 } from '$lib/server/db/bulk-edit';
 import { isOwner, runContext } from '$lib/server/import/http';
+import { ACTION, ANCHOR, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The query parameters that make up the list the owner is looking at. */
@@ -23,26 +24,28 @@ const LIST_PARAMS = ['season', 'scope', 'source', 'empty', 'page'] as const;
 
 function listQuery(url: URL): string {
 	const search = new URLSearchParams();
+	const asked = internalQuery(url.searchParams);
 	for (const key of LIST_PARAMS) {
-		const value = url.searchParams.get(key);
+		const value = asked.get(key);
 		if (value) search.set(key, value);
 	}
 	return search.toString();
 }
 
 export const load: PageServerLoad = ({ locals, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
+	const asked = internalQuery(url.searchParams);
 	const filter = filterFrom({
-		seasonId: url.searchParams.get('season'),
-		scope: url.searchParams.get('scope'),
-		source: url.searchParams.get('source'),
-		disciplineEmpty: url.searchParams.get('empty')
+		seasonId: asked.get('season'),
+		scope: asked.get('scope'),
+		source: asked.get('source'),
+		disciplineEmpty: asked.get('empty')
 	});
-	const list = listBulkMatches(db, filter, Number(url.searchParams.get('page') ?? '1'));
+	const list = listBulkMatches(db, filter, Number(asked.get('page') ?? '1'));
 
 	// The result of the last edit rides along in the URL: <changed>.<selected>.
-	const done = /^(\d{1,3})\.(\d{1,3})$/.exec(url.searchParams.get('done') ?? '');
+	const done = /^(\d{1,3})\.(\d{1,3})$/.exec(asked.get('done') ?? '');
 
 	// The list the form posts back to, so the filter and the page survive a refused request.
 	const query = new URLSearchParams(listQuery(url));
@@ -79,7 +82,7 @@ const FIELD_OF_ERROR: Record<string, string> = {
 	bad_competition: 'competition'
 };
 // Everything else is about the selection; the list heading is where it starts.
-const SELECTION = 'list-heading';
+const SELECTION = ANCHOR.list;
 
 function messageOf(code: BulkEditCode): string {
 	const texts: Record<string, string> = nl.bulk.errors;
@@ -93,7 +96,7 @@ function codeOfSchemaIssue(path: ReadonlyArray<PropertyKey>): BulkEditCode {
 }
 
 export const actions: Actions = {
-	apply: async (event) => {
+	[ACTION.apply]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.bulk.errors.unauthorised });
 		const form = await readForm(event.request);
 		const text = (name: string) => {
@@ -150,6 +153,6 @@ export const actions: Actions = {
 
 		const search = new URLSearchParams(listQuery(event.url));
 		search.set('done', `${result.changed}.${result.selected}`);
-		redirect(303, `/matches/bulk?${search.toString()}`);
+		redirect(303, toPublic(`/matches/bulk?${search.toString()}`));
 	}
 };

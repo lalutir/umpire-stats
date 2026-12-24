@@ -9,6 +9,7 @@
 	import { nl } from '$lib/i18n/nl';
 	import { statLink } from '$lib/stats-links';
 	import { statsSearch, type Drill } from '$lib/stats-query';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { data } = $props();
 
@@ -29,7 +30,14 @@
 <main>
 	<h1>{text.title.replace('{name}', data.partner.name)}</h1>
 	<StatsNav {filter} current="colleague" />
-	<p><a class="back" href={resolve(`/stats?${statsSearch(filter)}#colleagues`)}>{text.back}</a></p>
+	<p>
+		<a
+			class="back"
+			href={resolve(toPublic(`/stats?${statsSearch(filter)}#${ANCHOR.colleagues}`) as '/')}
+		>
+			{text.back}
+		</a>
+	</p>
 	<StatsFilters {filter} options={data.options} path="/stats/colleagues/{data.partner.id}" />
 
 	{#if detail.count === 0}
@@ -37,7 +45,7 @@
 	{:else}
 		<p role="status">
 			{text.together}
-			<a class="back" href={resolve(`/matches?${list()}`)}>{detail.count}</a>
+			<a class="back" href={resolve(toPublic(`/matches?${list()}`) as '/')}>{detail.count}</a>
 		</p>
 		<StatTable
 			caption={nl.stats.grades.heading}

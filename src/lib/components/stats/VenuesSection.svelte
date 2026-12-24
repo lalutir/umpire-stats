@@ -7,6 +7,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof venueStats>; filter: StatsFilter } = $props();
 
@@ -14,7 +15,7 @@
 	const list = (drill: Drill) => statLink(filter, drill);
 </script>
 
-<section id="venues" aria-labelledby="venues-heading">
+<section id={ANCHOR.venues} aria-labelledby="venues-heading">
 	<h2 id="venues-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="venue" />
 	{#if stats.venues.length === 0}

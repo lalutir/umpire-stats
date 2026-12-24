@@ -14,6 +14,8 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { fill } from '../i18n/format';
+import { nl } from '../i18n/nl';
 import { backupDir, snapshotInto } from './db/snapshot';
 
 /** A refusal with a message for the operator; nothing of the current database was replaced. */
@@ -32,23 +34,23 @@ function validate(file: string, migrationsFolder: string): void {
 		sqlite = new Database(file);
 		const integrity = sqlite.pragma('integrity_check', { simple: true });
 		if (integrity !== 'ok') {
-			throw new RestoreError(`The backup failed integrity_check: ${integrity}`);
+			throw new RestoreError(fill(nl.cli.restore.integrity, { result: String(integrity) }));
 		}
 		const table = sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
 		const missing = REQUIRED_TABLES.filter((name) => !table.get(name));
 		if (missing.length > 0) {
-			throw new RestoreError(`Not a database of this app: no table ${missing.join(', ')}`);
+			throw new RestoreError(fill(nl.cli.restore.notThisApp, { tables: missing.join(', ') }));
 		}
 		const { latest } = sqlite
 			.prepare('SELECT max(created_at) AS latest FROM "__drizzle_migrations"')
 			.get() as { latest: number | null };
 		if (Number(latest) > latestKnown) {
-			throw new RestoreError('The backup was made by a newer version of the app');
+			throw new RestoreError(nl.cli.restore.newer);
 		}
 	} catch (error) {
 		if (error instanceof RestoreError) throw error;
 		const reason = error instanceof Error ? error.message : String(error);
-		throw new RestoreError(`The backup cannot be read: ${reason}`);
+		throw new RestoreError(fill(nl.cli.restore.unreadable, { reason }));
 	} finally {
 		sqlite?.close();
 	}
@@ -75,9 +77,7 @@ function keepCurrent(target: string, destination: string): void {
 		}
 	} catch (error) {
 		if (isBusy(error)) {
-			throw new RestoreError(
-				'The database is in use: stop the app first (docker compose stop app)'
-			);
+			throw new RestoreError(nl.cli.restore.inUse);
 		}
 		// damaged: moved aside below
 	} finally {
@@ -101,12 +101,10 @@ export interface RestoreOptions {
 export function restoreBackup(options: RestoreOptions): { preRestore: string | undefined } {
 	const source = resolve(options.source);
 	const target = resolve(options.target);
-	if (!existsSync(source)) throw new RestoreError(`Backup file not found: ${source}`);
-	if (source === target) throw new RestoreError('That file is the database itself');
+	if (!existsSync(source)) throw new RestoreError(fill(nl.cli.backupNotFound, { path: source }));
+	if (source === target) throw new RestoreError(nl.cli.sameFile);
 	if (existsSync(`${source}-wal`) && statSync(`${source}-wal`).size > 0) {
-		throw new RestoreError(
-			`${source} has a -wal file, so it is not a complete copy. Restore a snapshot instead.`
-		);
+		throw new RestoreError(fill(nl.cli.hasWal, { path: source }));
 	}
 
 	mkdirSync(dirname(target), { recursive: true });

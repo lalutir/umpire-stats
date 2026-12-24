@@ -71,7 +71,7 @@ describe('runCreateUser: success', () => {
 		const { io, out, err, prompts } = fakeIo();
 		expect(await run(['Owner@Example.test'], io)).toBe(EXIT_OK);
 		expect(err).toEqual([]);
-		expect(prompts).toEqual(['Password: ', 'Repeat password: ']);
+		expect(prompts).toEqual(['Wachtwoord: ', 'Herhaal het wachtwoord: ']);
 		expect(out.join('\n')).toContain('owner@example.test');
 		expect(out.join('\n')).not.toContain(DEFAULT_PASSWORD);
 
@@ -143,7 +143,7 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 	])('prints usage for %s and exits with code 2', async (_name, argv) => {
 		const { io, err, prompts } = fakeIo();
 		expect(await run(argv, io)).toBe(EXIT_USAGE);
-		expect(err.join('\n')).toMatch(/Usage:/);
+		expect(err.join('\n')).toMatch(/Gebruik:/);
 		expect(prompts).toEqual([]);
 		expect(noUsers()).toBe(0);
 	});
@@ -154,7 +154,7 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 			const { io, err, prompts } = fakeIo();
 			const code = await run([email], io);
 			expect(code).not.toBe(EXIT_OK);
-			expect(err.join('\n')).toMatch(/email|Usage/);
+			expect(err.join('\n')).toMatch(/e-mailadres|Gebruik/);
 			expect(prompts).toEqual([]);
 			expect(noUsers()).toBe(0);
 		}
@@ -168,7 +168,7 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 	it('refuses without a terminal and never asks for the password', async () => {
 		const { io, err, prompts } = fakeIo({ isTTY: false });
 		expect(await run(['owner@example.test'], io)).toBe(EXIT_FAILED);
-		expect(err.join('\n')).toMatch(/interactive terminal/);
+		expect(err.join('\n')).toMatch(/interactieve terminal/);
 		expect(prompts).toEqual([]);
 		expect(noUsers()).toBe(0);
 	});
@@ -181,16 +181,16 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 			CREATE_USER_PASSWORD: DEFAULT_PASSWORD
 		});
 		expect(code).toBe(EXIT_FAILED);
-		expect(prompts).toEqual(['Password: ']);
+		expect(prompts).toEqual(['Wachtwoord: ']);
 		expect(noUsers()).toBe(0);
 	});
 
 	it.each([
-		['too short', 'Kort-1', /at least 12/],
-		['common', 'password1234', /too common/],
-		['simple', 'aaaaaaaaaaaaaaaa', /too common|too simple/],
-		['the email itself', 'owner@example.test', /email/],
-		['too long', 'x1'.repeat(200), /at most 256/]
+		['too short', 'Kort-1', /minstens 12/],
+		['common', 'password1234', /te bekend/],
+		['simple', 'aaaaaaaaaaaaaaaa', /te bekend of te eenvoudig/],
+		['the email itself', 'owner@example.test', /e-mailadres/],
+		['too long', 'x1'.repeat(200), /hoogstens 256/]
 	])('rejects a password that is %s', async (_name, password, message) => {
 		const { io, err } = fakeIo({ answers: [password, password] });
 		expect(await run(['owner@example.test'], io)).toBe(EXIT_FAILED);
@@ -201,7 +201,7 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 	it('rejects two different passwords', async () => {
 		const { io, err } = fakeIo({ answers: [DEFAULT_PASSWORD, `${DEFAULT_PASSWORD}x`] });
 		expect(await run(['owner@example.test'], io)).toBe(EXIT_FAILED);
-		expect(err.join('\n')).toMatch(/not the same/);
+		expect(err.join('\n')).toMatch(/niet gelijk/);
 		expect(noUsers()).toBe(0);
 	});
 
@@ -209,7 +209,7 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 		for (const answers of [[null], [DEFAULT_PASSWORD, null]]) {
 			const { io, err } = fakeIo({ answers });
 			expect(await run(['owner@example.test'], io)).toBe(EXIT_FAILED);
-			expect(err.join('\n')).toMatch(/Aborted/);
+			expect(err.join('\n')).toMatch(/Afgebroken/);
 		}
 		expect(noUsers()).toBe(0);
 	});
@@ -218,7 +218,7 @@ describe('runCreateUser: refusals (each non-zero, none creates a user)', () => {
 		expect(await run(['owner@example.test'], fakeIo().io)).toBe(EXIT_OK);
 		const second = fakeIo();
 		expect(await run(['OWNER@example.test'], second.io)).toBe(EXIT_FAILED);
-		expect(second.err.join('\n')).toMatch(/already exists/);
+		expect(second.err.join('\n')).toMatch(/bestaat al/);
 		expect(second.prompts).toEqual([]);
 		expect(noUsers()).toBe(1);
 	});
@@ -292,5 +292,16 @@ describe('createProcessIo: the real terminal reader', () => {
 			stderr: new PassThrough()
 		});
 		expect(io.isTTY).toBe(false);
+	});
+});
+
+describe('runCreateUser: a database that cannot be opened', () => {
+	it('fails with a Dutch line and no stack trace, before asking for the password', async () => {
+		const { io, err, prompts } = fakeIo();
+		// a directory is not a database file
+		expect(await run(['owner@example.test'], io, { DATABASE_PATH: dir })).toBe(EXIT_FAILED);
+		expect(err).toHaveLength(1);
+		expect(err[0]).toMatch(/^De gebruiker kon niet worden aangemaakt: /);
+		expect(prompts).toEqual([]);
 	});
 });

@@ -8,6 +8,7 @@
 	import type { StatsFilter } from '$lib/stats-query';
 	import { countCell, rankCell, textCell } from './cells';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { stats, filter }: { stats: Scorelines; filter: StatsFilter } = $props();
 
@@ -28,7 +29,7 @@
 		});
 </script>
 
-<section id="scorelines" aria-labelledby="scorelines-heading">
+<section id={ANCHOR.scorelines} aria-labelledby="scorelines-heading">
 	<h2 id="scorelines-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="score" />
 	{#if stats.played.length === 0}
@@ -37,7 +38,9 @@
 		{#if stats.shootouts > 0}
 			<p>
 				{text.shootoutTotal}
-				<a href={resolve(`/matches?${statLink(filter, { has: 'shootout' })}`)}>{stats.shootouts}</a>
+				<a href={resolve(toPublic(`/matches?${statLink(filter, { has: 'shootout' })}`) as '/')}>
+					{stats.shootouts}
+				</a>
 			</p>
 		{/if}
 		<Heatmap

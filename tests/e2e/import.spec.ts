@@ -42,7 +42,7 @@ test('uploads several files, previews, confirms, ignores a repeat and undoes', a
 
 	const home = 'Test HC Een JO12-1';
 	const away = 'Test HC Twee JO12-2';
-	await page.goto('/import');
+	await page.goto('/importeren');
 	await expect(
 		page.getByRole('heading', { level: 1, name: 'Feedbackformulieren importeren' })
 	).toBeVisible();
@@ -56,7 +56,7 @@ test('uploads several files, previews, confirms, ignores a repeat and undoes', a
 	await page.getByRole('button', { name: 'Voorbeeld maken' }).click();
 
 	// The preview: nothing is saved yet, and each file has its own status.
-	await expect(page).toHaveURL(/\/import\/[0-9a-f-]{36}$/);
+	await expect(page).toHaveURL(/\/importeren\/[0-9a-f-]{36}$/);
 	await expect(page.getByText('Dit is een voorbeeld. Er is nog niets opgeslagen.')).toBeVisible();
 	const files = page.getByRole('region', { name: 'Bestanden' }).getByRole('listitem');
 	await expect(files).toHaveCount(3);
@@ -80,7 +80,7 @@ test('uploads several files, previews, confirms, ignores a repeat and undoes', a
 	const runUrl = page.url();
 
 	// The same file again changes nothing: it is reported and the run is closed at once.
-	await page.goto('/import');
+	await page.goto('/importeren');
 	await page
 		.getByLabel('PDF-bestanden')
 		.setInputFiles([
@@ -111,7 +111,7 @@ test('works the cards-missing list, and an undo is refused once the match was ed
 
 	const home = 'Test HC Drie D1';
 	const away = 'Test HC Vier D2';
-	await page.goto('/import');
+	await page.goto('/importeren');
 	await page
 		.getByLabel('PDF-bestanden')
 		.setInputFiles([pdf('zelf.pdf', form('self', '18-10-2026 12:00', home, away, [2, 3, 3, 4]))]);
@@ -121,7 +121,7 @@ test('works the cards-missing list, and an undo is refused once the match was ed
 	const runUrl = page.url();
 
 	await page.getByRole('link', { name: /Kaartaantallen invullen/ }).click();
-	await expect(page).toHaveURL(/\/matches\/cards-missing$/);
+	await expect(page).toHaveURL(/\/wedstrijden\/kaarten-aanvullen$/);
 	const item = page.getByRole('listitem').filter({ hasText: `${home} – ${away}` });
 	await expect(item).toHaveCount(1);
 	await item.getByLabel('Groen').fill('1');
@@ -140,11 +140,11 @@ test('works the cards-missing list, and an undo is refused once the match was ed
 });
 
 test('the import pages need a login', async ({ page, request }) => {
-	for (const path of ['/import', '/matches/cards-missing']) {
+	for (const path of ['/importeren', '/wedstrijden/kaarten-aanvullen']) {
 		await page.goto(path);
-		await expect(page).toHaveURL(/\/login/);
+		await expect(page).toHaveURL(/\/inloggen/);
 	}
-	const response = await request.post('/import?/upload', {
+	const response = await request.post('/importeren?/uploaden', {
 		headers: { origin: 'http://127.0.0.1:4178' },
 		multipart: {
 			files: { name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }

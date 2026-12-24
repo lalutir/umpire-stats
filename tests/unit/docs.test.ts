@@ -80,6 +80,8 @@ describe('ADR 0004 (public routes)', () => {
 			'/icons/',
 			'/service-worker.js',
 			'/_app/',
+			'/inloggen',
+			'/uitloggen',
 			'/login',
 			'/logout'
 		]) {
@@ -90,7 +92,7 @@ describe('ADR 0004 (public routes)', () => {
 	it('no longer carries the interim exception for the placeholder home page', () => {
 		const adr = readText('docs/decisions/0004-public-routes.md');
 		expect(adr).not.toMatch(/interim exception for the placeholder home page, which (is|stays)/i);
-		expect(adr).toMatch(/`\/logout`[^\n]*`POST` only/);
+		expect(adr).toMatch(/`\/uitloggen`[^\n]*`POST` only/);
 	});
 });
 

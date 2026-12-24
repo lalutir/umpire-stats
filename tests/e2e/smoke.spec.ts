@@ -137,7 +137,7 @@ test.describe('PWA manifest', () => {
 		const response = await request.get('/manifest.webmanifest');
 		expect(response.headers()['content-type']).toMatch(/json/);
 
-		await page.goto('/login');
+		await page.goto('/inloggen');
 		await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
 			'href',
 			'/manifest.webmanifest'
@@ -148,7 +148,7 @@ test.describe('PWA manifest', () => {
 		page,
 		request
 	}) => {
-		await page.goto('/login');
+		await page.goto('/inloggen');
 
 		const appleHref = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
 		const apple = await request.get(appleHref!);
@@ -189,7 +189,7 @@ test.describe('service worker', () => {
 
 test('the full export downloads as a ZIP from the settings page', async ({ page }) => {
 	await logIn(page, await createOwner());
-	await page.goto('/settings');
+	await page.goto('/instellingen');
 	await page.getByRole('link', { name: 'Alle gegevens exporteren' }).click();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'ZIP downloaden' }).click();

@@ -15,12 +15,13 @@ import {
 	SESSION_COOKIE_NAME,
 	setSessionCookie
 } from '$lib/server/auth/session';
+import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url, cookies }) => {
-	const redirectTo = safeRedirect(url.searchParams.get('redirectTo'));
+	const redirectTo = safeRedirect(internalQuery(url.searchParams).get('redirectTo'));
 	if (locals.level === 'full') redirect(303, redirectTo);
-	if (locals.level === 'enrol') redirect(303, '/setup/totp');
+	if (locals.level === 'enrol') redirect(303, toPublic('/setup/totp'));
 	if (locals.level === 'pending') return { step: 'second_factor' as const, redirectTo };
 
 	// Anonymous: a cookie that is still here is stale (expired, revoked or unknown). Remove it.
@@ -37,7 +38,7 @@ function emailEcho(form: FormData): string {
 }
 
 export const actions: Actions = {
-	password: async (event) => {
+	[ACTION.password]: async (event) => {
 		const { request, cookies } = event;
 		const form = await readForm(request);
 		const input = parseForm(passwordFormSchema, form);
@@ -61,11 +62,11 @@ export const actions: Actions = {
 		}
 
 		setSessionCookie(cookies, result.session);
-		if (result.next === 'enrol') redirect(303, '/setup/totp');
+		if (result.next === 'enrol') redirect(303, toPublic('/setup/totp'));
 		redirect(303, loginUrlFor(safeRedirect(input.redirectTo)));
 	},
 
-	code: async (event) => {
+	[ACTION.code]: async (event) => {
 		const { request, cookies } = event;
 		const form = await readForm(request);
 		const input = parseForm(secondFactorFormSchema, form);

@@ -27,7 +27,8 @@ export function fakeEvent(options: FakeEventOptions = {}) {
 		body = new FormData();
 		for (const [key, value] of Object.entries(options.form)) body.append(key, value);
 	} else if (method !== 'GET' && method !== 'HEAD') {
-		body = 'x=1';
+		// bytes: no content type, so not a form post (those need an Origin header)
+		body = new TextEncoder().encode('x=1');
 	}
 	const request = new Request(url, { method, headers: options.headers, body });
 	const cookies = {

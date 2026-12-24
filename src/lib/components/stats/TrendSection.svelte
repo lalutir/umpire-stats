@@ -8,6 +8,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof trendStats>; filter: StatsFilter } = $props();
 
@@ -18,7 +19,7 @@
 		series.points.findIndex((point) => point.matchId === series.change?.matchId);
 </script>
 
-<section id="trend" aria-labelledby="trend-heading">
+<section id={ANCHOR.trend} aria-labelledby="trend-heading">
 	<h2 id="trend-heading">{text.heading}</h2>
 	<p class="hint">{text.intro}</p>
 	<Coverage coverage={stats.coverage} {filter} has="trend" />

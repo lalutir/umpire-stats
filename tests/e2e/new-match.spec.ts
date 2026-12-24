@@ -29,7 +29,7 @@ const addAnother = (page: Page) => page.getByRole('button', { name: 'Opslaan en 
 
 /** The form is ready (hydrated, with its match id) when the save button is enabled. */
 async function openNew(page: Page) {
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	await expect(saveButton(page)).toBeEnabled();
 }
 
@@ -76,7 +76,7 @@ test('logs a match with only teams and partner, then another one', async ({ page
 	expect(firstId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 	await addAnother(page).click();
 
-	await expect(page).toHaveURL(`/matches/new?saved=${firstId}`);
+	await expect(page).toHaveURL(`/wedstrijden/nieuw?opgeslagen=${firstId}`);
 	await expect(page.getByRole('status').first()).toContainText('De wedstrijd is opgeslagen.');
 	await expect(saveButton(page)).toBeEnabled();
 	await expect(page.getByLabel('Thuisteam')).toHaveValue('');
@@ -122,7 +122,7 @@ test('counts cards, and a post delivered twice makes one match', async ({ page }
 	});
 	await saveButton(page).click();
 
-	await expect(page).toHaveURL(/\/matches\?saved=/);
+	await expect(page).toHaveURL(/\/wedstrijden\?opgeslagen=/);
 	expect(matchesWithHome('HC Dubbel H1')).toMatchObject([{ cards_yellow: 2, cards_red: 0 }]);
 	expect(query('SELECT * FROM person WHERE display_name = ?', 'Dubbel Proefpersoon')).toHaveLength(
 		1
@@ -140,7 +140,7 @@ test('completes a scheduled match later, with item grades', async ({ page }) => 
 	await expect(page.getByLabel('Groene kaarten', { exact: true })).toHaveCount(0);
 	await page.getByLabel('Thuisteam').fill('HC Later H1');
 	await saveButton(page).click();
-	await expect(page).toHaveURL(/\/matches\?saved=/);
+	await expect(page).toHaveURL(/\/wedstrijden\?opgeslagen=/);
 	expect(matchesWithHome('HC Later H1')).toMatchObject([
 		{ status: 'scheduled', cards_green: null }
 	]);
@@ -176,7 +176,7 @@ test('completes a scheduled match later, with item grades', async ({ page }) => 
 	await expect(output).toHaveText('Cijfer: 8');
 	await expectNoSidewaysScroll(page);
 	await saveButton(page).click();
-	await expect(page).toHaveURL(/\/matches\?saved=/);
+	await expect(page).toHaveURL(/\/wedstrijden\?opgeslagen=/);
 	const [row] = matchesWithHome('HC Later H1');
 	expect(row).toMatchObject({ status: 'played', cards_green: 0 });
 	expect(query('SELECT * FROM match_grade WHERE match_id = ?', row.id)).toMatchObject([
@@ -215,13 +215,13 @@ test('takes one grade per tournament and pre-fills it on the next match', async 
 	const tournamentGrade = page.getByLabel('Toernooicijfer (1 tot 10)');
 	await expect(tournamentGrade).toHaveAttribute('aria-invalid', 'true');
 	await expect(tournamentGrade).toHaveAccessibleDescription(/cijfer van 1 tot 10/);
-	await expect(page).toHaveURL('/matches/new');
+	await expect(page).toHaveURL('/wedstrijden/nieuw');
 	await page.getByLabel('Thuisland').fill('Nederland');
 	await page.getByLabel('Uitland').fill('België');
 	await page.getByLabel('Toernooi', { exact: true }).fill('Proef Cup');
 	await page.getByLabel('Toernooicijfer (1 tot 10)').fill('7,4');
 	await addAnother(page).click();
-	await expect(page).toHaveURL(/\/matches\/new\?saved=/);
+	await expect(page).toHaveURL(/\/wedstrijden\/nieuw\?opgeslagen=/);
 	await expect(saveButton(page)).toBeEnabled();
 
 	// The scope of the last match is the default now.
@@ -229,7 +229,7 @@ test('takes one grade per tournament and pre-fills it on the next match', async 
 	await page.getByLabel('Toernooi', { exact: true }).fill('Proef Cup');
 	await expect(page.getByLabel('Toernooicijfer (1 tot 10)')).toHaveValue('7,4');
 	await saveButton(page).click();
-	await expect(page).toHaveURL(/\/matches\?saved=/);
+	await expect(page).toHaveURL(/\/wedstrijden\?opgeslagen=/);
 	expect(
 		query(
 			'SELECT g.score_10 FROM tournament_grade g JOIN competition c ON c.id = g.competition_id WHERE c.name = ?',

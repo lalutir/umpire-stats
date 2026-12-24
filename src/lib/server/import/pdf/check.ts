@@ -2,6 +2,9 @@
 // each file and summarises what it found, without touching a database. The table has no names of
 // people or teams unless asked for, so it can be pasted into an issue.
 
+import { formatDate, formatGrade } from '../../../format';
+import { fill } from '../../../i18n/format';
+import { nl } from '../../../i18n/nl';
 import { normaliseForm } from './normalise';
 import { parsePdf } from './parse';
 
@@ -121,21 +124,79 @@ export function summarise(results: CheckedFile[]): CheckSummary {
 	};
 }
 
+const text = nl.cli.pdfCheck;
+
+const label = (labels: Readonly<Record<string, unknown>>, code: string): string => {
+	const found = Object.hasOwn(labels, code) ? labels[code] : undefined;
+	return typeof found === 'string' ? found : code === 'none' ? text.unknown : code;
+};
+
+/** A warning code, such as 'header_mismatch:poule', as the import pages word it. */
+function warningText(code: string): string {
+	const [name, field] = code.split(':');
+	return fill(label(nl.import.warnings, name), {
+		field: label(nl.import.warnings.fields, field ?? '')
+	});
+}
+
 export function formatTable(results: CheckedFile[]): string {
-	const header = ['#', 'source', 'tpl', 'items', 'grade', 'date', 'discipline', 'status'];
+	const header = [
+		'#',
+		text.source,
+		text.template,
+		text.items,
+		text.grade,
+		text.date,
+		text.discipline,
+		text.status
+	];
 	const rows = results.map((result, index) => [
 		String(index + 1),
-		result.source ?? '-',
+		result.source ? label(nl.import.source, result.source) : '-',
 		result.template ?? '-',
 		result.scores.join(',') || '-',
-		result.score10 === null ? '-' : result.score10.toFixed(2),
-		result.date ?? '-',
-		result.discipline ?? '-',
-		result.ok ? (result.warnings.length ? `ok (${result.warnings.join(' ')})` : 'ok') : `FAILED ${result.code}`
+		result.score10 === null ? '-' : formatGrade(result.score10),
+		result.date ? formatDate(result.date) : '-',
+		result.discipline ? label(nl.import.discipline, result.discipline) : '-',
+		!result.ok
+			? fill(text.failed, { reason: label(nl.import.reasons, result.code ?? 'unknown') })
+			: result.warnings.length
+				? fill(text.okWarnings, { count: result.warnings.length })
+				: text.ok
 	]);
 	const widths = header.map((title, column) =>
 		Math.max(title.length, ...rows.map((row) => row[column].length))
 	);
-	const line = (cells: string[]) => cells.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd();
-	return [line(header), line(widths.map((width) => '-'.repeat(width))), ...rows.map(line)].join('\n');
+	const line = (cells: string[]) =>
+		cells
+			.map((cell, i) => cell.padEnd(widths[i]))
+			.join('  ')
+			.trimEnd();
+	return [line(header), line(widths.map((width) => '-'.repeat(width))), ...rows.map(line)].join(
+		'\n'
+	);
+}
+
+/** The summary under the table, one Dutch line per count. */
+export function formatSummary(summary: CheckSummary): string {
+	const list = (counts: Record<string, number>, name: (code: string) => string) =>
+		Object.entries(counts)
+			.map(([code, count]) => `${name(code)}: ${count}`)
+			.join('; ') || text.none;
+	const asIs = (code: string) => (code === 'none' ? text.unknown : code);
+	return [
+		fill(text.files, { count: summary.files }),
+		fill(text.read, { count: summary.read }),
+		fill(text.failedSummary, {
+			list: list(summary.failed, (code) => label(nl.import.reasons, code))
+		}),
+		fill(text.kinds, { list: list(summary.kinds, (code) => label(nl.import.source, code)) }),
+		fill(text.templates, { list: list(summary.templates, asIs) }),
+		fill(text.matches, { count: summary.matches }),
+		fill(text.perSeason, { list: list(summary.matchesPerSeason, asIs) }),
+		fill(text.perDiscipline, {
+			list: list(summary.discipline, (code) => label(nl.import.discipline, code))
+		}),
+		fill(text.warnings, { list: list(summary.warnings, warningText) })
+	].join('\n');
 }

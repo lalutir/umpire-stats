@@ -22,14 +22,14 @@ test('manages a season, a competition and a duplicate team', async ({ page }) =>
 
 	await page.getByRole('link', { name: 'Beheer' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Seizoenen' })).toBeVisible();
-	const create = page.locator('form[action="?/create"]');
+	const create = page.locator('form[action="?/aanmaken"]');
 	await create.getByLabel('Seizoen', { exact: true }).fill('2040-2041');
 	await create.getByRole('button', { name: 'Seizoen toevoegen' }).click();
 	await expect(main.getByRole('status')).toHaveText('Opgeslagen.');
 	await expectNoSidewaysScroll(page);
 
 	await main.getByRole('link', { name: 'Competities' }).click();
-	const form = page.locator('form[action="?/create"]');
+	const form = page.locator('form[action="?/aanmaken"]');
 	await form.getByRole('button', { name: 'Competitie toevoegen' }).click();
 	await expect(form.getByText('Vul dit veld in.')).toBeVisible();
 	await form.getByLabel('Naam').fill('Heren Beheerklasse');
@@ -38,11 +38,11 @@ test('manages a season, a competition and a duplicate team', async ({ page }) =>
 	await expect(main.getByRole('status')).toHaveText('De competitie is toegevoegd.');
 	await expectNoSidewaysScroll(page);
 
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	await expect(page.locator('datalist option[value="Heren Beheerklasse"]')).toHaveCount(1);
 
-	await page.goto('/seasons');
-	const rollover = page.locator('form[action="?/rollover"]');
+	await page.goto('/seizoenen');
+	const rollover = page.locator('form[action="?/overnemen"]');
 	await rollover.getByLabel('Van seizoen').selectOption({ label: '2040-2041' });
 	await rollover.getByLabel('Naar seizoen').fill('2041-2042');
 	await rollover.getByRole('button', { name: 'Overnemen' }).click();

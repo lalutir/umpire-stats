@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import MatchForm from '$lib/components/MatchForm.svelte';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 </script>
@@ -16,7 +17,7 @@
 	{#if data.saved && !form}
 		<p class="notice" role="status">
 			{nl.matches.saved}
-			<a href={resolve(`/matches/${data.saved}/edit`)}>{nl.matches.savedLink}</a>
+			<a href={resolve(toPublic(`/matches/${data.saved}/edit`) as '/')}>{nl.matches.savedLink}</a>
 		</p>
 	{/if}
 

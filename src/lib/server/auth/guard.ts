@@ -6,7 +6,11 @@
 // variants, trailing slashes, percent-encoded look-alikes and anything with extra segments are
 // NOT public.
 
+import { legacyRedirect, MAX_REDIRECT, PAGES, toPublic } from '../../urls';
+
 export type RouteClass =
+	/** An old English address: answered with a redirect to the Dutch one, before any session. */
+	| 'redirect'
 	/** Served to anyone, with no cookie, database or address lookup at all. */
 	| 'open'
 	/** Served to anyone, but the handler looks at the session itself (the login and logout pages). */
@@ -29,8 +33,13 @@ export const PUBLIC_PATHS: readonly PublicPath[] = [
 	{ path: '/icons/', kind: 'open' },
 	{ path: '/service-worker.js', kind: 'open' },
 	{ path: '/_app/', kind: 'open' },
-	{ path: '/login', kind: 'session-optional' },
-	{ path: '/logout', kind: 'session-optional', methods: ['POST'] }
+	{ path: toPublic('/login'), kind: 'session-optional' },
+	{ path: toPublic('/logout'), kind: 'session-optional', methods: ['POST'] },
+	// the old addresses (':id' is one segment): a redirect, nothing else
+	...PAGES.filter(([old, moved]) => old !== moved).map(([old]) => ({
+		path: old,
+		kind: 'redirect' as const
+	}))
 ];
 
 // One file name under /icons/: starts with a letter or digit, no slash, so "/icons/../x" and
@@ -47,15 +56,16 @@ export function classify(pathname: string, method: string): RouteClass {
 		case '/manifest.webmanifest':
 		case '/service-worker.js':
 			return 'open';
-		case '/login':
+		case toPublic('/login'):
 			return 'session-optional';
-		case '/logout':
+		case toPublic('/logout'):
 			return method === 'POST' ? 'session-optional' : 'protected';
 	}
 	if (ICON_FILE.test(pathname)) return 'open';
 	if (APP_ASSET.test(pathname) && !pathname.split('/').some((s) => s === '..' || s === '.')) {
 		return 'open';
 	}
+	if (legacyRedirect({ pathname, search: '' }) !== null) return 'redirect';
 	return 'protected';
 }
 
@@ -72,10 +82,10 @@ function hasControlCharacter(value: string): boolean {
 /**
  * A post-login redirect target that stays on this site: a single leading slash (so not "//host"),
  * no backslash (browsers treat it as a slash), no control characters, and not the login or logout
- * page itself. Anything else becomes `fallback`. Returns path + query.
+ * page itself. Anything else becomes `fallback`. Returns path + query, in the Dutch names.
  */
 export function safeRedirect(target: string | null | undefined, fallback = '/'): string {
-	if (!target || target.length > 512) return fallback;
+	if (!target || target.length > MAX_REDIRECT) return fallback;
 	if (!target.startsWith('/') || target.startsWith('//')) return fallback;
 	if (target.includes('\\') || hasControlCharacter(target)) return fallback;
 	let parsed: URL;
@@ -85,8 +95,8 @@ export function safeRedirect(target: string | null | undefined, fallback = '/'):
 		return fallback;
 	}
 	if (parsed.origin !== PLACEHOLDER_ORIGIN || parsed.pathname.startsWith('//')) return fallback;
-	if (/^\/(login|logout)(\/|$)/.test(parsed.pathname)) return fallback;
-	return parsed.pathname + parsed.search;
+	if (/^\/(login|logout|inloggen|uitloggen)(\/|$)/.test(parsed.pathname)) return fallback;
+	return toPublic(parsed.pathname + parsed.search);
 }
 
 /** True for a browser navigation (it asks for HTML), as opposed to a fetch for data. */
@@ -98,12 +108,12 @@ export function isApiPath(pathname: string): boolean {
 	return pathname === '/api' || pathname.startsWith('/api/');
 }
 
-/** /login, carrying `back` (already safe, see safeRedirect) as the way back unless it is "/". */
+/** The login page, carrying `back` (already safe, see safeRedirect) as the way back unless it is "/". */
 export function loginUrlFor(back: string): string {
-	return back === '/' ? '/login' : `/login?redirectTo=${encodeURIComponent(back)}`;
+	return toPublic(back === '/' ? '/login' : `/login?redirectTo=${encodeURIComponent(back)}`);
 }
 
-/** Where to send a person who must log in first: /login, remembering a safe way back. */
+/** Where to send a person who must log in first: the login page, remembering a safe way back. */
 export function loginLocation(url: Pick<URL, 'pathname' | 'search'>): string {
 	return loginUrlFor(safeRedirect(url.pathname + url.search));
 }

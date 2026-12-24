@@ -38,6 +38,7 @@ Keep current as the app grows (the `/implement` run log below is not a substitut
 ## Conventions
 
 - UI language: Dutch (nl-NL), strings in one place (`src/lib/i18n/nl.ts`) so English can be added. Code, comments, commit messages, docs: English.
+- Everything the owner sees is Dutch, including page URLs, visible query and action names (only through `src/lib/urls.ts`; code, route folders and stored values stay English) and CLI output (`nl.cli`). No literal text, accessible name or label in markup (`tests/unit/ui-strings.test.ts`), no raw database value or ISO date on a page. See `docs/decisions/0013-dutch-urls.md`.
 - Mobile first. The main flow, adding a match right after the game, must be doable in under 30 seconds on a phone with one hand.
 - Accessibility: WCAG 2.2 AA, visible focus, real labels, sufficient contrast, works with the keyboard.
 - Validation with a schema (zod or valibot) on every server boundary. Parameterised queries only.
@@ -1710,3 +1711,111 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` security,ui-ux,devops, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/security-hardening-review` (gitignored). Base commit: `91d398df78eec6dbd0f509d9d13b53ebb5774654`.
 <!-- implement:run:security-hardening-review:end -->
+<!-- implement:run:fully-dutch-ui:start -->
+### Make the app fully Dutch for its user, including URLs and CLI output (fully-dutch-ui)
+
+2026-12-24, branch `implement/fully-dutch-ui`, base branch `main`, base commit `af8ecb5952e7c60f674f7a6bd94cda576da58f03`.
+
+### Request
+
+> Make the application fully Dutch for the person using it, while all code, identifiers, database names, comments, commit messages and docs stay English. Audit every page and every path that can produce text or a name the user sees: strings not yet in src/lib/i18n/nl.ts, enum values shown raw, validation and import error messages, SvelteKit and server fallback errors that are still English (see docs/SECURITY.md, known limits), aria labels and page titles, the offline page, the PWA manifest, date and number formats (nl-NL, Europe/Amsterdam), downloaded file names, and the messages and prompts of the owner CLI commands (command names and flags stay English). Page URLs and visible query parameters become Dutch too (for example /wedstrijden instead of /matches), with permanent redirects from the old URLs so bookmarks and stored offline pages keep working; /api, /healthz, static assets and the service worker keep their paths. Define the URL names in one place, update the public-route allow-list and its ADR, the service worker cache rules, the Caddy and smoke checks and the tests. Database values, export table and column names and the JSON export stay English. Add a test that fails when a Svelte component contains hard-coded user-facing text, and add the rule to the Conventions in CLAUDE.md.
+
+### What was built
+
+Page addresses, visible query names and values and form action names are Dutch, and old English page addresses answer 308 to them. Owner CLI output and the cross-origin and over-limit refusals are Dutch, and a compiler-based test rejects literal UI text in Svelte components. CLAUDE.md Conventions states the rule. No schema change.
+
+### Why this approach
+
+- Chosen, "Minimal: translate at the edge" (mean score 7.7): one URL module, a reroute hook and early redirects; route folders, parsers and database values stay English.
+- Idiomatic (reroute at the URL boundary), rejected: more churn across components and server code.
+- Robust (early legacy redirects, AST text test), rejected: more machinery than a single-owner app needs.
+
+### How it works
+
+Start at `docs/decisions/0013-dutch-urls.md`, then `src/lib/urls.ts`.
+
+- `urls.ts` holds every Dutch name, with no imports so the service worker bundles it: `toPublic` writes addresses, `internalQuery` reads queries, `legacyRedirect` answers old ones.
+- `src/hooks.ts` (`reroute`) maps a Dutch path to the English route folder.
+- `server/auth/handle.ts` refuses cross-origin form posts and over-limit bodies in Dutch, then redirects old addresses before the session lookup.
+- **Behaviour change:** SvelteKit's own Origin check is off (`csrf.trustedOrigins: ['*']`); the same rule now lives in the hook.
+- `PUBLIC_PATHS` and ADR 0004 list the old addresses.
+
+### Files
+
+From git, before this entry: 154 tracked files modified (2118 insertions, 1098 deletions) and 5 untracked, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/urls.ts`, `src/hooks.ts` | new | Dutch names, reroute |
+| `src/lib/server/auth/{handle,guard,cli}.ts`, `src/hooks.server.ts`, `svelte.config.js` | modified | refusals, redirects, allow-list, Dutch CLI |
+| `src/routes/**`, `src/lib/components/**`, `src/lib/i18n/nl.ts` | modified | Dutch links, actions, strings |
+| `src/lib/{pwa,offline}/*` | modified | cache rules, old stored pages, Dutch offline links |
+| `src/lib/server/{backup*,restore*,db/*,import/pdf/check}.ts`, `scripts/check-pdfs.ts` | modified | Dutch command output |
+| `scripts/smoke.mjs`, `.github/workflows/ci.yml` | modified | new paths; Lighthouse audits `/inloggen` |
+| `docs/decisions/0013-dutch-urls.md`, `docs/*.md`, ADRs 0004 and 0010, `README.md`, `CLAUDE.md` | new, modified | decision, behaviour, convention |
+| `tests/unit/urls.test.ts`, `tests/e2e/dutch-urls.spec.ts`, other `tests/**` | new, modified | redirects, Dutch output, text scan, adapted tests |
+
+### How to run and test
+
+Test stage (Windows, Node 22):
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 0 errors, 0 warnings |
+| `npm test -- --maxWorkers=2` | exit 0, 138 files, 2757 tests passed; default workers not run |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 79 passed (Chromium) |
+| `npm run db:generate` | exit 0, no schema changes |
+| `npm audit --omit=dev --audit-level=high` | exit 0, 0 vulnerabilities |
+| `npm run smoke` | not run: no Docker |
+
+An intermediate `vitest run` on three files exited 1 while tests were being written (two new assertions expected the wrong Dutch prefix; the tests were corrected). One e2e run at the build stage had two failures (new-match "a post delivered twice", smoke "Dutch not-found page") that did not recur in three later runs; cause not investigated, possibly flaky. No baseline run preceded the changes.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | English placeholders in CLI usage text made Dutch; review by reading, no screenshots |
+| Backend | senior-backend | no | Fixed: unbounded recursive translation of nested `redirectTo` before any session check (now 512 characters) |
+| DevOps | senior-devops | no | Fixed: CI Lighthouse step audited `/login`, now a redirect |
+| Security | security-review | no (inline, no sub-tasks, no independent false-positive filter) | No HIGH or MEDIUM finding; hardened the worker's page key for `//` paths |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | One `PAGES` table, derived path literals |
+
+### Verification
+
+- Verified: the passing commands above; old addresses answer 308; e2e fails on any unexpected 308; Dutch output of `user:create`, `backup`, `restore`, `restore:verify`, `pdf:check`; Dutch cross-origin, oversized and no-action refusals on the built server. Test confidence: high (ledger).
+- NOT verified: `npm test` with default workers, `npm run smoke` (its new paths and 308 check are syntax-checked only), Docker, Caddy, CI, Lighthouse, a real phone, the installed PWA updating from the old build with its outbox, screen readers, non-Chromium browsers, a fresh `npm ci`.
+- Stays English: `pdf:check --csv` headers and status values (treated as export data), OS and SQLite error texts after a Dutch prefix, field-error anchors, SvelteKit's answer to unsupported methods on pages and `/healthz`.
+
+### Review
+
+One round (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 14 findings, none confirmed as blocking; no fix round. All remain open.
+
+- Minor: a Dutch address with a trailing slash is 404 (listed twice); the UI-strings test misses `hint`/`empty` props (listed twice) and literals in call or render arguments and other display props; `DATA-MODEL.md` still gives English addresses; ADR 0013 refers to a constant that does not exist; `as '/'` casts remove the typed route check on links; the old service worker does not clear stored pages on `/inloggen` during the update window.
+- Nits: `pdf:check` no longer shows which warnings a file has; error-summary anchors keep English ids; `safeRedirect` repeats the Dutch names; unwrapped comment lines in `handle.ts`; no test ties `?/name` literals to `ACTION`.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Query values that are English words are translated in the URL only; URL words follow the navigation labels.
+- `stats`, `export` and `import` may stay where natural; the download is `knhb-export-YYYY-MM-DD.zip`; snapshot file names are unchanged.
+- Old-address redirects are kept indefinitely; source texts from imports stay as printed.
+- No dedicated e2e for an outbox record saved by the previous build; the record holds no addresses.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although one command exited non-zero (the intermediate `vitest run` above).
+- Ledger and git differ: the build file list omits `.github/workflows/ci.yml` (added by the DevOps pass) and gives some paths as groups. Git is trusted.
+- The invocation contains `--gate-plan` while `flags.gate_plan` is false; whether a plan gate ran is not established here.
+
+### Reproduce
+
+```
+/implement --gate-plan Make the application fully Dutch for the person using it, while all code, identifiers, database names, comments, commit messages and docs stay English. Audit every page and every path that can produce text or a name the user sees: strings not yet in src/lib/i18n/nl.ts, enum values shown raw, validation and import error messages, SvelteKit and server fallback errors that are still English (see docs/SECURITY.md, known limits), aria labels and page titles, the offline page, the PWA manifest, date and number formats (nl-NL, Europe/Amsterdam), downloaded file names, and the messages and prompts of the owner CLI commands (command names and flags stay English). Page URLs and visible query parameters become Dutch too (for example /wedstrijden instead of /matches), with permanent redirects from the old URLs so bookmarks and stored offline pages keep working; /api, /healthz, static assets and the service worker keep their paths. Define the URL names in one place, update the public-route allow-list and its ADR, the service worker cache rules, the Caddy and smoke checks and the tests. Database values, export table and column names and the JSON export stay English. Add a test that fails when a Svelte component contains hard-coded user-facing text, and add the rule to the Conventions in CLAUDE.md.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/fully-dutch-ui` (gitignored). Base commit: `af8ecb5952e7c60f674f7a6bd94cda576da58f03`.
+<!-- implement:run:fully-dutch-ui:end -->

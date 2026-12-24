@@ -4,6 +4,7 @@
 // answer: the second owner check, the Dutch refusals, the redirects, and that nothing is written
 // before the owner confirms. Workbooks are built in code and every name is fictional.
 
+import { ACTION } from '../../src/lib/urls';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
@@ -132,11 +133,11 @@ function messageOf(result: Settled): string {
 }
 
 const upload = (event: ReturnType<typeof post>) =>
-	settle(() => (uploadActions.upload as (e: never) => unknown)(event as never));
+	settle(() => (uploadActions[ACTION.upload] as (e: never) => unknown)(event as never));
 const runAction = (
 	name: 'confirm' | 'refresh' | 'discard' | 'undo',
 	event: ReturnType<typeof post>
-) => settle(() => (runActions[name] as (e: never) => unknown)(event as never));
+) => settle(() => (runActions[ACTION[name]] as (e: never) => unknown)(event as never));
 
 const xlsxFile = (bytes: Uint8Array, name = 'sheet.xlsx') => new File([bytes as BlobPart], name);
 
@@ -161,7 +162,7 @@ async function uploadRun(bytes: Uint8Array = book(row('Anna Test'), row('Bram Vo
 	const result = await upload(post({ path: '/import/excel', fields: [['file', xlsxFile(bytes)]] }));
 	expect(result).toMatchObject({ kind: 'redirect', status: 303 });
 	const location = (result as { location: string }).location;
-	return location.replace('/import/excel/', '');
+	return location.replace('/importeren/excel/', '');
 }
 
 const runEvent = (runId: string, fields: Array<[string, string]> = [], locals = owner) =>
@@ -180,7 +181,7 @@ describe('the upload page', () => {
 			expect(await settle(() => (uploadLoad as (e: never) => unknown)(page as never))).toEqual({
 				kind: 'redirect',
 				status: 303,
-				location: '/login'
+				location: '/inloggen'
 			});
 			const refused = await upload(
 				post({
@@ -330,7 +331,7 @@ describe('the run page: load', () => {
 			expect(await runLoadOf(runId, '', locals)).toEqual({
 				kind: 'redirect',
 				status: 303,
-				location: '/login'
+				location: '/inloggen'
 			});
 		}
 	});
@@ -432,7 +433,7 @@ describe('the run page: actions', () => {
 		expect(await runAction('confirm', runEvent(runId))).toEqual({
 			kind: 'redirect',
 			status: 303,
-			location: `/import/excel/${runId}`
+			location: `/importeren/excel/${runId}`
 		});
 		expect(env.count('match')).toBe(2);
 		expect(env.rows<Row>('SELECT status, created_by FROM import_run WHERE id = ?', runId)).toEqual([
@@ -501,12 +502,12 @@ describe('the run page: actions', () => {
 		).toEqual({
 			kind: 'redirect',
 			status: 303,
-			location: `/import/excel/${runId}?name.${ref}=${person}`
+			location: `/importeren/excel/${runId}?naam.${ref}=${person}`
 		});
 		expect(await runAction('refresh', runEvent(runId, [[`name.${ref}`, 'new']]))).toEqual({
 			kind: 'redirect',
 			status: 303,
-			location: `/import/excel/${runId}`
+			location: `/importeren/excel/${runId}`
 		});
 		expect(env.count('match')).toBe(0);
 	});
@@ -588,7 +589,7 @@ describe('the verification report page', () => {
 		const runId = await uploadRun();
 		expect(await reportOf(runId, ANONYMOUS)).toMatchObject({
 			kind: 'redirect',
-			location: '/login'
+			location: '/inloggen'
 		});
 		for (const id of ['x', uuidv7()]) {
 			expect(await reportOf(id), id).toEqual({
@@ -626,7 +627,7 @@ describe('the bulk edit page', () => {
 
 	const bulk = (fields: Array<[string, string]>, query = '', locals = owner) => {
 		const event = post({ path: `/matches/bulk${query}`, fields, locals });
-		return settle(() => (bulkActions.apply as (e: never) => unknown)(event as never));
+		return settle(() => (bulkActions[ACTION.apply] as (e: never) => unknown)(event as never));
 	};
 	const bulkPage = (query = '', locals = owner) =>
 		settle(() =>
@@ -639,7 +640,7 @@ describe('the bulk edit page', () => {
 			expect(await bulkPage('', locals)).toEqual({
 				kind: 'redirect',
 				status: 303,
-				location: '/login'
+				location: '/inloggen'
 			});
 			expect(
 				await bulk(
@@ -673,7 +674,8 @@ describe('the bulk edit page', () => {
 		expect(result).toEqual({
 			kind: 'redirect',
 			status: 303,
-			location: '/matches/bulk?season=x&scope=national&source=excel&empty=1&page=2&done=2.2'
+			location:
+				'/wedstrijden/bulkbewerken?seizoen=x&niveau=landelijk&bron=excel&leeg=1&pagina=2&klaar=2.2'
 		});
 		expect(env.rows<Row>('SELECT discipline FROM match WHERE id IN (?, ?)', a, b)).toEqual([
 			{ discipline: 'indoor' },
@@ -712,7 +714,7 @@ describe('the bulk edit page', () => {
 	});
 
 	it.each<[string, (ids: string[]) => Array<[string, string]>, string, string]>([
-		['an empty selection', () => [['discipline', 'outdoor']], 'no_selection', 'list-heading'],
+		['an empty selection', () => [['discipline', 'outdoor']], 'no_selection', 'wedstrijdlijst'],
 		[
 			'a discipline that is not on the form',
 			(ids) => [
@@ -739,7 +741,7 @@ describe('the bulk edit page', () => {
 				['discipline', 'outdoor']
 			],
 			'bad_id',
-			'list-heading'
+			'wedstrijdlijst'
 		],
 		[
 			'a match that does not exist (and the real ones with it)',
@@ -749,7 +751,7 @@ describe('the bulk edit page', () => {
 				['discipline', 'outdoor']
 			],
 			'unknown_ids',
-			'list-heading'
+			'wedstrijdlijst'
 		],
 		[
 			'a competition name over the limit',
@@ -776,7 +778,7 @@ describe('the bulk edit page', () => {
 				['discipline', 'outdoor']
 			],
 			'too_many',
-			'list-heading'
+			'wedstrijdlijst'
 		],
 		[
 			'a selection so large that the form itself is refused',
@@ -785,7 +787,7 @@ describe('the bulk edit page', () => {
 				['discipline', 'outdoor']
 			],
 			'too_many',
-			'list-heading'
+			'wedstrijdlijst'
 		]
 	])(
 		'refuses %s with a message, names the field, and changes nothing',
@@ -838,7 +840,9 @@ describe('the bulk edit page', () => {
 			headers: { 'content-type': 'application/json' }
 		});
 		const result = await settle(() =>
-			(bulkActions.apply as (e: never) => unknown)(Object.assign(event, { request }) as never)
+			(bulkActions[ACTION.apply] as (e: never) => unknown)(
+				Object.assign(event, { request }) as never
+			)
 		);
 		expect(result).toMatchObject({
 			kind: 'failure',
@@ -865,7 +869,10 @@ describe('the bulk edit page', () => {
 			['ids', a],
 			['discipline', 'outdoor']
 		]);
-		expect(result).toMatchObject({ kind: 'redirect', location: '/matches/bulk?done=1.1' });
+		expect(result).toMatchObject({
+			kind: 'redirect',
+			location: '/wedstrijden/bulkbewerken?klaar=1.1'
+		});
 		expect(env.count('match', "WHERE discipline = 'outdoor'")).toBe(1);
 	});
 

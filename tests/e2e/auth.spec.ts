@@ -22,24 +22,24 @@ test.describe('default deny', () => {
 		baseURL
 	}) => {
 		await page.goto('/');
-		await expect(page).toHaveURL(/\/login$/);
+		await expect(page).toHaveURL(/\/inloggen$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Inloggen' })).toBeVisible();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
 
 		await page.goto('/bestaat-niet');
-		await expect(page).toHaveURL(/\/login\?redirectTo=%2Fbestaat-niet$/);
+		await expect(page).toHaveURL(/\/inloggen\?verder=%2Fbestaat-niet$/);
 		// a path that starts with // (not a host): sent as is, never read as another site
 		await page.goto(`${baseURL}//evil.example/x`);
-		await expect(page).toHaveURL(/\/login$/);
+		await expect(page).toHaveURL(/\/inloggen$/);
 	});
 
 	test('non-HTML and API requests get 401, never a page or a redirect', async ({ request }) => {
-		for (const path of ['/settings', '/api/matches', '/setup/totp', '/logout']) {
+		for (const path of ['/instellingen', '/api/matches', '/instellen/totp', '/uitloggen']) {
 			const response = await request.get(path, { maxRedirects: 0 });
 			expect(response.status(), path).toBe(401);
 			expect(response.headers()['location']).toBeUndefined();
 		}
-		const post = await request.post('/settings?/revoke', { maxRedirects: 0 });
+		const post = await request.post('/instellingen?/intrekken', { maxRedirects: 0 });
 		expect(post.status()).toBe(401);
 	});
 
@@ -66,7 +66,7 @@ test.describe('default deny', () => {
 		]) {
 			const response = await request.get(path, { headers: HTML, maxRedirects: 0 });
 			expect(response.status(), path).toBe(303);
-			expect(response.headers()['location'], path).toMatch(/^\/login/);
+			expect(response.headers()['location'], path).toMatch(/^\/inloggen/);
 		}
 	});
 });
@@ -81,7 +81,7 @@ test.describe('login with a second factor', () => {
 		await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
 
 		await page.getByRole('link', { name: 'Instellingen' }).click();
-		await expect(page).toHaveURL(/\/settings$/);
+		await expect(page).toHaveURL(/\/instellingen$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Instellingen' })).toBeVisible();
 
 		const sessions = page
@@ -104,7 +104,7 @@ test.describe('login with a second factor', () => {
 	}) => {
 		const owner = await createOwner();
 		const answer = page.waitForResponse(
-			(response) => response.request().method() === 'POST' && response.url().includes('/login')
+			(response) => response.request().method() === 'POST' && response.url().includes('/inloggen')
 		);
 		await submitPassword(page, { email: owner.email, password: 'een-verkeerd-wachtwoord-1' });
 		expect((await answer).status()).toBe(401);
@@ -130,8 +130,8 @@ test.describe('login with a second factor', () => {
 		await expect(page.locator('.error-summary')).toContainText('Deze code is niet geldig');
 		await expect(page.getByRole('heading', { level: 1, name: 'Tweede stap' })).toBeVisible();
 		// a password-only session reaches nothing else
-		await page.goto('/settings');
-		await expect(page).toHaveURL(/\/login\?redirectTo=%2Fsettings$/);
+		await page.goto('/instellingen');
+		await expect(page).toHaveURL(/\/inloggen\?verder=%2Finstellingen$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Tweede stap' })).toBeVisible();
 	});
 
@@ -172,23 +172,23 @@ test.describe('login with a second factor', () => {
 	}) => {
 		const owner = await createOwner();
 		await logIn(page, owner);
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		await page.getByRole('button', { name: 'Uitloggen', exact: true }).click();
-		await expect(page).toHaveURL(/\/login$/);
+		await expect(page).toHaveURL(/\/inloggen$/);
 
-		await page.goto('/settings');
-		await expect(page).toHaveURL(/\/login\?redirectTo=%2Fsettings$/);
+		await page.goto('/instellingen');
+		await expect(page).toHaveURL(/\/inloggen\?verder=%2Finstellingen$/);
 		await page.reload();
-		await expect(page).toHaveURL(/\/login\?redirectTo=%2Fsettings$/);
+		await expect(page).toHaveURL(/\/inloggen\?verder=%2Finstellingen$/);
 
-		await logInWithRecoveryCode(page, owner, 1, { landOn: /\/settings$/, stayOnPage: true });
+		await logInWithRecoveryCode(page, owner, 1, { landOn: /\/instellingen$/, stayOnPage: true });
 		await expect(page.getByRole('heading', { level: 1, name: 'Instellingen' })).toBeVisible();
 	});
 
 	test('uses real labels, autocomplete hints and tap targets that fit a phone', async ({
 		page
 	}) => {
-		await page.goto('/login');
+		await page.goto('/inloggen');
 		await expect(page.getByLabel('E-mailadres')).toHaveAttribute('autocomplete', 'username');
 		await expect(page.getByLabel('Wachtwoord')).toHaveAttribute('autocomplete', 'current-password');
 		const button = page.getByRole('button', { name: 'Inloggen' });
@@ -214,16 +214,16 @@ test.describe('forced TOTP setup', () => {
 	}) => {
 		const owner = await createOwner({ totp: false });
 		await submitPassword(page, owner);
-		await expect(page).toHaveURL(/\/setup\/totp$/);
+		await expect(page).toHaveURL(/\/instellen\/totp$/);
 		await expect(
 			page.getByRole('heading', { level: 1, name: 'Authenticator instellen' })
 		).toBeVisible();
 		await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toHaveCount(0);
 
 		// every other page bounces back to the setup page
-		for (const path of ['/', '/settings']) {
+		for (const path of ['/', '/instellingen']) {
 			await page.goto(path);
-			await expect(page).toHaveURL(/\/setup\/totp$/);
+			await expect(page).toHaveURL(/\/instellen\/totp$/);
 		}
 
 		const key = (await page.locator('.key code').innerText()).replace(/\s/g, '');
@@ -255,9 +255,9 @@ test.describe('forced TOTP setup', () => {
 		await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible();
 
 		// the codes are not shown again, and the setup page is closed for a fully logged-in session
-		await page.goto('/setup/totp');
+		await page.goto('/instellen/totp');
 		await expect(page).toHaveURL('/');
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		await expect(page.getByText('Nog bruikbare herstelcodes')).toContainText('10');
 		await expect(page.getByRole('list', { name: 'Herstelcodes' })).toHaveCount(0);
 	});
@@ -274,7 +274,7 @@ test.describe('settings: sessions', () => {
 		const other = await newDevice(browser, baseURL!);
 		await logInWithRecoveryCode(other.page, owner, 0);
 
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		const sessions = page
 			.getByRole('region', { name: 'Ingelogde apparaten' })
 			.getByRole('listitem');
@@ -286,7 +286,7 @@ test.describe('settings: sessions', () => {
 		await expect(sessions).toHaveCount(1);
 
 		await other.page.reload();
-		await expect(other.page).toHaveURL(/\/login$/);
+		await expect(other.page).toHaveURL(/\/inloggen$/);
 		await other.context.close();
 	});
 
@@ -302,7 +302,7 @@ test.describe('settings: sessions', () => {
 		const third = await newDevice(browser, baseURL!);
 		await logInWithRecoveryCode(third.page, owner, 1);
 
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		await page.getByRole('button', { name: 'Overal elders uitloggen' }).click();
 		await expect(page.getByText('Alle andere apparaten zijn uitgelogd.')).toBeVisible();
 		await expect(
@@ -310,7 +310,7 @@ test.describe('settings: sessions', () => {
 		).toHaveCount(1);
 		for (const device of [second, third]) {
 			await device.page.reload();
-			await expect(device.page).toHaveURL(/\/login$/);
+			await expect(device.page).toHaveURL(/\/inloggen$/);
 			await device.context.close();
 		}
 	});
@@ -318,7 +318,7 @@ test.describe('settings: sessions', () => {
 	test('new recovery codes need a current authenticator code', async ({ page }) => {
 		const owner = await createOwner();
 		await logInWithRecoveryCode(page, owner, 0);
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		await page.getByLabel('Code uit de app').fill('000000');
 		await page.getByRole('button', { name: 'Nieuwe herstelcodes maken' }).click();
 		await expect(page.locator('.error-summary')).toContainText('Deze code is niet geldig');
@@ -347,7 +347,7 @@ test.describe('the session cookie', () => {
 				.filter((header) => header.name.toLowerCase() === 'set-cookie')
 				.map((header) => header.value);
 
-		const first = await request.post('/login?/password', {
+		const first = await request.post('/inloggen?/wachtwoord', {
 			form: { email: owner.email, password: owner.password },
 			headers,
 			maxRedirects: 0
@@ -362,7 +362,7 @@ test.describe('the session cookie', () => {
 		expect(pending).toMatch(/;\s*SameSite=Lax(;|$)/);
 		expect(pending).not.toMatch(/Domain=/i);
 
-		const second = await request.post('/login?/code', {
+		const second = await request.post('/inloggen?/code', {
 			form: { code: codeNow(owner.secret!) },
 			headers,
 			maxRedirects: 0
@@ -374,7 +374,7 @@ test.describe('the session cookie', () => {
 		expect(active).toMatch(/Max-Age=7776000/); // 90 days
 		expect(pending).toMatch(/Max-Age=900/); // 15 minutes
 
-		const settings = await request.get('/settings', { headers: HTML, maxRedirects: 0 });
+		const settings = await request.get('/instellingen', { headers: HTML, maxRedirects: 0 });
 		expect(settings.status()).toBe(200);
 		expect(settings.headers()['cache-control']).toBe('no-store');
 	});
@@ -407,7 +407,7 @@ test.describe('Content-Security-Policy', () => {
 	}) => {
 		const nonces = new Set<string>();
 		for (let i = 0; i < 2; i += 1) {
-			const response = await page.goto('/login');
+			const response = await page.goto('/inloggen');
 			const policy = policyOf(await response!.headersArray());
 			expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
 			expect(policy).toMatch(/default-src 'self'/);
@@ -433,7 +433,7 @@ test.describe('Content-Security-Policy', () => {
 			return policyOf(await response!.headersArray());
 		};
 
-		await policyFor('/login');
+		await policyFor('/inloggen');
 		const owner = await createOwner();
 		await submitPassword(page, owner);
 		await expect(page.getByRole('heading', { level: 1, name: 'Tweede stap' })).toBeVisible();
@@ -441,7 +441,7 @@ test.describe('Content-Security-Policy', () => {
 		await page.getByRole('button', { name: 'Bevestigen' }).click();
 		await expect(page).toHaveURL('/');
 
-		for (const path of ['/settings', '/bestaat-niet']) {
+		for (const path of ['/instellingen', '/bestaat-niet']) {
 			const policy = await policyFor(path);
 			expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
 		}
@@ -450,7 +450,7 @@ test.describe('Content-Security-Policy', () => {
 		const { context: other, page: setupPage } = await newDevice(browser, baseURL!);
 		const setupProblems = watchForCspViolations(setupPage);
 		await submitPassword(setupPage, fresh);
-		const setup = await setupPage.goto('/setup/totp');
+		const setup = await setupPage.goto('/instellen/totp');
 		expect(policyOf(await setup!.headersArray())).not.toMatch(/unsafe-(inline|eval)/);
 		await expect(
 			setupPage.getByRole('heading', { level: 1, name: 'Authenticator instellen' })
@@ -461,11 +461,11 @@ test.describe('Content-Security-Policy', () => {
 	});
 
 	test('login and authenticated pages are not cacheable', async ({ page }) => {
-		const login = await page.goto('/login');
+		const login = await page.goto('/inloggen');
 		expect(login!.headers()['cache-control']).toBe('no-store');
 		const owner = await createOwner();
 		await logIn(page, owner);
-		const settings = await page.goto('/settings');
+		const settings = await page.goto('/instellingen');
 		expect(settings!.headers()['cache-control']).toBe('no-store');
 	});
 });
@@ -476,7 +476,7 @@ test.describe('CSRF', () => {
 	}) => {
 		const owner = await createOwner();
 		for (const origin of [EVIL, 'null', 'http://127.0.0.1:1']) {
-			const response = await request.post('/login?/password', {
+			const response = await request.post('/inloggen?/wachtwoord', {
 				form: { email: owner.email, password: owner.password },
 				headers: { origin },
 				maxRedirects: 0
@@ -492,15 +492,15 @@ test.describe('CSRF', () => {
 		const owner = await createOwner();
 		await logIn(page, owner);
 
-		const foreign = await page.request.post('/logout', {
+		const foreign = await page.request.post('/uitloggen', {
 			headers: { origin: EVIL },
 			maxRedirects: 0
 		});
 		expect(foreign.status()).toBe(403);
-		const get = await page.request.get('/logout', { maxRedirects: 0 });
+		const get = await page.request.get('/uitloggen', { maxRedirects: 0 });
 		expect(get.status()).toBe(405);
 
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		await expect(page.getByRole('heading', { level: 1, name: 'Instellingen' })).toBeVisible();
 	});
 
@@ -510,9 +510,9 @@ test.describe('CSRF', () => {
 		const other = await newDevice(browser, baseURL!);
 		await logInWithRecoveryCode(other.page, owner, 0);
 
-		await page.goto('/settings');
+		await page.goto('/instellingen');
 		const sessionId = await page.locator('input[name="sessionId"]').first().inputValue();
-		const response = await page.request.post('/settings?/revoke', {
+		const response = await page.request.post('/instellingen?/intrekken', {
 			form: { sessionId },
 			headers: { origin: EVIL },
 			maxRedirects: 0
@@ -542,19 +542,19 @@ test.describe('CSRF', () => {
 
 test.describe('hardening', () => {
 	test('pages and refusals are marked noindex', async ({ page, request }) => {
-		const response = await page.goto('/login');
+		const response = await page.goto('/inloggen');
 		expect(response!.headers()['x-robots-tag']).toBe('noindex, nofollow');
 		await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
 			'content',
 			'noindex, nofollow'
 		);
-		const refused = await request.get('/settings', { maxRedirects: 0 });
+		const refused = await request.get('/instellingen', { maxRedirects: 0 });
 		expect(refused.headers()['x-robots-tag']).toBe('noindex, nofollow');
 		expect(refused.headers()['content-language']).toBe('nl');
 	});
 
 	test('an oversized anonymous login is refused', async ({ request, baseURL }) => {
-		const response = await request.post('/login?/password', {
+		const response = await request.post('/inloggen?/wachtwoord', {
 			form: { email: 'a'.repeat(32 * 1024), password: 'x' },
 			headers: { origin: baseURL!, accept: 'text/html' },
 			maxRedirects: 0
@@ -569,7 +569,7 @@ test.describe('hardening', () => {
 		const owner = await createOwner();
 		// what a proxy passes on: whatever the client claimed, then the address it connected from
 		for (const forged of ['192.0.2.1', '198.51.100.2']) {
-			const response = await request.post('/login?/password', {
+			const response = await request.post('/inloggen?/wachtwoord', {
 				form: { email: owner.email, password: 'een-verkeerd-wachtwoord-1' },
 				headers: {
 					origin: baseURL!,

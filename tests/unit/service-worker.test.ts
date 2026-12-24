@@ -115,13 +115,13 @@ describe('install and activate', () => {
 	});
 
 	it('carries the stored pages into the new version, fetched again', async () => {
-		await navigate(worker('v1'), '/matches/new');
+		await navigate(worker('v1'), '/wedstrijden/nieuw');
 		network.mockImplementation(async () => html('new build'));
 		await worker('v2').install();
-		expect(caches.pages('v2')).toEqual([at('/matches/new')]);
-		expect(await (await caches.stores.get('pages-v2')!.match(at('/matches/new')))!.text()).toBe(
-			'new build'
-		);
+		expect(caches.pages('v2')).toEqual([at('/wedstrijden/nieuw')]);
+		expect(
+			await (await caches.stores.get('pages-v2')!.match(at('/wedstrijden/nieuw')))!.text()
+		).toBe('new build');
 		await worker('v2').activate();
 		expect(await caches.keys()).toEqual(['assets-v2', 'pages-v2']);
 	});
@@ -129,9 +129,9 @@ describe('install and activate', () => {
 
 describe('what is intercepted', () => {
 	it.each([
-		['POST', '/matches/new', 'navigate'],
+		['POST', '/wedstrijden/nieuw', 'navigate'],
 		['GET', '/api/outbox', 'cors'],
-		['GET', '/matches', 'cors']
+		['GET', '/wedstrijden', 'cors']
 	])('leaves %s %s (%s) to the browser', (method, path, mode) => {
 		const response = worker().respond(
 			{ method, url: at(path), mode: mode as RequestMode },
@@ -159,19 +159,19 @@ describe('what is intercepted', () => {
 describe('pages', () => {
 	it('asks the network first and keeps the allowed pages', async () => {
 		const app = worker();
-		await navigate(app, '/matches');
-		await navigate(app, '/settings');
-		expect(caches.pages()).toEqual([at('/matches')]);
+		await navigate(app, '/wedstrijden');
+		await navigate(app, '/instellingen');
+		expect(caches.pages()).toEqual([at('/wedstrijden')]);
 	});
 
 	it('shows the stored page without a connection and on a server error', async () => {
 		const app = worker();
 		network.mockResolvedValueOnce(html('stored'));
-		await navigate(app, '/matches');
+		await navigate(app, '/wedstrijden');
 		network.mockRejectedValueOnce(new TypeError('offline'));
-		expect(await (await navigate(app, '/matches?saved=x')).text()).toBe('stored');
+		expect(await (await navigate(app, '/wedstrijden?opgeslagen=x')).text()).toBe('stored');
 		network.mockResolvedValueOnce(html('broken', 502));
-		expect(await (await navigate(app, '/matches')).text()).toBe('stored');
+		expect(await (await navigate(app, '/wedstrijden')).text()).toBe('stored');
 	});
 
 	it('shows the stored page when the network takes too long', async () => {
@@ -188,15 +188,15 @@ describe('pages', () => {
 	it('does not keep errors or redirects', async () => {
 		const app = worker();
 		network.mockResolvedValueOnce(html('missing', 404));
-		await navigate(app, `/matches/${uuidv7()}`);
+		await navigate(app, `/wedstrijden/${uuidv7()}`);
 		network.mockResolvedValueOnce(new Response(null, { status: 303 }));
-		await navigate(app, '/matches');
+		await navigate(app, '/wedstrijden');
 		expect(caches.pages()).toEqual([]);
 	});
 
 	it('says in Dutch that a page it does not have needs a connection', async () => {
 		network.mockRejectedValue(new TypeError('offline'));
-		const response = await navigate(worker(), '/stats');
+		const response = await navigate(worker(), '/statistieken');
 		expect(response.status).toBe(503);
 		const body = await response.text();
 		expect(body).toContain('<html lang="nl">');
@@ -210,14 +210,14 @@ describe('pages', () => {
 describe('the pages are deleted when the login page answers', () => {
 	it('clears them on a response, not on a failed fetch', async () => {
 		const app = worker();
-		await navigate(app, '/matches');
+		await navigate(app, '/wedstrijden');
 		network.mockRejectedValueOnce(new TypeError('offline'));
-		await navigate(app, '/login');
-		expect(caches.pages()).toEqual([at('/matches')]);
+		await navigate(app, '/inloggen');
+		expect(caches.pages()).toEqual([at('/wedstrijden')]);
 		network.mockResolvedValueOnce(html('bad gateway', 502));
-		await navigate(app, '/login');
-		expect(caches.pages()).toEqual([at('/matches')]);
-		await navigate(app, '/login?redirectTo=%2Fmatches');
+		await navigate(app, '/inloggen');
+		expect(caches.pages()).toEqual([at('/wedstrijden')]);
+		await navigate(app, '/inloggen?verder=%2Fwedstrijden');
 		expect(caches.pages()).toEqual([]);
 	});
 
@@ -225,9 +225,9 @@ describe('the pages are deleted when the login page answers', () => {
 		const app = worker();
 		let answer!: (response: Response) => void;
 		network.mockReturnValueOnce(new Promise<Response>((done) => (answer = done)));
-		const warming = app.message({ type: 'warm', urls: ['/matches'] });
+		const warming = app.message({ type: 'warm', urls: ['/wedstrijden'] });
 		await vi.waitFor(() => expect(network).toHaveBeenCalled());
-		await navigate(app, '/login');
+		await navigate(app, '/inloggen');
 		answer(html('old'));
 		await warming;
 		expect(caches.pages()).toEqual([]);
@@ -237,7 +237,12 @@ describe('the pages are deleted when the login page answers', () => {
 describe('warm', () => {
 	it('stores the allowed pages of this site, once unless asked to refresh', async () => {
 		const app = worker();
-		const urls = ['/', '/settings', 'https://elsewhere.test/matches', '/matches?saved=x'];
+		const urls = [
+			'/',
+			'/instellingen',
+			'https://elsewhere.test/wedstrijden',
+			'/wedstrijden?opgeslagen=x'
+		];
 		await app.message({ type: 'warm', urls });
 		await app.message({ type: 'warm', urls });
 		expect(caches.pages()).toEqual([at('/')]);
@@ -257,5 +262,35 @@ describe('src/service-worker.ts', () => {
 		}
 		expect(source).not.toMatch(/install'[^\n]*skipWaiting/);
 		expect(source).not.toMatch(/workbox/i);
+	});
+});
+
+describe('pages stored under the old English addresses', () => {
+	const oldPage = async () => {
+		const cache = await caches.open('pages-v1');
+		await cache.put(at('/matches?season=2026-2027'), new Response('old'));
+	};
+
+	it('are carried into the new version under the Dutch address', async () => {
+		await oldPage();
+		network.mockImplementation(async () => html('new build'));
+		await worker('v2').install();
+		expect(caches.pages('v2')).toEqual([at('/wedstrijden?seizoen=2026-2027')]);
+	});
+
+	it('an old bookmark opens the stored Dutch page without a connection', async () => {
+		const app = worker();
+		await navigate(app, '/wedstrijden?seizoen=2026-2027');
+		network.mockRejectedValue(new TypeError('offline'));
+		const response = await navigate(app, '/matches?season=2026-2027');
+		expect(await response.text()).toBe('page');
+	});
+
+	it('the offline page links to Dutch addresses only', async () => {
+		network.mockRejectedValue(new TypeError('offline'));
+		const body = await (await navigate(worker(), '/statistieken')).text();
+		const links = [...body.matchAll(/<a[^>]* href="([^"]*)"/g)].map((match) => match[1]);
+		expect(links.length).toBeGreaterThan(0);
+		for (const link of links) expect(link).toMatch(/^\/($|wedstrijden)/);
 	});
 });

@@ -8,6 +8,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof itemStats>; filter: StatsFilter } = $props();
 
@@ -20,7 +21,7 @@
 	const axes = $derived(stats.rows.filter((row) => row.item !== 'algeheel_beeld'));
 </script>
 
-<section id="items" aria-labelledby="items-heading">
+<section id={ANCHOR.items} aria-labelledby="items-heading">
 	<h2 id="items-heading">{text.heading}</h2>
 	<p class="hint">{text.intro}</p>
 	<Coverage coverage={stats.coverage} {filter} has="items" />

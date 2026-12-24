@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { nl } from '$lib/i18n/nl';
+	import { internalPathname, toPublic } from '$lib/urls';
 
 	const text = nl.manage;
 	const links = [
@@ -16,8 +17,8 @@
 	{#each links as [path, label] (path)}
 		<a
 			class="button secondary"
-			href={resolve(path)}
-			aria-current={page.url.pathname.startsWith(path) ? 'page' : undefined}
+			href={resolve(toPublic(path) as '/')}
+			aria-current={internalPathname(page.url.pathname).startsWith(path) ? 'page' : undefined}
 		>
 			{label}
 		</a>

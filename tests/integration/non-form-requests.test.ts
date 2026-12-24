@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ACTION } from '../../src/lib/urls';
 import { actions as loginActions } from '../../src/routes/login/+page.server';
 import { actions as settingsActions } from '../../src/routes/(app)/settings/+page.server';
 import { actions as setupActions } from '../../src/routes/setup/totp/+page.server';
@@ -71,18 +72,18 @@ describe('actions with a body that is not a form', () => {
 	for (const { name, headers, body } of BODIES) {
 		describe(name, () => {
 			it('login: password step answers 400 and writes nothing', async () => {
-				const { event } = fakeEvent({ method: 'POST', path: '/login?/password' });
-				const result = await loginActions.password(
-					withBody(event, '/login?/password', headers, body) as never
+				const { event } = fakeEvent({ method: 'POST', path: '/inloggen?/password' });
+				const result = await loginActions[ACTION.password](
+					withBody(event, '/inloggen?/password', headers, body) as never
 				);
 				expect(result).toMatchObject({ status: 400 });
 				expect(auditRows(a.ctx)).toEqual([]);
 			});
 
 			it('login: second factor answers 400 and writes nothing', async () => {
-				const { event } = fakeEvent({ method: 'POST', path: '/login?/code' });
-				const result = await loginActions.code(
-					withBody(event, '/login?/code', headers, body) as never
+				const { event } = fakeEvent({ method: 'POST', path: '/inloggen?/code' });
+				const result = await loginActions[ACTION.code](
+					withBody(event, '/inloggen?/code', headers, body) as never
 				);
 				expect(result).toMatchObject({ status: 400 });
 				expect(auditRows(a.ctx)).toEqual([]);
@@ -99,12 +100,12 @@ describe('actions with a body that is not a form', () => {
 				expect(level).toBe('enrol');
 				const { event } = fakeEvent({
 					method: 'POST',
-					path: '/setup/totp?/confirm',
+					path: '/instellen/totp?/confirm',
 					sessionCookie: issued.token,
 					locals: { level, user, session }
 				});
-				const result = await setupActions.confirm(
-					withBody(event, '/setup/totp?/confirm', headers, body) as never
+				const result = await setupActions[ACTION.confirm](
+					withBody(event, '/instellen/totp?/confirm', headers, body) as never
 				);
 				expect(result).toMatchObject({ status: 400 });
 				expect(auditRows(a.ctx, 'auth.totp.enrolled')).toEqual([]);
@@ -122,12 +123,12 @@ describe('actions with a body that is not a form', () => {
 				for (const action of ['revoke', 'regenerate'] as const) {
 					const { event } = fakeEvent({
 						method: 'POST',
-						path: `/settings?/${action}`,
+						path: `/instellingen?/${action}`,
 						sessionCookie: issued.token,
 						locals: { level, user, session }
 					});
-					const result = await settingsActions[action](
-						withBody(event, `/settings?/${action}`, headers, body) as never
+					const result = await settingsActions[ACTION[action]](
+						withBody(event, `/instellingen?/${action}`, headers, body) as never
 					);
 					expect(result, action).toMatchObject({ status: 400 });
 				}

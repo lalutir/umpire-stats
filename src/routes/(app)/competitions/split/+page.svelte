@@ -5,6 +5,7 @@
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
 	import { MAX_NAME, MAX_SHORT } from '$lib/match-form';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -25,7 +26,7 @@
 </svelte:head>
 
 <main>
-	<p><a href={resolve('/competitions')}>{text.back}</a></p>
+	<p><a href={resolve(toPublic('/competitions') as '/')}>{text.back}</a></p>
 	<h1>{text.heading}</h1>
 	<ManageNav />
 	<p>{text.intro}</p>
@@ -40,7 +41,7 @@
 		<p>{text.none}</p>
 	{:else}
 		<p class="notice">{text.warning}</p>
-		<form method="POST" action="?/apply">
+		<form method="POST" action={toPublic('?/apply')}>
 			{#each data.groups as group (group.competitionId)}
 				<fieldset>
 					<legend>

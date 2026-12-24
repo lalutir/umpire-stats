@@ -8,6 +8,7 @@
 	import { statsSearch, type StatsFilter } from '$lib/stats-query';
 	import { countCell, dateCell, meanCell, rankCell, textCell } from './cells';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let {
 		stats,
@@ -36,12 +37,12 @@
 	);
 </script>
 
-<section id="teams" aria-labelledby="teams-heading">
+<section id={ANCHOR.teams} aria-labelledby="teams-heading">
 	<h2 id="teams-heading">{heading}</h2>
 	<p>
 		<a
 			class="button secondary"
-			href={resolve(`/stats?${statsSearch(filter, { club: !club })}`)}
+			href={resolve(toPublic(`/stats?${statsSearch(filter, { club: !club })}`) as '/')}
 			data-sveltekit-reload="false"
 			data-sveltekit-noscroll
 			data-sveltekit-keepfocus

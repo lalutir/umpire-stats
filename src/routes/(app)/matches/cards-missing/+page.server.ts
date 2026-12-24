@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
+import { formatDate } from '$lib/format';
 import { nl } from '$lib/i18n/nl';
 import { formatLocalDateTime } from '$lib/time';
 import { isUuidV7 } from '$lib/uuid';
@@ -8,6 +9,7 @@ import { parseForm, readForm } from '$lib/server/auth/schemas';
 import { countCardsMissing, getMatch, listCardsMissing } from '$lib/server/db/match-queries';
 import { updateMatch } from '$lib/server/db/matches';
 import { isOwner } from '$lib/server/import/http';
+import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 const PAGE_SIZE = 25;
@@ -31,10 +33,10 @@ const cardsForm = z.object({
 const noneForm = z.object({ matchId: z.string().refine(isUuidV7) });
 
 export const load: PageServerLoad = ({ locals, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	const total = countCardsMissing(db);
-	const requested = Number(url.searchParams.get('page') ?? '1');
+	const requested = Number(internalQuery(url.searchParams).get('page') ?? '1');
 	const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 	const page = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), lastPage) : 1;
 	const items = listCardsMissing(db, PAGE_SIZE, (page - 1) * PAGE_SIZE);
@@ -44,7 +46,11 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		lastPage,
 		matches: items.map(({ match, homeName, awayName }) => ({
 			id: match.id,
-			whenText: match.kickoffAt ? formatLocalDateTime(match.kickoffAt) : (match.matchDate ?? null),
+			whenText: match.kickoffAt
+				? formatLocalDateTime(match.kickoffAt)
+				: match.matchDate
+					? formatDate(match.matchDate)
+					: null,
 			seq: match.seqInSeason,
 			home: homeName,
 			away: awayName,
@@ -56,7 +62,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	save: async ({ locals, request }) => {
+	[ACTION.save]: async ({ locals, request }) => {
 		if (!isOwner(locals)) return fail(403, { message: nl.cards.unauthorised });
 		const form = await readForm(request);
 		const input = parseForm(cardsForm, form);
@@ -69,7 +75,7 @@ export const actions: Actions = {
 		});
 	},
 
-	none: async ({ locals, request }) => {
+	[ACTION.none]: async ({ locals, request }) => {
 		if (!isOwner(locals)) return fail(403, { message: nl.cards.unauthorised });
 		const input = parseForm(noneForm, await readForm(request));
 		if (!input) return fail(400, { message: nl.cards.problem });

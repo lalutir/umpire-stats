@@ -6,13 +6,14 @@ import { beginEnrolment, confirmEnrolment } from '$lib/server/auth/enrolment';
 import { parseForm, readForm, totpCodeFormSchema } from '$lib/server/auth/schemas';
 import { SESSION_COOKIE_NAME, setSessionCookie } from '$lib/server/auth/session';
 import { getLiveUser } from '$lib/server/auth/users';
+import { ACTION, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 // Forced TOTP setup. The guard lets only a session that has passed the password step but has no
 // TOTP yet reach this page; the checks here are a second line of defence.
 export const load: PageServerLoad = ({ locals }) => {
-	if (locals.level === 'full') redirect(303, '/');
-	if (locals.level !== 'enrol' || !locals.user) redirect(303, '/login');
+	if (locals.level === 'full') redirect(303, toPublic('/'));
+	if (locals.level !== 'enrol' || !locals.user) redirect(303, toPublic('/login'));
 
 	const ctx = getAuthContext();
 	// After a successful confirmation this load runs once more for the POST response, which shows
@@ -23,9 +24,9 @@ export const load: PageServerLoad = ({ locals }) => {
 };
 
 export const actions: Actions = {
-	confirm: async (event) => {
+	[ACTION.confirm]: async (event) => {
 		const { locals, cookies, request } = event;
-		if (locals.level !== 'enrol' || !locals.user) redirect(303, '/login');
+		if (locals.level !== 'enrol' || !locals.user) redirect(303, toPublic('/login'));
 
 		const input = parseForm(totpCodeFormSchema, await readForm(request));
 		if (!input) return fail(400, { message: nl.setup.failed });
