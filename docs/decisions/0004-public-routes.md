@@ -19,7 +19,7 @@ The auth guard (`createHandle` in `src/lib/server/auth/handle.ts`, wired up in `
 | `/healthz` | Returns the text `ok` and nothing else: no version, no database state, no cookies. Used by `deploy/docker-compose.yml` and uptime checks. The guard resolves it without touching the cookie, the database or the client address. |
 | `/manifest.webmanifest` | Web app manifest, fetched without credentials. Contains only the app name, colours and icon paths. |
 | `/icons/` | PNG and SVG icons from `static/icons/`: one file name per path (`/icons/<name>`), no sub-folders. |
-| `/service-worker.js` | Browsers fetch the worker script without cookies when installing and updating it. It contains no data (it has no caching at all yet). |
+| `/service-worker.js` | Browsers fetch the worker script without cookies when installing and updating it. The script contains no data. What it stores on the device, including pages behind the login, is ruled by ADR 0010. |
 | `/_app/` | Built JavaScript and CSS assets. |
 | `/login` | The login page and its two form actions: password, then the second factor (TOTP or recovery code). Served to anyone; the page itself looks at the session to decide which step to show and redirects a fully logged-in visitor away. |
 | `/logout` | `POST` only, in any session state, including a half-authenticated one (pending the second factor, or pending TOTP setup). Idempotent: it revokes the session behind the cookie if there is one and always redirects to `/login`. `GET /logout` is not public and does nothing. |

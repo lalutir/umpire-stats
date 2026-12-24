@@ -7,5 +7,5 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = ({ locals, url }) => {
 	if (locals.level === 'enrol') redirect(303, '/setup/totp');
 	if (locals.level !== 'full') redirect(303, loginLocation(url));
-	return { email: locals.user?.email ?? '' };
+	return { email: locals.user?.email ?? '', userId: locals.user?.id ?? '' };
 };

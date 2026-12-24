@@ -40,6 +40,38 @@ export const nl = {
 		logout: 'Uitloggen',
 		skipToContent: 'Naar de inhoud'
 	},
+	offline: {
+		page: {
+			title: 'Geen verbinding',
+			body: 'Deze pagina staat niet op dit apparaat. Probeer het opnieuw als je weer verbinding hebt.'
+		},
+		savedHere: 'Op dit apparaat opgeslagen, wacht op synchronisatie.',
+		loginToSync: 'Je sessie is verlopen. Log opnieuw in om te synchroniseren.',
+		login: 'Inloggen',
+		heading: 'Op dit apparaat',
+		pendingOne: '1 wedstrijd wacht op synchronisatie.',
+		pendingMany: '{count} wedstrijden wachten op synchronisatie.',
+		failedOne: '1 wedstrijd kon niet worden gesynchroniseerd.',
+		failedMany: '{count} wedstrijden konden niet worden gesynchroniseerd.',
+		synced: 'Alles is gesynchroniseerd.',
+		waiting: 'Wacht op synchronisatie',
+		failed: 'Niet gesynchroniseerd: {reason}',
+		edit: 'Aanpassen',
+		discard: 'Verwijderen van dit apparaat',
+		discardConfirm:
+			'Deze invoer is nog niet op de server. Weet je zeker dat je haar niet meer wilt versturen?',
+		syncNow: 'Nu synchroniseren',
+		syncing: 'Bezig met synchroniseren…',
+		retrying: 'Nog niet gelukt, wordt automatisch opnieuw geprobeerd',
+		saving: 'Bezig met opslaan…',
+		logoutUnsynced:
+			'Er staat nog invoer op dit apparaat die niet is gesynchroniseerd. Die blijft bewaard en wordt verstuurd nadat je weer inlogt. Toch uitloggen?',
+		logoutOffline:
+			'Geen verbinding: je sessie is nog niet beëindigd. De opgeslagen pagina’s zijn van dit apparaat gewist. Log uit zodra je weer verbinding hebt.',
+		update: 'Er is een nieuwe versie van de app.',
+		updateNow: 'Nu bijwerken',
+		updateOffline: 'Bijwerken kan zodra je weer verbinding hebt.'
+	},
 	form: {
 		errorSummaryTitle: 'Controleer het formulier'
 	},
@@ -984,7 +1016,12 @@ export const nl = {
 			grade_both: '{field}: vul óf een cijfer óf de onderdelen in, niet allebei.',
 			items_partial: '{field}: beantwoord alle onderdelen, of wis de invoer.',
 			grades_not_played: '{field}: een wedstrijd met cijfers moet op Gespeeld staan.',
-			tournament_required: '{field}: vul het toernooi in bij het toernooicijfer.'
+			tournament_required: '{field}: vul het toernooi in bij het toernooicijfer.',
+			deleted:
+				'Deze wedstrijd is intussen verwijderd. Haal haar eerst terug of verwijder deze invoer.',
+			missing: 'Deze wedstrijd bestaat niet op de server.',
+			user: 'Deze invoer hoort bij een ander account.',
+			refused: 'De server heeft deze invoer geweigerd.'
 		}
 	},
 	stats: {

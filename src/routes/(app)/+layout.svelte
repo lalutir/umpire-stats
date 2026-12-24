@@ -1,9 +1,30 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import OfflineStatus from '$lib/components/OfflineStatus.svelte';
 	import { nl } from '$lib/i18n/nl';
+	import { clearPageCaches, outboxStore } from '$lib/offline/client';
+	import { waiting } from '$lib/offline/outbox';
 
-	let { children } = $props();
+	let { data, children } = $props();
+
+	let logoutNotice = $state('');
+
+	// The stored pages hold the owner's data: gone before the session ends. The outbox stays.
+	async function logout(event: SubmitEvent) {
+		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
+		if (!navigator.onLine) {
+			await clearPageCaches();
+			logoutNotice = nl.offline.logoutOffline;
+			return;
+		}
+		const unsynced = await waiting(outboxStore(), data.userId).catch(() => []);
+		if (unsynced.length > 0 && !confirm(nl.offline.logoutUnsynced)) return;
+		// Should this fail, the login page deletes them.
+		await clearPageCaches().catch(() => {});
+		form.submit();
+	}
 
 	// Marks the link of the page that is open, for screen readers and (as a thicker underline) for
 	// everyone else; colour alone never carries it.
@@ -47,12 +68,16 @@
 		</a>
 	</nav>
 	<!-- Logout is a POST (a link would let any page log you out). -->
-	<form method="POST" action="/logout">
+	<form method="POST" action="/logout" onsubmit={logout}>
 		<button class="button secondary" type="submit">{nl.nav.logout}</button>
 	</form>
 </header>
 
 <div id="main" tabindex="-1">
+	{#if logoutNotice}
+		<p class="notice page-column" role="alert">{logoutNotice}</p>
+	{/if}
+	<OfflineStatus userId={data.userId} />
 	{@render children()}
 </div>
 

@@ -42,6 +42,7 @@
 		<a
 			class="button secondary"
 			href={resolve(`/stats?${statsSearch(filter, { club: !club })}`)}
+			data-sveltekit-reload="false"
 			data-sveltekit-noscroll
 			data-sveltekit-keepfocus
 		>

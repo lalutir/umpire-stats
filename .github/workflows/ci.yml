@@ -12,6 +12,8 @@ jobs:
   check:
     # Skips cleanly until the app scaffold (package.json) exists.
     runs-on: ubuntu-latest
+    # The end-to-end tests start and stop servers and browsers: a hang must not run for hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Detect app
@@ -33,3 +35,29 @@ jobs:
         run: npm test
       - if: steps.detect.outputs.app == 'true'
         run: npm audit --omit=dev --audit-level=high
+      # End to end on the production build, with the network switched off and on. Installability and
+      # the logged-in pages (axe) are checked there too.
+      - if: steps.detect.outputs.app == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.detect.outputs.app == 'true'
+        run: npm run test:e2e
+      # Lighthouse has no PWA category any more (docs/decisions/0010-offline.md): accessibility of
+      # the one page that needs no login. Pinned here and run with npx, outside the lockfile.
+      - name: Lighthouse accessibility of the login page
+        if: steps.detect.outputs.app == 'true'
+        env:
+          APP_SECRET: ci-only-app-secret-0123456789-abcdefghijklmnop
+          DATABASE_PATH: ${{ runner.temp }}/lighthouse.db
+          ORIGIN: http://127.0.0.1:3000
+          HOST: 127.0.0.1
+          PORT: '3000'
+        run: |
+          node build &
+          server=$!
+          trap 'kill $server' EXIT
+          curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/healthz
+          export CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          npx --yes lighthouse@13.9.1 http://127.0.0.1:3000/login \
+            --only-categories=accessibility --chrome-flags="--headless=new --no-sandbox" \
+            --output=json --output-path="$RUNNER_TEMP/lighthouse.json"
+          node -e "const score = require(process.env.RUNNER_TEMP + '/lighthouse.json').categories.accessibility.score; console.log('accessibility', score); process.exit(score >= 0.95 ? 0 : 1)"

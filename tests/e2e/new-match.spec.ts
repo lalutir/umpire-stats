@@ -116,19 +116,20 @@ test('counts cards, and a post delivered twice makes one match', async ({ page }
 	await expect(red).toHaveValue('0');
 
 	// The server gets the same post twice, as after a connection that dropped before the answer.
-	await page.route('**/matches/new', async (route) => {
-		if (route.request().method() !== 'POST') return route.continue();
-		await route.fetch({ maxRedirects: 0 });
+	await page.route('**/api/outbox', async (route) => {
+		await route.fetch();
 		await route.continue();
 	});
 	await saveButton(page).click();
 
-	await expect(page).toHaveURL(/\/edit\?already=1$/);
-	await expect(page.getByRole('status')).toContainText('al opgeslagen');
+	await expect(page).toHaveURL(/\/matches\?saved=/);
 	expect(matchesWithHome('HC Dubbel H1')).toMatchObject([{ cards_yellow: 2, cards_red: 0 }]);
 	expect(query('SELECT * FROM person WHERE display_name = ?', 'Dubbel Proefpersoon')).toHaveLength(
 		1
 	);
+	expect(
+		query('SELECT * FROM match_revision WHERE match_id = ?', matchesWithHome('HC Dubbel H1')[0].id)
+	).toHaveLength(1);
 	expect(violations).toEqual([]);
 });
 

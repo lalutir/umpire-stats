@@ -1,12 +1,25 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import CardCounter from '$lib/components/CardCounter.svelte';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import GradeSource from '$lib/components/GradeSource.svelte';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { DISCIPLINES, MATCH_SCOPES } from '$lib/enums';
 	import { FEEDBACK_SOURCES, type FeedbackSource } from '$lib/feedback-items';
+	import { formatDate } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { errorText } from '$lib/match-errors';
+	import {
+		announceOutbox,
+		hasOfflinePages,
+		OUTBOX_EVENT,
+		keepStorage,
+		outboxStore,
+		syncNow
+	} from '$lib/offline/client';
+	import { saveToOutbox, type OutboxRecord } from '$lib/offline/outbox';
 	import {
 		FIELD_NAMES,
 		gradeText,
@@ -15,12 +28,15 @@
 		type FieldErrors,
 		type FormValues
 	} from '$lib/match-form';
+	import type { SyncResult } from '$lib/offline/sync';
 	import type { Suggestions } from '$lib/server/matches/form-data';
-	import { seasonLabelForDate } from '$lib/time';
+	import { amsterdamDate, seasonLabelForDate } from '$lib/time';
 	import { uuidv7 } from '$lib/uuid';
 
 	interface Props {
 		mode: 'new' | 'edit';
+		/** The logged-in account, kept with what is saved on the device. */
+		userId: string;
 		/** Defaults, the stored match, or what came back from a refused post. */
 		initial: FormValues;
 		/** Error codes by field name, from the server. */
@@ -35,6 +51,7 @@
 
 	let {
 		mode,
+		userId,
 		initial,
 		serverErrors = {},
 		suggestions,
@@ -44,13 +61,10 @@
 		storedGrades = {}
 	}: Props = $props();
 
+	const blank: FormValues = Object.fromEntries(FIELD_NAMES.map((name) => [name, '']));
+
 	// The form owns its values from here on: a new match or a refused post renders a new instance.
-	let values: FormValues = $state(
-		untrack(() => ({
-			...Object.fromEntries(FIELD_NAMES.map((name) => [name, ''])),
-			...initial
-		}))
-	);
+	let values: FormValues = $state(untrack(() => ({ ...blank, ...initial })));
 	let clientErrors: FieldErrors | null = $state(null);
 	let attempt = $state(0);
 	let ready = $state(false);
@@ -65,25 +79,9 @@
 		/^\d{4}-\d{2}-\d{2}$/.test(values.date) ? seasonLabelForDate(values.date) : storedSeason
 	);
 
-	function fieldLabel(field: string): string {
-		if (field.startsWith('grade.')) {
-			const [, source, , item] = field.split('.');
-			const name = nl.matches.sources[source as FeedbackSource];
-			return item ? `${name}, ${(nl.matches.items as Record<string, string>)[item]}` : name;
-		}
-		const labels: Record<string, unknown> = nl.matches;
-		const label = labels[field];
-		return typeof label === 'string' ? label : '';
-	}
-
 	const errors: Record<string, string> = $derived(
 		Object.fromEntries(
-			Object.entries(codes).map(([field, code]) => [
-				field,
-				fill((nl.matches.errors as Record<string, string>)[code] ?? nl.matches.errors.invalid, {
-					field: fieldLabel(field)
-				})
-			])
+			Object.entries(codes).map(([field, code]) => [field, errorText(field, code)])
 		)
 	);
 	// Hidden fields have nothing to link to.
@@ -115,19 +113,170 @@
 		values.tournamentGradeShown = text;
 	});
 
+	// Set while what is shown also waits on this device: said above the form.
+	let queued = $state(false);
+	let loginNeeded = $state(false);
+	let busy = $state(false);
+	let pressed = $state('list');
+	let notice: HTMLParagraphElement | undefined = $state();
+	// Logging in brings the owner back here.
+	const here = $derived(encodeURIComponent(page.url.pathname + page.url.search));
+	// The values as opened or last saved: what differs from them is what the owner changed.
+	let shown: FormValues = {};
+	// The match the notice above the form is about.
+	let waitingId = '';
+
+	const refusal = (record: OutboxRecord) => record.errors ?? { _form: record.code ?? 'refused' };
+
+	/** Lays what still waits on this device for this match over the form. */
+	async function restoreQueued() {
+		const id = mode === 'edit' ? values.id : new URLSearchParams(location.search).get('outbox');
+		if (!id) return;
+		const record = await outboxStore().get(id);
+		if (!record || record.userId !== userId || record.discardedAt) return;
+		const names = record.mode === 'new' ? Object.keys(record.fields) : record.touched;
+		for (const name of names) values[name] = record.fields[name] ?? '';
+		if (record.mode === 'new') values.id = record.id;
+		if (record.touched.includes('tournamentGrade')) typedGrade = true;
+		if (record.state === 'error') clientErrors = refusal(record);
+		queued = record.state === 'pending';
+		waitingId = record.id;
+	}
+
+	// Delivered while the form is open: it is no longer waiting.
+	function delivered(event: Event) {
+		const result = (event as CustomEvent<Partial<SyncResult>>).detail;
+		if (result.synced?.includes(waitingId)) queued = loginNeeded = false;
+	}
+
 	onMount(() => {
-		// Made here, on the device: posting the same form again is then the same match.
-		if (mode === 'new' && !values.id) values.id = uuidv7();
-		ready = true;
+		window.addEventListener(OUTBOX_EVENT, delivered);
+		void prepare();
+		return () => window.removeEventListener(OUTBOX_EVENT, delivered);
 	});
 
-	function check(event: SubmitEvent) {
-		const data = new FormData(event.currentTarget as HTMLFormElement, event.submitter);
-		const parsed = parseMatchForm(data, { dateRequired });
-		if (parsed.ok) return;
-		event.preventDefault();
-		clientErrors = parsed.errors;
+	async function prepare() {
+		// A stored copy of the page may be days old: a new match is for today.
+		if (mode === 'new' && Object.keys(serverErrors).length === 0) {
+			values.date = amsterdamDate(new Date());
+		}
+		try {
+			await restoreQueued();
+		} catch (error) {
+			console.error('Reading the outbox failed', error);
+		}
+		// Made here, on the device: posting the same form again is then the same match.
+		if (mode === 'new' && !values.id) values.id = uuidv7();
+		shown = { ...values };
+		ready = true;
+	}
+
+	function label(fields: FormValues): string {
+		const teams =
+			fields.scope === 'international'
+				? [fields.homeCountry, fields.awayCountry]
+				: [fields.homeTeam, fields.awayTeam];
+		const names = teams.filter(Boolean).join(' - ') || nl.matches.unknownTeams;
+		return fields.date ? `${names} (${formatDate(fields.date)})` : names;
+	}
+
+	/** Without the outbox (no IndexedDB): post the form as a plain form does. */
+	function postNatively(form: HTMLFormElement, then: string) {
+		const hidden = document.createElement('input');
+		hidden.type = 'hidden';
+		hidden.name = 'then';
+		hidden.value = then;
+		form.append(hidden);
+		form.submit();
+	}
+
+	function refused(record: OutboxRecord) {
+		clientErrors = refusal(record);
 		attempt += 1;
+	}
+
+	/**
+	 * "Save and add another" without leaving the page: a blank entry with its own id, so it cannot
+	 * overwrite the match just saved. Scope and discipline stay, as the next page would have them.
+	 */
+	function startOver() {
+		const { scope, discipline } = values;
+		values = {
+			...blank,
+			id: uuidv7(),
+			scope,
+			discipline,
+			date: amsterdamDate(new Date()),
+			status: 'played',
+			cardsGreen: '0',
+			cardsYellow: '0',
+			cardsRed: '0'
+		};
+		typedGrade = false;
+		open = {};
+		shown = { ...values };
+	}
+
+	/** Saves on the device first, then sends; the page moves on in both cases. */
+	async function save(event: SubmitEvent) {
+		event.preventDefault();
+		const form = event.currentTarget as HTMLFormElement;
+		const data = new FormData(form, event.submitter);
+		const parsed = parseMatchForm(data, { dateRequired });
+		if (!parsed.ok) {
+			clientErrors = parsed.errors;
+			attempt += 1;
+			return;
+		}
+		if (busy) return;
+		busy = true;
+		clientErrors = {};
+		queued = loginNeeded = false;
+		const then = parsed.data.then;
+		pressed = then;
+		const { id } = parsed.values;
+		waitingId = id;
+		try {
+			await saveToOutbox(outboxStore(), {
+				userId,
+				mode,
+				fields: parsed.values,
+				shown,
+				label: label(parsed.values),
+				now: new Date().toISOString()
+			});
+		} catch (error) {
+			console.error('Saving on the device failed', error);
+			postNatively(form, then);
+			return;
+		}
+		shown = { ...values };
+		keepStorage();
+		announceOutbox();
+		try {
+			const result = await syncNow(userId, true);
+			const record = await outboxStore().get(id);
+			const target = then === 'new' ? resolve('/matches/new') : resolve('/matches');
+			if (!record) {
+				location.assign(`${target}?saved=${id}`);
+				return;
+			}
+			if (record.state === 'error') refused(record);
+			else if (result.loginNeeded) queued = loginNeeded = true;
+			// Without stored pages there is nowhere to go: stay, with what was typed.
+			else if (hasOfflinePages()) location.assign(`${target}?queued=${id}`);
+			else queued = true;
+		} catch (error) {
+			console.error('Synchronising failed', error);
+			queued = true;
+		}
+		if (queued && then === 'new' && mode === 'new') startOver();
+		busy = false;
+		// The save button is far below the notice: bring it into view and have it read out.
+		if (queued) {
+			await tick();
+			notice?.focus();
+		}
 	}
 </script>
 
@@ -207,7 +356,17 @@
 	<ErrorSummary {problems} />
 {/key}
 
-<form method="POST" novalidate onsubmit={check}>
+{#if queued}
+	<p class="notice" role="status" tabindex="-1" bind:this={notice}>
+		{nl.offline.savedHere}
+		{#if loginNeeded}
+			{nl.offline.loginToSync}
+			<a href={resolve(`/login?redirectTo=${here}`)}>{nl.offline.login}</a>
+		{/if}
+	</p>
+{/if}
+
+<form method="POST" novalidate onsubmit={save}>
 	<input type="hidden" name="id" value={values.id} />
 	{#if mode === 'edit'}
 		<input type="hidden" name="revision" value={values.revision} />
@@ -340,11 +499,17 @@
 	{/if}
 
 	<div class="actions">
-		<button class="button block" type="submit" name="then" value="list" disabled={!ready}>
-			{nl.matches.save}
+		<button class="button block" type="submit" name="then" value="list" disabled={!ready || busy}>
+			{busy && pressed !== 'new' ? nl.offline.saving : nl.matches.save}
 		</button>
-		<button class="button secondary block" type="submit" name="then" value="new" disabled={!ready}>
-			{nl.matches.saveAndNew}
+		<button
+			class="button secondary block"
+			type="submit"
+			name="then"
+			value="new"
+			disabled={!ready || busy}
+		>
+			{busy && pressed === 'new' ? nl.offline.saving : nl.matches.saveAndNew}
 		</button>
 	</div>
 </form>

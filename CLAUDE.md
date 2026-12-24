@@ -1150,3 +1150,122 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/refassist-saved-page-importer` (gitignored). Base commit: `ca682e2ebe949e90dc07d5f35e0dd1ff37b2ae49`.
 <!-- implement:run:refassist-saved-page-importer:end -->
+<!-- implement:run:offline-pwa-outbox:start -->
+### Offline support: stored pages, IndexedDB outbox with sync, update prompt (offline-pwa-outbox)
+
+2026-12-23, branch `implement/offline-pwa-outbox`, base branch `main`, base commit `c1c56607cd44988c48f195ab4c726db76d6b8608`.
+
+### Request
+
+> Make the app work in sports halls with bad reception: a service worker (vite-pwa) that caches the app shell and recently viewed lists for offline reading, an IndexedDB outbox so a new or edited match is saved locally with its client-generated UUID and synced automatically when the connection returns (idempotent on the server, one retry strategy with backoff), clear UI for "saved on this device, waiting to sync" and for sync errors, an update prompt when a new app version is available, and correct behaviour when the session expired while offline (keep the outbox, ask to log in, then sync). Never cache authenticated API responses in a way that survives logout: clear caches and the outbox warning on logout. Playwright tests with the network switched off and on. Lighthouse PWA and accessibility checks pass in CI where feasible.
+
+### What was built
+
+A hand-written service worker stores the built assets and up to 50 recently viewed pages (home, match list, match, edit and new-match form) for offline reading. The new and edit match forms save to an IndexedDB outbox first and sync through `POST /api/outbox`, with Dutch waiting and error states, a login prompt after an expired session, a logout warning and an update prompt. CI gains the e2e tests, axe checks and a Lighthouse accessibility check of `/login` (not yet run in CI). No schema change; one new dev dependency, `@axe-core/playwright`.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 8.0): hand-written worker, full-page navigation, one outbox record per match, one sync endpoint on the existing parser and save functions; no schema change, a replay is a no-op.
+- Native SvelteKit worker (documents only), rejected: scored below, mainly on warming the edit page of viewed matches and on e2e reliability.
+- Robust write-ahead outbox with exactly-once sync, rejected: more machinery than a single-owner app needs.
+
+### How it works
+
+Start at `docs/decisions/0010-offline.md`, then `src/lib/offline/sync.ts` and `src/lib/server/matches/sync.ts`.
+
+- **Behaviour change:** `<body data-sveltekit-reload>` makes every link a full page load, so stored HTML is what opens offline (the statistics club toggle opts out).
+- `lib/pwa/worker.ts` (wired by `service-worker.ts`, rules in `cache-rules.ts`): network first, stored page without a connection, on a server error or after 3 s; a Dutch "no connection" page otherwise. A new version activates only on the owner's click.
+- Stored pages hold personal data and override `Cache-Control: no-store`. The logout button and any server answer for `/login` delete them.
+- `lib/offline/{outbox,sync,client}.ts`: one record per match, keyed by UUID v7, removed only when the server confirms. Network errors, 408, 429 and 5xx back off from 2 s to 5 min; 400, 403, 409 and 413 wait for the owner; 401 keeps everything and asks to log in.
+- The server creates a missing match and otherwise writes only the touched fields, each change with a `match_revision`; a deleted match is refused (409).
+
+### Files
+
+From git, before this entry: 28 tracked files modified (726 insertions, 111 deletions) and 19 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/service-worker.ts`, `src/lib/pwa/{worker,cache-rules,register}.ts` | modified, new | caching and update flow |
+| `src/lib/offline/{outbox,sync,client}.ts` | new | device outbox and retry |
+| `src/routes/api/outbox/+server.ts`, `src/lib/server/matches/sync.ts`, `src/lib/match-errors.ts` | new | sync endpoint and shared error texts |
+| `src/lib/components/{MatchForm,OfflineStatus,UpdatePrompt}.svelte`, `stats/TeamsSection.svelte` | new, modified | save flow, offline UI, club toggle |
+| `src/routes/**` (layouts, match new and edit pages), `src/app.{html,css}`, `src/lib/i18n/nl.ts` | modified | wiring, logout warning, Dutch strings |
+| `.github/workflows/ci.yml`, `playwright.config.ts`, `package*.json` | modified | e2e and Lighthouse in CI, 30 min timeout, axe |
+| `README.md`, `docs/{ARCHITECTURE,SECURITY}.md`, `docs/decisions/{0001,0004,0010}-*.md` | modified, new | behaviour and decisions |
+| `tests/{unit,integration,e2e,helpers}/*` | new, modified | outbox, sync, worker, offline and axe specs |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1; Windows, Node 22.23.1):
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 1305 files, 0 errors, 0 warnings |
+| `npm test` | **failed twice**, out of memory (exit 1: worker crashes, a `cli-bundle` timeout, failed child processes) |
+| `npx vitest run --maxWorkers=2` | exit 0, 128 files, 2413 tests passed |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 63 passed (Chromium, default 3 workers) |
+| `npm run db:generate` | exit 0, no schema changes |
+| `npm audit --omit=dev --audit-level=high` | exit 0, 0 vulnerabilities |
+
+The out-of-memory failures are treated as a local limit. This is inferred; `main` was not run for comparison. The build stage ran Lighthouse 13.9.1 locally on `/login`: accessibility 1.0.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Seven small fixes; screenshots of the waiting state only |
+| Backend | senior-backend | no | No defect; no change |
+| Data and migrations | database-designer | no | No SQL change; IndexedDB connection closes on `versionchange` and reopens |
+| Performance | performance-profiler | no | A sync run stops at the first unanswered request (found by reading, not measured) |
+| DevOps | senior-devops | no | CI job `timeout-minutes: 30` |
+| Security | security-review | no (inline, no sub-tasks) | No finding at confidence 8 or higher; one correction in `docs/SECURITY.md` |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Four small cleanups |
+
+### Verification
+
+- Verified: lint, check, the full suite with 2 workers, build, e2e with the server stopped and started, schema sync, production audit. Test confidence: high (ledger).
+- NOT verified: `npm test` with default workers on this machine, CI itself (including the Lighthouse shell step on Linux), Docker, Linux, a real phone, installed PWA behaviour, screen readers, non-Chromium browsers.
+- No visual review of the update prompt, error list, logout notice or offline fallback page. No test for the offline re-edit of a stored match or the native-post fallback.
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, adversarial-reviewer).
+
+- Round 1: 17 findings, 3 confirmed major, fixed: a pending new match could not be reopened (F1); "save and add another" could overwrite the previous unsynced match (F11); filtered lists were never trimmed and evicted viewed match pages (F12).
+- Round 2: 19 findings, none confirmed. Open minor:
+  - Logout on a connection that is up in name only deletes the stored pages and ends on a browser error page.
+  - A replayed new-match record can revert later server changes; a replay with an emptied card counter writes null over 0.
+  - A record that keeps getting 500 cannot be discarded; a "deleted" refusal offers no retry after a restore.
+  - Update: the button does nothing in a second tab, the reload drops unsaved input, the page carry-over has no timeout.
+  - ADR 0010 says the form posts without JavaScript; review says this is wrong. `docs/ARCHITECTURE.md` omits the new modules.
+  - `MatchForm.svelte` owns the save and sync flow and duplicates the new-match defaults.
+- Open nits: unread `?queued=`, login link built twice, a sync run that sent nothing hides the login prompt, `busy` stays set after navigating away, dependency version style, untested native post, the Commands section names only port 4178.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Logout warns about unsynced items, keeps them (tied to the account) and clears the stored pages.
+- Offline edits are last write wins on touched fields; the plain form's stale-page refusal does not apply to the outbox.
+- Stored pages stay readable offline after the server session ends. Device data is not encrypted.
+- Only new and edit forms work offline; sync runs only while the app is open.
+- Lighthouse has no PWA category any more: installability is checked in Playwright.
+- Cloudflare may edge-cache `/service-worker.js` and delay the update prompt: check `cf-cache-status` after deploy.
+
+### Honesty flags
+
+- Restarts 1 (ledger); two test runs. Debug attempts 0, degraded none.
+- Ledger caveats: the test stage reported a pass although `npm test`, run twice, exited non-zero.
+- Ledger and git differ: the build file list omits `src/app.css` (added by the simplify pass); the environment note names branch `worktree-offline-pwa-outbox`, git shows `implement/offline-pwa-outbox`. Git is trusted.
+- Needs owner awareness: no one has used the offline flow on a phone, and it writes to permanent data.
+
+### Reproduce
+
+```
+/implement Make the app work in sports halls with bad reception: a service worker (vite-pwa) that caches the app shell and recently viewed lists for offline reading, an IndexedDB outbox so a new or edited match is saved locally with its client-generated UUID and synced automatically when the connection returns (idempotent on the server, one retry strategy with backoff), clear UI for "saved on this device, waiting to sync" and for sync errors, an update prompt when a new app version is available, and correct behaviour when the session expired while offline (keep the outbox, ask to log in, then sync). Never cache authenticated API responses in a way that survives logout: clear caches and the outbox warning on logout. Playwright tests with the network switched off and on. Lighthouse PWA and accessibility checks pass in CI where feasible.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/offline-pwa-outbox` (gitignored). Base commit: `c1c56607cd44988c48f195ab4c726db76d6b8608`.
+<!-- implement:run:offline-pwa-outbox:end -->

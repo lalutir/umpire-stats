@@ -19,6 +19,7 @@
 	{#key data.values.id}
 		<MatchForm
 			mode="edit"
+			userId={data.userId}
 			initial={form?.values ?? data.values}
 			serverErrors={form?.errors}
 			suggestions={data.suggestions}
