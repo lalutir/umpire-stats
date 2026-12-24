@@ -24,7 +24,14 @@ export const nl = {
 			title: 'Er ging iets mis',
 			body: 'De pagina kon niet worden geladen. Probeer het over een minuut opnieuw of ga terug naar de startpagina.'
 		},
-		backHome: 'Naar de startpagina'
+		backHome: 'Naar de startpagina',
+		// Plain text refusals, for requests that are not answered with a page.
+		responses: {
+			unauthorized: 'Niet ingelogd. Log in en probeer het opnieuw.',
+			forbidden: 'Dit verzoek is geweigerd.',
+			notFound: 'Niet gevonden.',
+			tooLarge: 'Het verzoek is te groot.'
+		}
 	},
 	nav: {
 		label: 'Hoofdmenu',
@@ -59,7 +66,7 @@ export const nl = {
 		edit: 'Aanpassen',
 		discard: 'Verwijderen van dit apparaat',
 		discardConfirm:
-			'Deze invoer is nog niet op de server. Weet je zeker dat je haar niet meer wilt versturen?',
+			'Deze invoer is nog niet op de server. Weet je zeker dat je die niet meer wilt versturen?',
 		syncNow: 'Nu synchroniseren',
 		syncing: 'Bezig met synchroniseren…',
 		retrying: 'Nog niet gelukt, wordt automatisch opnieuw geprobeerd',
@@ -1033,7 +1040,8 @@ export const nl = {
 		saveAndNew: 'Opslaan en nog een',
 		errors: {
 			invalid: 'Het formulier is niet geldig. Laad de pagina opnieuw.',
-			stale: 'Deze wedstrijd is intussen gewijzigd. Laad de pagina opnieuw en pas haar dan aan.',
+			stale:
+				'Deze wedstrijd is intussen gewijzigd. Open haar opnieuw via Wedstrijden en voer je wijziging daar opnieuw in.',
 			unauthorised: 'Je moet ingelogd zijn om dit te doen.',
 			choice: '{field}: kies een van de mogelijkheden.',
 			date: '{field}: vul een geldige datum in.',

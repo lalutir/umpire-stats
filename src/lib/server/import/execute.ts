@@ -18,6 +18,7 @@
 
 import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNull, max, or } from 'drizzle-orm';
+import { describeError } from '../errors';
 import type { GradeSource } from '../../enums';
 import { cleanName, nameSimilarity, normalizeName } from '../../names';
 import {
@@ -804,7 +805,7 @@ export function executeImport(
 				file.matchId = null;
 				outcome.journals.delete(item.row.id);
 			}
-			console.error(`Import of match ${groupOutcome.id} failed`, error);
+			console.error(`Import of match ${groupOutcome.id} failed`, describeError(error));
 			continue;
 		}
 		// The match-level operations go on the first row of the group, so an undo reads them last.

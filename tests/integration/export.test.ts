@@ -348,6 +348,8 @@ describe('POST /export/download', () => {
 	it.each(['anonymous', 'pending', 'enrol'] as const)('refuses a %s session', async (level) => {
 		const response = await run({ locals: { level, user: owner.user as never } });
 		expect(response.status).toBe(401);
+		expect(response.headers.get('content-language')).toBe('nl');
+		expect(await response.text()).toBe(nl.error.responses.unauthorized);
 		expect(auditRows(ctx, 'data.export')).toEqual([]);
 		expect(tmpFiles()).toEqual([]);
 	});

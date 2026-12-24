@@ -204,6 +204,18 @@ describe('Dockerfile runtime contract', () => {
 		expect(compose).not.toMatch(/user:\s*["']?(root|0)\b/);
 	});
 
+	it('runs Caddy read-only, with only the capability to bind its ports', () => {
+		const caddy = service('caddy');
+		expect(caddy).toMatch(/^ {4}read_only: true$/m);
+		expect(caddy).toMatch(/tmpfs:\s*\n\s*- \/tmp\n/);
+		expect(caddy).toMatch(/cap_drop:\s*\n\s*- ALL\n/);
+		expect(caddy).toMatch(/cap_add:\s*\n\s*- NET_BIND_SERVICE\n\s*security_opt:/);
+		expect(caddy).toMatch(/security_opt:\s*\n\s*- no-new-privileges:true/);
+		expect(service('app')).toMatch(/security_opt:\s*\n\s*- no-new-privileges:true/);
+		expect(service('app')).not.toMatch(/cap_add/);
+		expect(compose).not.toMatch(/privileged/);
+	});
+
 	it('documents the variables in .env.example', () => {
 		const example = readText('.env.example');
 		for (const name of [

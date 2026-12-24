@@ -25,7 +25,7 @@
 		<p>{nl.setup.intro}</p>
 
 		{#if message}
-			<ErrorSummary problems={[{ field: 'setup-code', text: message }]} />
+			<ErrorSummary problems={[{ field: 'setup-code', id: 'setup-error', text: message }]} />
 		{/if}
 
 		<p>{nl.setup.step1}</p>
@@ -46,6 +46,8 @@
 					inputmode="numeric"
 					autocomplete="one-time-code"
 					pattern="[0-9 ]*"
+					aria-invalid={message ? true : undefined}
+					aria-describedby={message ? 'setup-error' : undefined}
 					required
 				/>
 			</div>

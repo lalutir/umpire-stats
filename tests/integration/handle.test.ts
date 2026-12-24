@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createHandle } from '../../src/lib/server/auth/handle';
+import { createHandle, MAX_ANONYMOUS_BODY } from '../../src/lib/server/auth/handle';
+import { nl } from '../../src/lib/i18n/nl';
 import { issueSession } from '../../src/lib/server/auth/session';
 import { fakeEvent, fakeResolve, ORIGIN, type FakeEventOptions } from '../helpers/event';
 import { createTestAuth, seedUser, type TestAuth } from '../helpers/auth';
@@ -101,7 +102,8 @@ describe('not logged in', () => {
 			expect(response.status, JSON.stringify(options)).toBe(401);
 			expect(response.headers.get('content-type')).toMatch(/^text\/plain/);
 			expect(response.headers.get('cache-control')).toBe('no-store');
-			expect(await response.text()).toBe('Unauthorized');
+			expect(response.headers.get('content-language')).toBe('nl');
+			expect(await response.text()).toBe(nl.error.responses.unauthorized);
 			expect(resolve).not.toHaveBeenCalled();
 		}
 	});
@@ -339,5 +341,88 @@ describe('failing closed', () => {
 		});
 		await expect(handle({ event, resolve })).rejects.toThrow('not initialised');
 		expect(resolve).not.toHaveBeenCalled();
+	});
+});
+
+describe('X-Robots-Tag', () => {
+	const tag = (response: Response) => response.headers.get('x-robots-tag');
+
+	it('is on resolved, redirected and refused responses', async () => {
+		const { token } = await cookieFor('full');
+		const cases: [FakeEventOptions, number][] = [
+			[{ path: '/healthz' }, 200],
+			[{ path: '/login' }, 200],
+			[{ path: '/', headers: HTML }, 303],
+			[{ path: '/settings' }, 401],
+			[{ method: 'POST', path: '/login', headers: { origin: 'https://evil.example' } }, 403],
+			[{ path: '//evil.example/x', sessionCookie: token }, 404],
+			[{ path: '/settings', sessionCookie: token }, 200]
+		];
+		for (const [options, status] of cases) {
+			const { response } = await run(options);
+			expect(response.status, options.path).toBe(status);
+			expect(tag(response), options.path).toBe('noindex, nofollow');
+		}
+	});
+
+	it('is added to a response whose headers are immutable', async () => {
+		const handle = createHandle(getContext);
+		const { event } = fakeEvent({ path: '/healthz' });
+		const response = await handle({
+			event,
+			resolve: async () => Response.redirect(`${ORIGIN}/elsewhere`, 303)
+		});
+		expect(response.status).toBe(303);
+		expect(response.headers.get('location')).toBe(`${ORIGIN}/elsewhere`);
+		expect(tag(response)).toBe('noindex, nofollow');
+	});
+});
+
+describe('the size of a body anyone may send', () => {
+	const tooBig = { 'content-length': String(MAX_ANONYMOUS_BODY + 1) };
+
+	it.each(['/login', '/logout'])(
+		'refuses an oversized or undeclared POST %s with 413, unread and unresolved',
+		async (path) => {
+			for (const headers of [tooBig, { 'transfer-encoding': 'chunked' }]) {
+				const result = await run({
+					method: 'POST',
+					path,
+					headers,
+					sessionCookie: 'A'.repeat(43)
+				});
+				expect(result.response.status, JSON.stringify(headers)).toBe(413);
+				expect(await result.response.text()).toBe(nl.error.responses.tooLarge);
+				expect(result.event.request.bodyUsed).toBe(false);
+				expect(result.resolve).not.toHaveBeenCalled();
+				expect(result.getContext).not.toHaveBeenCalled();
+			}
+		}
+	);
+
+	it('lets a body of the limit and a bodyless logout through', async () => {
+		const atLimit = await run({
+			method: 'POST',
+			path: '/login',
+			headers: { 'content-length': String(MAX_ANONYMOUS_BODY) }
+		});
+		expect(atLimit.resolve).toHaveBeenCalledTimes(1);
+		const logout = await run({
+			method: 'POST',
+			path: '/logout',
+			headers: { 'content-length': '0' }
+		});
+		expect(logout.resolve).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not limit uploads by a full session', async () => {
+		const { token } = await cookieFor('full');
+		const result = await run({
+			method: 'POST',
+			path: '/import',
+			headers: tooBig,
+			sessionCookie: token
+		});
+		expect(result.resolve).toHaveBeenCalledTimes(1);
 	});
 });
