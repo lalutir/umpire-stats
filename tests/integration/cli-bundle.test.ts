@@ -19,6 +19,7 @@ import { migrateDatabase, openDatabase } from '../../src/lib/server/db/client';
 const root = resolve(import.meta.dirname, '../..');
 const bundle = join(root, '.svelte-kit', 'test-cli', 'create-user.js');
 const backupBundle = join(root, '.svelte-kit', 'test-cli', 'backup.js');
+const verifyBundle = join(root, '.svelte-kit', 'test-cli', 'restore-verify.js');
 const tsxCli = join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 
 let workDir: string;
@@ -112,6 +113,33 @@ describe('the bundled backup command', () => {
 	it('is the command DEPLOYMENT.md gives', () => {
 		const deployment = readFileSync(join(root, 'docs', 'DEPLOYMENT.md'), 'utf8');
 		expect(deployment).toContain('node build/scripts/backup.js restore');
+	});
+});
+
+describe('the restore check command', () => {
+	it('explains wrong usage, bundled and with tsx', () => {
+		for (const args of [[verifyBundle], [tsxCli, 'scripts/restore-verify.ts']]) {
+			const result = run(args);
+			expect(result.status, result.stderr).toBe(2);
+			expect(result.stderr).toContain('restore:verify <backup-file>');
+		}
+	}, 60_000);
+
+	it('checks a real backup from the bundled file', () => {
+		const db = openDatabase(join(workDir, 'app.db'));
+		migrateDatabase(db);
+		db.$client.exec(`VACUUM INTO '${join(workDir, 'verify.db').replaceAll("'", "''")}'`);
+		db.$client.close();
+
+		const result = run([verifyBundle, join(workDir, 'verify.db')]);
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.stdout).toContain('integrity_check: ok');
+		expect(result.stdout).toContain('result: ok');
+	}, 60_000);
+
+	it('is the command DEPLOYMENT.md gives', () => {
+		const deployment = readFileSync(join(root, 'docs', 'DEPLOYMENT.md'), 'utf8');
+		expect(deployment).toContain('node build/scripts/restore-verify.js /data/backups/');
 	});
 });
 

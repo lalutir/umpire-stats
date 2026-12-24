@@ -194,7 +194,21 @@ On a new droplet, also put the originals back (before or after the database):
 docker compose run --rm --no-deps -v ~/restore/attachments:/restore:ro app sh -c 'mkdir -p /data/attachments && cp -r /restore/. /data/attachments/'
 ```
 
-**Do this once before relying on it, then yearly**, and write the date at the bottom of this file.
+**Do this once before relying on it, then yearly**, and write the result in the restore drill log at the bottom of this file.
+
+### Restore drill
+
+1. Check the snapshot against the live database. Both files are only read, so the app keeps running:
+
+   ```bash
+   docker compose exec app node build/scripts/restore-verify.js /data/backups/knhb-2026-12-24.db
+   ```
+
+   It runs `PRAGMA integrity_check` on the backup and prints the row count of every table in the backup and live. `result: ok` (exit 0) means intact and no table with more rows than live; fewer rows is normal for an older snapshot. It fails (exit 1) on a damaged or unreadable file, a table missing on either side (also a snapshot from before an update that added a table) or more rows in the backup than live, which should not happen because data is never deleted. A file from your own computer can be checked the same way as it is restored above: `docker compose run --rm --no-deps -v ~/restore:/restore:ro app node build/scripts/restore-verify.js /restore/knhb-2026-12-24.db`. From a checkout without Docker: `npm run restore:verify -- <backup.db>` (live database: `DATABASE_PATH`).
+2. Restore it somewhere that is not production, for example in a checkout on your own computer. Set `DATABASE_PATH` in the shell first (bash: `export DATABASE_PATH=./data/drill/app.db`; PowerShell: `$env:DATABASE_PATH = './data/drill/app.db'`), then run `npm run backup -- restore <backup.db>`. In the same shell, set `APP_SECRET` to the server's value (logging in needs it), start the app with `npm run dev`, log in and look at a few matches. Afterwards close that shell and remove the `data/drill` folder: it holds personal data.
+3. Add one line to the log.
+
+The data can also be taken out in an open format at any time: **Instellingen > Alle gegevens exporteren** (`decisions/0012-full-export.md`). That ZIP is not a backup to restore from.
 
 ## 12. Checklist after the first deployment
 
@@ -293,5 +307,25 @@ Not covered: logging in with an account, the create-user command, and a real cer
 The GitHub Actions workflow `.github/workflows/image.yml` runs it on every pull request and every push to `main`. It deploys and publishes nothing.
 
 ## Restore drill log
+
+One line per drill, newest first, in this format:
+
+```
+date | snapshot | integrity | row counts backup/live | restored on | pass or fail | note
+```
+
+- `date`: day of the drill (YYYY-MM-DD); `snapshot`: file name that was checked.
+- `integrity`: the `integrity_check` line of `restore:verify`.
+- `row counts`: backup/live for at least `match`, `match_grade`, `match_revision` and `audit_log`, plus any table that did not say `ok`.
+- `restored on`: where step 2 ran, or `not restored`.
+- `pass or fail`: pass only when `restore:verify` said `result: ok` and the restored app showed the data.
+
+Example (fictional, not a real drill):
+
+```
+2027-01-10 | knhb-2027-01-10.db | ok | match 120/120, match_grade 310/310, match_revision 402/402, audit_log 95/96 | laptop | pass | audit_log one newer in live
+```
+
+Drills:
 
 - (none yet)

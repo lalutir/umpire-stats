@@ -1,8 +1,14 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { eq } from 'drizzle-orm';
+import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actions, load } from '../../src/routes/(app)/settings/+page.server';
+import SettingsPage from '../../src/routes/(app)/settings/+page.svelte';
+import { nl } from '../../src/lib/i18n/nl';
 import { hashIp } from '../../src/lib/server/auth/audit';
-import { setAuthContext } from '../../src/lib/server/auth/context';
+import { createAuthContext, setAuthContext } from '../../src/lib/server/auth/context';
+import { latestSnapshot } from '../../src/lib/server/backup';
 import { issueSession, resolveSession } from '../../src/lib/server/auth/session';
 import { session } from '../../src/lib/server/db/schema';
 import { totpCode } from '../../src/lib/server/auth/totp';
@@ -14,9 +20,11 @@ import {
 	DAY,
 	levelOf,
 	seedUser,
+	testConfig,
 	type TestAuth
 } from '../helpers/auth';
 import { fakeEvent, type FakeEventOptions } from '../helpers/event';
+import { createFileTestDb } from '../helpers/test-db';
 
 let a: TestAuth;
 beforeEach(() => {
@@ -145,6 +153,79 @@ describe('settings load: the session list', () => {
 			status: 303,
 			location: '/login'
 		});
+	});
+});
+
+describe('settings load: the last local snapshot', () => {
+	let t: ReturnType<typeof createFileTestDb>;
+	beforeEach(() => {
+		t = createFileTestDb();
+	});
+	afterEach(() => t.close());
+
+	const write = (...names: string[]) => {
+		const dir = join(dirname(t.file), 'backups');
+		mkdirSync(dir, { recursive: true });
+		for (const name of names) writeFileSync(join(dir, name), '');
+	};
+	const at = (iso: string) => latestSnapshot(t.file, new Date(iso));
+
+	it('is none without a folder, with only other files, and for an in-memory database', () => {
+		const none = { state: 'none', date: null };
+		expect(at('2026-12-24T10:00:00.000Z')).toEqual(none);
+		write('pre-migrate-v5-2026-12-24.db', 'pre-restore-x.db', 'knhb-2026-12-24.db.12.tmp');
+		expect(at('2026-12-24T10:00:00.000Z')).toEqual(none);
+		expect(latestSnapshot(':memory:', new Date())).toEqual(none);
+	});
+
+	it('takes the newest; today and yesterday are current, older is stale', () => {
+		write('knhb-2026-12-01.db', 'knhb-2026-12-23.db', 'knhb-2026-11-30.db');
+		const current = { state: 'current', date: '2026-12-23' };
+		expect(at('2026-12-23T10:00:00.000Z')).toEqual(current);
+		expect(at('2026-12-24T22:59:00.000Z')).toEqual(current);
+		// 00:00 on the 25th in Amsterdam
+		expect(at('2026-12-24T23:00:00.000Z')).toEqual({ state: 'stale', date: '2026-12-23' });
+	});
+
+	it('counts calendar days around a clock change', () => {
+		write('knhb-2027-03-27.db');
+		// 28 March 2027 has 23 hours
+		expect(at('2027-03-28T21:30:00.000Z').state).toBe('current');
+		expect(at('2027-03-28T22:30:00.000Z').state).toBe('stale');
+	});
+
+	it.each([
+		['none', { state: 'none', date: null, dateText: null }, nl.settings.backup.none],
+		[
+			'stale',
+			{ state: 'stale', date: '2026-12-12', dateText: '12-12-2026' },
+			nl.settings.backup.stale
+		],
+		['current', { state: 'current', date: '2026-12-12', dateText: '12-12-2026' }, null]
+	])('shows the %s state on the page', (_state, snapshot, warning) => {
+		const { body } = render(SettingsPage, {
+			props: { data: { snapshot, sessions: [], recoveryCodesLeft: 10 } as never, form: null }
+		});
+		for (const text of [nl.settings.backup.none, nl.settings.backup.stale]) {
+			expect(body.includes(text), text).toBe(text === warning);
+		}
+		expect(body.includes('12-12-2026')).toBe(snapshot.date !== null);
+		expect(body).toMatch(/href="[^"]*export"/);
+	});
+
+	it('is what the settings page gets, with a Dutch date', async () => {
+		write('knhb-2026-12-12.db');
+		const ctx = createAuthContext({ db: t.db, config: testConfig(), now: a.clock });
+		setAuthContext(ctx);
+		const owner = await seedUser(ctx, { totp: true });
+		const issued = issueSession(ctx.db, a.clock(), {
+			userId: owner.user.id,
+			state: 'active',
+			deviceLabel: 'Test'
+		});
+		const locals = localsOf({ locals: resolveSession(ctx, issued.token) });
+		const data = (await load(fakeEvent({ locals }).event as never)) as { snapshot: unknown };
+		expect(data.snapshot).toEqual({ state: 'current', date: '2026-12-12', dateText: '12-12-2026' });
 	});
 });
 

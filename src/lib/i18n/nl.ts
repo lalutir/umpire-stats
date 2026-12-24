@@ -149,9 +149,38 @@ export const nl = {
 			newHeading: 'Je nieuwe herstelcodes',
 			newIntro: 'Elke code werkt één keer. Je ziet ze alleen nu. De oude codes werken niet meer.'
 		},
+		backup: {
+			heading: 'Back-up',
+			intro: 'De server bewaart elke dag een kopie van de database op zijn eigen schijf.',
+			last: 'Laatste lokale back-up',
+			none: 'Let op: er is nog geen back-up op de server. Download een export en kijk in de logbestanden van de server.',
+			stale:
+				'Let op: de laatste back-up is ouder dan gisteren. Download een export en kijk in de logbestanden van de server.',
+			export: 'Alle gegevens exporteren'
+		},
 		deviceOn: 'op',
 		deviceUnknown: 'Onbekend apparaat',
 		unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+	},
+	dataExport: {
+		title: 'Exporteren',
+		heading: 'Alle gegevens exporteren',
+		intro: 'Je downloadt één ZIP-bestand met al je gegevens, ook wat verwijderd is.',
+		contents: [
+			'Een CSV-bestand per tabel, inclusief de wijzigingsgeschiedenis en de importregels.',
+			'Eén JSON-bestand met alles.',
+			'De geïmporteerde originele bestanden (PDF en Excel).',
+			'Een overzicht (manifest.json) met het aantal rijen en een controlegetal (SHA-256) per bestand.'
+		],
+		secrets:
+			'Wachtwoorden, de sleutel van je authenticator-app, herstelcodes en sessiesleutels zitten er niet in.',
+		personal:
+			'Het bestand bevat persoonsgegevens van jou en anderen en is niet versleuteld. Bewaar het veilig.',
+		submit: 'ZIP downloaden',
+		wait: 'De download start vanzelf. Dat kan even duren.',
+		failed:
+			'De export is niet gemaakt. Probeer het opnieuw of kijk in de logbestanden van de server.',
+		back: 'Terug naar instellingen'
 	},
 	import: {
 		title: 'Importeren',

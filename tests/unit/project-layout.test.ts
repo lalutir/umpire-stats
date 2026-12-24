@@ -125,6 +125,11 @@ describe('folder layout', () => {
 		'.github/dependabot.yml',
 		'src/lib/server/backup.ts',
 		'src/lib/server/restore.ts',
+		'src/lib/server/export/export.ts',
+		'src/routes/(app)/export/+page.server.ts',
+		'src/routes/(app)/export/download/+server.ts',
+		'src/lib/server/restore-verify-cli.ts',
+		'scripts/restore-verify.ts',
 		'.github/workflows/image.yml',
 		'static/robots.txt',
 		'static/icons/icon.svg'

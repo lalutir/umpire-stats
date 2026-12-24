@@ -31,6 +31,7 @@
 	const here = $derived(page.url.pathname);
 	// The list, a match and its edit page; the other pages under /matches have links of their own.
 	const inMatches = $derived(/^\/matches(\/[0-9a-f]{8}-[0-9a-f-]{27}(\/edit)?)?$/.test(here));
+	const inSettings = $derived(here === '/settings' || here === '/export');
 	const inManage = $derived(/^\/(seasons|competitions|teams|venues)(\/|$)/.test(here));
 </script>
 
@@ -63,7 +64,7 @@
 		<a href={resolve('/seasons')} aria-current={inManage ? 'page' : undefined}>
 			{nl.nav.manage}
 		</a>
-		<a href={resolve('/settings')} aria-current={here === '/settings' ? 'page' : undefined}>
+		<a href={resolve('/settings')} aria-current={inSettings ? 'page' : undefined}>
 			{nl.nav.settings}
 		</a>
 	</nav>

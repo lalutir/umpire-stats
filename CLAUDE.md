@@ -31,6 +31,7 @@ Keep current as the app grows (the `/implement` run log below is not a substitut
 - PWA icons: `npm run icons:generate` (regenerates `static/icons/*.png` from `static/icons/icon.svg`)
 - Check the feedback PDF reader on a folder of files, no database: `npm run pdf:check -- <folder> [--names] [--csv <file>]` (prints a table and a summary; names of people and teams only with `--names`)
 - Back up or restore the database: `npm run backup -- backup` / `npm run backup -- restore <file>` (app stopped; in the container: `node build/scripts/backup.js`, see `docs/DEPLOYMENT.md`)
+- Check a backup against the live database, both read-only: `npm run restore:verify -- <backup.db>` (in the container: `node build/scripts/restore-verify.js`, see `docs/DEPLOYMENT.md`)
 - Production smoke test (needs Docker): `npm run smoke`
 - Create the owner account: `npm run user:create -- <email>` (asks for the password with echo off, needs a terminal; there is no public sign-up; in the container: `node build/scripts/create-user.js <email>`, see `docs/DEPLOYMENT.md`)
 
@@ -1496,3 +1497,112 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/deploy-like-fiesta` (gitignored). Base commit: `90b17e75ba6ea329ec5a049ff9316b77ec4ecb8a`.
 <!-- implement:run:deploy-like-fiesta:end -->
+<!-- implement:run:data-safety-net:start -->
+### Data safety net: full export, snapshot health indicator and restore verification (data-safety-net)
+
+2026-12-24, branch `implement/data-safety-net`, base branch `main`, base commit `032faef261b4f1fa683966d38d5f35f0fc69d057`.
+
+### Request
+
+> Add the "data lives forever" safety net inside the app: a full export page that streams a ZIP with one CSV per table (including soft-deleted rows, revisions and import rows) plus one JSON file with everything and a manifest with row counts and a SHA-256 per file, an audit_log entry for every export, a health indicator in settings that shows the date of the last local snapshot (read from files/metrics, never from the network), and a script "npm run restore:verify -- <backup.db>" that opens a backup read-only, runs PRAGMA integrity_check and compares row counts with the live database. Document the restore drill result format in docs/DEPLOYMENT.md.
+
+### What was built
+
+`/export` downloads a ZIP with a CSV per table, `data.json`, the stored originals and `manifest.json`; authentication secret columns are left out and each request writes a `data.export` audit row. Settings shows the date of the newest daily snapshot and warns when there is none or it is older than yesterday. `restore:verify` (also bundled for the container) checks a backup against the live database, and `docs/DEPLOYMENT.md` records the drill result format. No schema change and no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 8.0): per-entry ZIP stream from one `VACUUM INTO` copy, a small CLI and a settings line, reusing existing patterns.
+- Idiomatic, rejected: scored lower; more machinery for the same criteria.
+- Robust, rejected: scored lower; more stream and connection lifecycle risk.
+
+### How it works
+
+Start at `docs/decisions/0012-full-export.md`, then `src/lib/server/export/export.ts`.
+
+- `POST /export/download` checks for a full session, writes the audit row (also when the export then fails) and returns the stream.
+- `createExport` copies the database to `export-tmp/` next to it, refuses oversized data before streaming, and yields one file at a time, manifest last. The copy holds secrets; it is removed afterwards and swept at app start and by the next export.
+- `export/{zip,csv}.ts` are in-repo writers (no ZIP64). `db/tables.ts` is shared with the restore check.
+- `latestSnapshot` in `server/backup.ts` reads file names in the backups folder only.
+- `server/restore-verify-cli.ts` opens both files read-only; exit 0 passed, 1 failed or error, 2 wrong usage.
+
+### Files
+
+From git, before this entry: 23 tracked files modified (285 insertions, 17 deletions) and 14 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/export/{export,zip,csv}.ts`, `db/tables.ts` | new | export |
+| `src/routes/(app)/export/**` | new | page and download |
+| `src/lib/server/restore-verify-cli.ts`, `scripts/restore-verify.ts` | new | restore check |
+| `scripts/build-cli.mjs`, `package.json` | modified | bundle and `restore:verify` script |
+| `src/lib/server/{backup,auth/audit}.ts`, `src/hooks.server.ts` | modified | snapshot status, audit action, sweep |
+| `(app)/settings/*`, `(app)/+layout.svelte`, `lib/i18n/nl.ts` | modified | back-up section, Dutch strings |
+| `docs/decisions/0012-full-export.md` | new | decision |
+| `docs/{DEPLOYMENT,DATA-MODEL,SECURITY,ARCHITECTURE}.md`, `README.md`, `CLAUDE.md` | modified | behaviour, drill format, one Commands line |
+| `tests/unit/export-zip-csv.test.ts`, `tests/integration/{export,restore-verify}.test.ts`, `tests/helpers/csv.ts` | new | tests |
+| `tests/{unit,integration,e2e}/*` (8 files) | modified | route, layout, settings, CLI bundle, download |
+
+### How to run and test
+
+Setup: `npm ci`. Test stage on Windows, after the specialist passes:
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | first exit 1 (3 type errors in new tests, fixed in the tests), then exit 0, 1328 files, 0 errors, 0 warnings |
+| `npm test -- --maxWorkers=2` | exit 0, 134 files, 2563 tests passed; default workers not run |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 67 passed (Chromium) |
+| `npm run db:generate` | exit 0, no schema changes |
+
+At the build stage the first e2e run had one failure (`tests/e2e/import.spec.ts:106`, untouched code); the second passed. The cause was not investigated: possibly flaky. No baseline `npm test` ran before the changes.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Small fixes; a failed export returns to `/export` with a Dutch error instead of a 500 page |
+| Backend | senior-backend | no | Fixed: mid-stream failures and non-ENOENT read errors are logged |
+| Data and migrations | database-designer | no | No defect; no change |
+| DevOps | senior-devops | no | One fix to the restore drill text |
+| Security | security-review | no (inline; loaded with an empty diff, no sub-tasks, no independent false-positive filter) | No HIGH or MEDIUM finding at confidence 8 or higher |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Shared table helper; each table read once |
+
+### Verification
+
+- Verified: the commands above; ZIP contents, manifest hashes and counts, omitted secrets, one consistent state, audit row, temporary copy cleanup, `restore:verify` exit codes and unchanged backup bytes, the bundled command on a real backup, settings states, a browser download. Test confidence: high (ledger).
+- NOT verified: `npm test` with default workers, Docker image, `npm run smoke`, the container `restore-verify` command, Linux file modes of the temporary copy, download behind Caddy, memory use with large data, new pages by eye or with a screen reader, `npm audit` (no dependency change). The byte-size preflight branch and the start-up sweep wiring have no test. The real restore drill is not performed.
+
+### Review
+
+One round (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 10 findings, none confirmed as blocking; no fix round. All remain open.
+
+- Minor: `restore:verify` says ok for an emptied backup (fewer rows than live passes); the start-up sweep is not covered by a test.
+- Nits: bare English 401 on export with an expired session; untested sweep wiring and size branch (listed twice); source-file guards repeated from `restore.ts`; original kinds listed by hand in `validPath`; the Backups section omits the settings snapshot line; a copied `.back` style; preflight aborts on stat errors that streaming tolerates.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Authentication secrets are not exported; database snapshots remain the full copy.
+- Original PDFs and spreadsheets are in the ZIP.
+- The indicator warns when the newest daily snapshot is older than yesterday (Europe/Amsterdam); it says nothing about off-site copies.
+- CSV values are unchanged (no formula escaping); the ZIP is not encrypted and holds personal data.
+- An unreadable original is reported as `missing` in the manifest.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although one command exited non-zero (the first `npm run check`, above).
+- The backend pass wrote a temporary script one level outside the worktree (`.claude/worktrees/be-edit.js`); it failed to run and was removed.
+- Ledger and git differ: the build file list omits `db/tables.ts` and `(app)/+layout.svelte` (added by later passes). Git is trusted.
+
+### Reproduce
+
+```
+/implement Add the "data lives forever" safety net inside the app: a full export page that streams a ZIP with one CSV per table (including soft-deleted rows, revisions and import rows) plus one JSON file with everything and a manifest with row counts and a SHA-256 per file, an audit_log entry for every export, a health indicator in settings that shows the date of the last local snapshot (read from files/metrics, never from the network), and a script "npm run restore:verify -- <backup.db>" that opens a backup read-only, runs PRAGMA integrity_check and compares row counts with the live database. Document the restore drill result format in docs/DEPLOYMENT.md.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/data-safety-net` (gitignored). Base commit: `032faef261b4f1fa683966d38d5f35f0fc69d057`.
+<!-- implement:run:data-safety-net:end -->

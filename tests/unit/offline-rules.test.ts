@@ -16,6 +16,8 @@ describe('pageKey', () => {
 
 	it.each([
 		'/settings',
+		'/export',
+		'/export/download',
 		'/stats',
 		'/login',
 		'/logout',
