@@ -31,6 +31,35 @@ export function snapshotName(now: Date): string {
 	return `knhb-${amsterdamDate(now)}.db`;
 }
 
+export interface SnapshotStatus {
+	/** 'stale': the newest snapshot is older than yesterday (Europe/Amsterdam). */
+	state: 'none' | 'current' | 'stale';
+	/** YYYY-MM-DD of the newest daily snapshot. */
+	date: string | null;
+}
+
+/** The newest daily snapshot, by the names in the local backups folder. */
+export function latestSnapshot(databaseFile: string, now: Date): SnapshotStatus {
+	let names: string[] = [];
+	if (databaseFile !== ':memory:') {
+		try {
+			names = readdirSync(backupDir(databaseFile));
+		} catch {
+			// no folder, or not readable: there is no snapshot to show
+		}
+	}
+	const newest = names
+		.filter((name) => SNAPSHOT.test(name))
+		.sort()
+		.at(-1);
+	if (!newest) return { state: 'none', date: null };
+	const date = newest.slice('knhb-'.length, -'.db'.length);
+	// calendar arithmetic on the local date, so a clock change does not shift it
+	const [year, month, day] = amsterdamDate(now).split('-').map(Number);
+	const yesterday = new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+	return { state: date < yesterday ? 'stale' : 'current', date };
+}
+
 /** Keeps the newest `keep` snapshots and clears the leftovers of interrupted ones. */
 function rotate(dir: string, keep: number): void {
 	const names = readdirSync(dir);

@@ -21,7 +21,7 @@ One deployable app, one database file, no external services at runtime. That is 
 | SQLite + Drizzle | Source of truth. Migrations in `drizzle/` are SQL files, committed |
 | Service worker | App shell cache, offline reads of recently viewed pages (the queue of offline writes lives in the page, in IndexedDB) |
 | Caddy | TLS with its own Let's Encrypt certificate, compression, security headers, reverse proxy |
-| Backups | The app writes a daily snapshot and a copy before a migration; `backup.js` backs up and restores (ADR 0011). The off-site copy is made by hand |
+| Backups | The app writes a daily snapshot and a copy before a migration; `backup.js` backs up and restores (ADR 0011), `restore-verify.js` checks a backup. The off-site copy is made by hand |
 | Cloudflare | DNS for `lalutir.com` only, no proxy |
 
 ## Layout of the app (target)
@@ -54,6 +54,8 @@ src/
                      drill-down shares), class-level.ts, common.ts and types.ts; db/stats-facts.ts
                      loads the facts and db/stats-selection.ts applies the filters for the pages
       backup.ts, restore.ts, backup-cli.ts  daily snapshots, restore and the operator commands
+      restore-verify-cli.ts  checks a backup against the live database, read-only
+      export/        the full export: export.ts (ZIP of every table), zip.ts, csv.ts (ADR 0012)
       manage.ts, merge-page.ts  what the management routes share
     competition-form.ts  zod schemas of the management forms
     stats-query.ts, stats-links.ts  the statistics query string and the links behind each number
@@ -63,11 +65,12 @@ src/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
       matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ stats/ settings/
+      export/ (page and POST download of the full export)
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs (outbox)
   hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg) and robots.txt; the manifest source is src/lib/pwa/manifest.ts
-scripts/             create-user, backup, build-cli, check-pdfs and smoke.mjs (`npm run smoke`, see DEPLOYMENT.md)
+scripts/             create-user, backup, restore-verify, build-cli, check-pdfs and smoke.mjs (`npm run smoke`, see DEPLOYMENT.md)
 docker-compose.yml, Caddyfile  the production stack; .github/workflows/image.yml checks and smoke-tests it
 tests/               unit, integration, e2e
 ```

@@ -77,6 +77,7 @@ describe('package.json scripts', () => {
 		expect(pkg.scripts.build).toMatch(/build:cli/);
 		expect(pkg.scripts['build:cli']).toMatch(/scripts\/build-cli\.mjs/);
 		expect(pkg.scripts['user:create']).toMatch(/^tsx scripts\/create-user\.ts/);
+		expect(pkg.scripts['restore:verify']).toBe('tsx scripts/restore-verify.ts');
 	});
 
 	it('uses the Drizzle CLI for migrations', () => {

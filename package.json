@@ -23,7 +23,8 @@
 		"icons:generate": "pwa-assets-generator",
 		"pdf:check": "tsx scripts/check-pdfs.ts",
 		"user:create": "tsx scripts/create-user.ts",
-		"backup": "tsx scripts/backup.ts"
+		"backup": "tsx scripts/backup.ts",
+		"restore:verify": "tsx scripts/restore-verify.ts"
 	},
 	"dependencies": {
 		"@node-rs/argon2": "^2.2.2",

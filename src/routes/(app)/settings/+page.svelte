@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import RecoveryCodes from '$lib/components/RecoveryCodes.svelte';
 	import { nl } from '$lib/i18n/nl';
@@ -94,6 +95,23 @@
 				<button class="button block" type="submit">{nl.settings.recovery.submit}</button>
 			</form>
 		{/if}
+	</section>
+
+	<section aria-labelledby="backup-heading">
+		<h2 id="backup-heading">{nl.settings.backup.heading}</h2>
+		<p>{nl.settings.backup.intro}</p>
+		{#if data.snapshot.date}
+			<p>
+				{nl.settings.backup.last}:
+				<strong><time datetime={data.snapshot.date}>{data.snapshot.dateText}</time></strong>
+			</p>
+			{#if data.snapshot.state === 'stale'}
+				<p class="notice">{nl.settings.backup.stale}</p>
+			{/if}
+		{:else}
+			<p class="notice">{nl.settings.backup.none}</p>
+		{/if}
+		<a class="button secondary block" href={resolve('/export')}>{nl.settings.backup.export}</a>
 	</section>
 </main>
 

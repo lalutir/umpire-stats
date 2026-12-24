@@ -20,6 +20,15 @@ test('the login page has no violations', async ({ page }) => {
 	await expectNoViolations(page);
 });
 
+test('the settings and export pages are accessible', async ({ page }) => {
+	await logIn(page, await createOwner());
+	for (const path of ['/settings', '/export']) {
+		await page.goto(path);
+		await expectNoViolations(page);
+		expect(await sidewaysScroll(page), path).toBeLessThanOrEqual(0);
+	}
+});
+
 test('the pages with something waiting to sync are accessible', async ({ page }) => {
 	await logIn(page, await createOwner());
 	await expectNoViolations(page);

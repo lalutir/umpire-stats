@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { APIRequestContext } from '@playwright/test';
 import { createOwner, expect, logIn, test } from './helpers';
@@ -185,6 +185,20 @@ test.describe('service worker', () => {
 		expect(response.status()).toBe(200);
 		expect(response.headers()['content-type']).toMatch(/javascript/);
 	});
+});
+
+test('the full export downloads as a ZIP from the settings page', async ({ page }) => {
+	await logIn(page, await createOwner());
+	await page.goto('/settings');
+	await page.getByRole('link', { name: 'Alle gegevens exporteren' }).click();
+	const downloading = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'ZIP downloaden' }).click();
+	const download = await downloading;
+	expect(download.suggestedFilename()).toMatch(/^knhb-export-\d{4}-\d{2}-\d{2}\.zip$/);
+	const bytes = readFileSync(await download.path());
+	expect(bytes.subarray(0, 4).toString('hex')).toBe('504b0304');
+	// the end record closes the file: the download is complete
+	expect(bytes.subarray(-22, -18).toString('hex')).toBe('504b0506');
 });
 
 // The wiring in hooks.server.ts, on the built server. reset-db.mjs cleared the folder before it.

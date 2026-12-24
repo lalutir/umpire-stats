@@ -147,5 +147,5 @@ For international: average of tournament grades (one per tournament), not per ma
 1. No physical deletes (`deleted_at`), revisions for matches and grades, append-only audit log, raw import rows kept.
 2. Additive migrations only; destructive migrations need an explicit export and an ADR.
 3. Daily database snapshots written by the app (the newest 14 are kept; only snapshot files rotate, never data), a copy before every migration, droplet backups and a manual off-site copy (ADR 0011).
-4. Full export (CSV + JSON, including deleted rows and revisions) available in the UI.
+4. Full export (CSV + JSON, including deleted rows, revisions, import rows and the original files) available in the UI: a ZIP from `/export` with a manifest of row counts and SHA-256 hashes. Password, TOTP, session and recovery-code secrets are left out. In the CSV files NULL is an empty unquoted field and an empty string is `""` (`decisions/0012-full-export.md`).
 5. Yearly restore drill documented in `DEPLOYMENT.md`.

@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { nl } from '$lib/i18n/nl';
+import { formatDate } from '$lib/format';
 import { formatLocalDateTime } from '$lib/time';
 import { hashIp } from '$lib/server/auth/audit';
 import { clientInfo } from '$lib/server/auth/client-info';
@@ -17,13 +18,16 @@ import {
 	revokeOthersFor,
 	revokeSessionFor
 } from '$lib/server/auth/session';
+import { latestSnapshot } from '$lib/server/backup';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
 	if (locals.level !== 'full' || !locals.user || !locals.session) redirect(303, '/login');
 	const ctx = getAuthContext();
 	const currentId = locals.session.id;
+	const snapshot = latestSnapshot(ctx.db.$client.name, ctx.now());
 	return {
+		snapshot: { ...snapshot, dateText: snapshot.date && formatDate(snapshot.date) },
 		// Times are formatted here, on the server, in Europe/Amsterdam (CLAUDE.md rule 5).
 		sessions: listSessions(ctx, locals.user.id).map((item) => ({
 			id: item.id,
