@@ -143,9 +143,9 @@ Then actually run the restore drill and write the date in `docs/DEPLOYMENT.md`.
 - Passkeys (WebAuthn) as an alternative to TOTP.
 - Free-text feedback notes per grade source, tournaments and tournament days.
 - Season-end PDF or print view for the district umpire coordinator.
-- Calendar (iCal) feed of scheduled appointments, private tokenised URL.
 - Auto-deploy from GitHub Actions over SSH with a pre-deploy snapshot.
-- English UI via the i18n file.
+- Dutch UI via the i18n file.
+- Automated feedback + manual feedback
 
 ## Tips
 
