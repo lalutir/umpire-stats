@@ -30,7 +30,9 @@ const SHOWN = new Set([
 	'placeholder',
 	'label',
 	'caption',
-	'heading'
+	'heading',
+	'hint',
+	'empty'
 ]);
 
 type Node = { type: string; [key: string]: unknown };
@@ -147,6 +149,8 @@ describe('visible text comes from nl.ts', () => {
 		['<img alt={big ? "Large" : ""} />'],
 		['<input placeholder="Search {x}" />'],
 		['<Field label="Name" />'],
+		['<Field hint="As on the form" />'],
+		['<Select empty={"Choose one"} />'],
 		['<Table caption={"Matches"} />'],
 		['<Section heading="Cards"><span></span></Section>'],
 		['{#each rows as row}{:else}<p>None</p>{/each}'],
