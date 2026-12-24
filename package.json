@@ -17,6 +17,7 @@
 		"format": "prettier --write .",
 		"test": "vitest run",
 		"test:e2e": "playwright test",
+		"smoke": "node scripts/smoke.mjs",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"icons:generate": "pwa-assets-generator",

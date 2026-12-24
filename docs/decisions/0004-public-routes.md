@@ -17,6 +17,7 @@ The auth guard (`createHandle` in `src/lib/server/auth/handle.ts`, wired up in `
 | Path | Why |
 | --- | --- |
 | `/healthz` | Returns the text `ok` and nothing else: no version, no database state, no cookies. Used by `deploy/docker-compose.yml` and uptime checks. The guard resolves it without touching the cookie, the database or the client address. |
+| `/robots.txt` | Amendment (deploy step): crawlers fetch it without a session. It disallows everything (`User-agent: *`, `Disallow: /`) and holds nothing else. |
 | `/manifest.webmanifest` | Web app manifest, fetched without credentials. Contains only the app name, colours and icon paths. |
 | `/icons/` | PNG and SVG icons from `static/icons/`: one file name per path (`/icons/<name>`), no sub-folders. |
 | `/service-worker.js` | Browsers fetch the worker script without cookies when installing and updating it. The script contains no data. What it stores on the device, including pages behind the login, is ruled by ADR 0010. |
@@ -33,7 +34,7 @@ Anything added to this list later needs a new ADR or an amendment to this one.
 
 ### Static files bypass the guard
 
-adapter-node serves `static/` and `/_app/` (the built client) before SvelteKit's `handle` runs, so the guard never sees those requests. Consequence: **`static/` may only hold public files**. Today that is `static/icons/` and nothing else (a test pins it). Never put a file with personal data, an export or a backup under `static/`.
+adapter-node serves `static/` and `/_app/` (the built client) before SvelteKit's `handle` runs, so the guard never sees those requests. Consequence: **`static/` may only hold public files**. Today that is `static/icons/` and `static/robots.txt` and nothing else (a test pins it). Never put a file with personal data, an export or a backup under `static/`.
 
 ## Consequences
 

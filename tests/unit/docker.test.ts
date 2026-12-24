@@ -146,6 +146,15 @@ describe('Dockerfile runtime contract', () => {
 		expect(compose).toMatch(/dockerfile:\s*Dockerfile\b/);
 	});
 
+	it('starts Caddy only after the app is healthy, probing quickly while it starts', () => {
+		const compose = readText('deploy/docker-compose.yml');
+		expect(compose).toMatch(
+			/caddy:[\s\S]*?depends_on:\s*\n\s*app:\s*\n\s*condition:\s*service_healthy/
+		);
+		expect(compose).toMatch(/start_period:\s*30s/);
+		expect(compose).toMatch(/start_interval:\s*2s/);
+	});
+
 	it('reads the client address from X-Forwarded-For behind Caddy (login rate limiting)', () => {
 		const compose = readText('deploy/docker-compose.yml');
 		expect(compose).toMatch(/ADDRESS_HEADER:\s*X-Forwarded-For/);

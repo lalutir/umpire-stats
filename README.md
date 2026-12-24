@@ -29,6 +29,7 @@ CLAUDE.md                 rules and context for Claude Code (kept short)
 README.md                 this file
 src/                      SvelteKit app (routes, lib, service worker, hooks)
 static/icons/             PWA icons (icon.svg is the source, PNGs are generated)
+static/robots.txt         disallows all crawlers
 tests/                    unit, integration and e2e (Playwright) tests
 drizzle/                  SQL migrations (committed)
 Dockerfile                production image (multi-stage, non-root, port 3000)
@@ -44,6 +45,7 @@ docs/
   decisions/              architecture decision records
 deploy/
   docker-compose.yml      app + caddy + litestream
+  docker-compose.smoke.yml  override for `npm run smoke` (local only)
   Caddyfile
   litestream.yml
   backup.sh               local dated SQLite snapshots (never pruned)
@@ -53,6 +55,7 @@ import/private/           your Excel and RefAssist exports (gitignored)
 data/                     SQLite database in development (gitignored)
 .claude/settings.json     enables the Workflow tool, protects secrets
 .github/workflows/ci.yml  runs checks once the app exists
+.github/workflows/image.yml  builds the image and smoke-tests the stack (no deploy)
 ```
 
 ## Getting started

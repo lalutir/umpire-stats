@@ -1,0 +1,24 @@
+name: Image
+
+# Builds the production image and smoke-tests the compose stack (scripts/smoke.mjs). It deploys
+# nothing, publishes nothing and needs no secret values. The other checks are in ci.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker compose version
+      # Node built-ins only: no npm ci needed.
+      - run: npm run smoke

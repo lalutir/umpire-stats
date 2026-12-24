@@ -38,6 +38,7 @@ describe('open paths', () => {
 		['GET', '/healthz'],
 		['HEAD', '/healthz'],
 		['POST', '/healthz'],
+		['GET', '/robots.txt'],
 		['GET', '/manifest.webmanifest'],
 		['GET', '/icons/pwa-192x192.png'],
 		['GET', '/service-worker.js'],

@@ -75,6 +75,7 @@ describe('ADR 0004 (public routes)', () => {
 		expect(adr).toMatch(/^Status: accepted/m);
 		for (const path of [
 			'/healthz',
+			'/robots.txt',
 			'/manifest.webmanifest',
 			'/icons/',
 			'/service-worker.js',
