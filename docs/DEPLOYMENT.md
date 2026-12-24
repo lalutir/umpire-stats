@@ -84,8 +84,17 @@ Check before starting the stack that `nslookup knhb-statistieken.lalutir.com` pr
 
 ## 6. Get the code
 
+The repository is private, so give the server a read-only deploy key. On the server:
+
 ```bash
-git clone https://github.com/lalutir/umpire-stats.git knhb-statistieken   # private repo: use a read-only deploy key
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""
+cat ~/.ssh/id_ed25519.pub
+```
+
+Add the printed line on GitHub under the repository's **Settings > Deploy keys** and leave **Allow write access** off. Then clone over SSH:
+
+```bash
+git clone git@github.com:lalutir/umpire-stats.git knhb-statistieken
 cd knhb-statistieken
 ```
 
@@ -206,6 +215,7 @@ git pull
 docker compose build --pull          # newest patch of the pinned Node image
 docker compose pull caddy            # newest patch of the pinned Caddy minor
 docker compose up -d
+docker compose up -d --force-recreate caddy   # picks up a changed Caddyfile
 docker compose logs --tail 50 app
 docker image prune -f
 ```

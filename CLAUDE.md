@@ -7,7 +7,7 @@ Read `README.md` for the overview and `docs/` for detail before changing anythin
 
 ## Non-negotiable rules
 
-1. **Data is kept forever.** Never hard-delete user data. "Delete" means set `deleted_at`. Changes to a match write a row to `match_revision` (full JSON snapshot). Migrations must never drop or rewrite data destructively: add columns/tables, backfill, and only remove things in a later, separately reviewed migration with a data-preserving export first. No retention jobs, no TTLs, no cache-as-source-of-truth.
+1. **Data is kept forever.** Never hard-delete user data. "Delete" means set `deleted_at`. Changes to a match write a row to `match_revision` (full JSON snapshot). Migrations must never drop or rewrite data destructively: add columns/tables, backfill, and only remove things in a later, separately reviewed migration with a data-preserving export first. No retention jobs, no TTLs, no cache-as-source-of-truth. The one exception is backup snapshot files, which are rotated (ADR 0011); this never removes anything from the database.
 2. **Everything is behind login.** No public pages except the login page, the PWA manifest/icons and the service worker. Every API route and page load checks the session. New routes are protected by default; opting out needs an ADR.
 3. **No secrets in git.** Config comes from environment variables (`.env.example` lists them). Never read, print or commit `.env`, `deploy/certs/`, `data/`, or `import/private/`.
 4. **Import is idempotent.** Re-running an import must never create duplicates. Every imported row carries `source` and `external_id` (or a stable hash) and goes through `import_run`/`import_row` (see `docs/IMPORT.md`).
