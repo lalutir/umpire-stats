@@ -24,6 +24,7 @@ Keep current as the app grows (the `/implement` run log below is not a substitut
 - Install: `npm ci` (`.npmrc` skips install scripts, see ADR 0001); once per machine for e2e: `npx playwright install chromium`
 - Dev: `npm run dev`; production build: `npm run build`, then `node build` (adapter-node reads `ORIGIN`, `PORT`, `HOST`; see `.env.example`)
 - Test: `npm test` (unit/integration), `npm run test:e2e` (Playwright, builds and serves the app itself on port 4178)
+- Local production smoke test (needs Docker, not `npm ci`; Caddy with a self-signed certificate on port 8443): `npm run smoke`, see `docs/DEPLOYMENT.md`; CI runs it in `.github/workflows/image.yml`
 - Lint/format/typecheck: `npm run lint` (Prettier check + ESLint), `npm run format`, `npm run check`
 - DB: `npm run db:generate`, `npm run db:migrate` (read `DATABASE_PATH` from the shell, default `./data/app.db`; Vite dev does not load `.env` into the process environment)
 - Custom SQL migration (triggers and the like): `npm run db:generate -- --custom --name=<name>`. SQL with `DROP TABLE`, `DROP COLUMN` or `DELETE FROM` needs a `-- allow-destructive: <reason>` comment (checked by a test); a rebuild of a referenced table must be applied through `migrateDatabase()`, see ADR 0005
@@ -1269,3 +1270,110 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/offline-pwa-outbox` (gitignored). Base commit: `c1c56607cd44988c48f195ab4c726db76d6b8608`.
 <!-- implement:run:offline-pwa-outbox:end -->
+<!-- implement:run:make-repo-deployable:start -->
+### Make the repo deployable: local production smoke test, robots.txt and image CI (make-repo-deployable)
+
+2026-12-24, branch `implement/make-repo-deployable`, base branch `main`, base commit `4268be0fcc813fef9d88a5112048a328234c4a8b`.
+
+### Request
+
+> Make the repo deployable following docs/DEPLOYMENT.md and the files in deploy/: verify the Dockerfile and deploy/docker-compose.yml work together (read-only root filesystem, non-root user, /data volume, healthcheck on /healthz), a one-command local production smoke test (docker compose up with a self-signed certificate in place of the Cloudflare origin certificate), make the Caddyfile and docker-compose.yml consistent with the app's real paths and ports, ensure there is exactly one Content-Security-Policy source, add robots.txt disallowing everything, and add a GitHub Actions workflow that builds the image on every push to main and runs the checks (do not deploy from CI yet). Update docs/DEPLOYMENT.md with anything that turned out different. Do not put secrets anywhere.
+
+### What was built
+
+`npm run smoke` builds the image, starts `app` and `caddy` behind a throwaway self-signed certificate, checks the running stack and tears it down. `/robots.txt` is public and disallows everything, Caddy waits for a healthy app, and `.github/workflows/image.yml` runs the smoke test on pull requests and pushes to `main`. **The stack has never run:** this machine has no Docker.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.7): a smoke script plus compose override over the production stack, smallest change to production behaviour.
+- "Test the production files as they are" (compose overlay plus Node script), rejected: scored lower.
+- "Robust" isolated harness with extra hardening, rejected: more surface than the task needs.
+
+### How it works
+
+Start at `scripts/smoke.mjs`, then `docs/DEPLOYMENT.md` section 7.
+
+- The script probes for Docker, makes a certificate in an Alpine container and runs compose as project `knhb-smoke` with an empty env file and a random `APP_SECRET`.
+- `deploy/docker-compose.smoke.yml` moves Caddy to `127.0.0.1:8443` and replaces the certificate mount.
+- Checks: healthy non-root app, read-only root, `/data/app.db`, HTTPS paths through Caddy, one CSP header, two failed logins with distinct IP hashes, data surviving a container recreate, `deploy/backup.sh` (skipped on Windows).
+- The CSP stays in `svelte.config.js`; the Dockerfile, Caddyfile and `ci.yml` are unchanged.
+- The healthcheck gains `start_period` and `start_interval` (Docker Engine 25+).
+
+### Files
+
+From git, before this entry: 16 tracked files changed (77 insertions, 9 deletions) and 7 untracked, excluding the ignored `.claude/runs/`. Only the two script mode changes are staged; nothing is committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `scripts/smoke.mjs`, `deploy/docker-compose.smoke.yml` | new | smoke test |
+| `.github/workflows/image.yml` | new | image build and smoke run, no deploy |
+| `static/robots.txt`, `src/lib/server/auth/guard.ts` | new, modified | public crawler block |
+| `deploy/docker-compose.yml` | modified | healthcheck timing, Caddy waits for healthy app |
+| `deploy/{deploy,backup}.sh` | mode 100755 | executable in git (staged) |
+| `package.json` | modified | `smoke` script |
+| `docs/{DEPLOYMENT,ARCHITECTURE}.md`, `docs/decisions/0004-public-routes.md`, `README.md`, `CLAUDE.md` | modified | smoke test, recovery command, public path, one Commands line |
+| `tests/unit/smoke.test.ts`, `tests/integration/smoke-run.test.ts`, `tests/helpers/fake-docker.mjs` | new | static guards and script behaviour with a fake docker |
+| `tests/unit/{docker,docs,guard,project-layout}.test.ts`, `tests/integration/handle.test.ts`, `tests/e2e/smoke.spec.ts` | modified | updated pins |
+
+### How to run and test
+
+Test stage (Windows, Node 22.23.1):
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 1308 files, 0 errors, 0 warnings |
+| `npx vitest run --maxWorkers=2` | exit 0, 130 files, 2438 tests passed |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 64 passed |
+| `npm audit --omit=dev --audit-level=high` | exit 0, 0 vulnerabilities |
+| `npm run db:generate` | exit 0, no schema changes |
+| `npm run smoke` | **exit 1**: Docker not available, no stack check ran |
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| Backend | engineering-skills:senior-backend | no | No defect; no change |
+| DevOps | engineering-skills:senior-devops | no | No change; `better-sqlite3` ships a linux-x64 prebuild, loading it on bookworm is unproven |
+| Security | security-review | no (inline, no sub-tasks, no independent false-positive filter) | No HIGH or MEDIUM finding; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | One test assertion simplified |
+
+### Verification
+
+- Verified: lint, check, full suite, build, e2e, audit, schema sync; `/robots.txt` (unit, integration, e2e); smoke script behaviour with a fake docker; static guards for compose, Caddyfile, CSP, workflow and script modes.
+- Test confidence: **medium** (ledger).
+- NOT verified: image build, compose, Caddy, certificate generation, every container check, `deploy/backup.sh` (including a WAL database on its read-only mount), signal handling, the Image and CI workflows. A green Image run on the pull request is the first proof.
+- Not covered by the smoke test at all: a successful login, `user:create`, Litestream to Spaces, the Cloudflare certificate and traffic.
+
+### Review
+
+Round 1 (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 9 findings, none confirmed as blocking; no fix round. All remain open.
+
+- Minor: container behaviour unproven; deploy-file guards sit in the smoke-script test; the teardown-failure test cannot detect a lost exit code.
+- Nits: the doc omits re-running `up` after an unhealthy app; teardown can overlap an interrupted `up` (listed twice); the script header overstates the cleanup; the "try it first" advice follows the deploy commands; the main-module guard can do nothing through a symlink or junction.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- One command asserts and tears down. The ledger mentions a `--keep` flag as a default; the smoke header and docs describe no such option.
+- Docker behaviour is proved in GitHub Actions on the pull request.
+- The image workflow also runs on pull requests; the other checks stay in `ci.yml`.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although `npm run smoke` exited non-zero.
+- `.env*` files are denied to the agents; `.env.example` was not checked.
+- Ledger and git differ: the build file list omits `smoke-run.test.ts` and `fake-docker.mjs` (added at the test stage); the environment note names branch `worktree-make-repo-deployable`, git shows `implement/make-repo-deployable`. Git is trusted.
+- The invocation contains `--gate-plan` while `flags.gate_plan` is false; whether a plan gate ran is not established here.
+
+### Reproduce
+
+```
+/implement --gate-plan Make the repo deployable following docs/DEPLOYMENT.md and the files in deploy/: verify the Dockerfile and deploy/docker-compose.yml work together (read-only root filesystem, non-root user, /data volume, healthcheck on /healthz), a one-command local production smoke test (docker compose up with a self-signed certificate in place of the Cloudflare origin certificate), make the Caddyfile and docker-compose.yml consistent with the app's real paths and ports, ensure there is exactly one Content-Security-Policy source, add robots.txt disallowing everything, and add a GitHub Actions workflow that builds the image on every push to main and runs the checks (do not deploy from CI yet). Update docs/DEPLOYMENT.md with anything that turned out different. Do not put secrets anywhere.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/make-repo-deployable` (gitignored). Base commit: `4268be0fcc813fef9d88a5112048a328234c4a8b`.
+<!-- implement:run:make-repo-deployable:end -->

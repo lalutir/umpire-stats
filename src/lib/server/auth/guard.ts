@@ -24,6 +24,7 @@ export interface PublicPath {
 
 export const PUBLIC_PATHS: readonly PublicPath[] = [
 	{ path: '/healthz', kind: 'open' },
+	{ path: '/robots.txt', kind: 'open' },
 	{ path: '/manifest.webmanifest', kind: 'open' },
 	{ path: '/icons/', kind: 'open' },
 	{ path: '/service-worker.js', kind: 'open' },
@@ -42,6 +43,7 @@ const APP_ASSET = /^\/_app\/[\w./-]+$/;
 export function classify(pathname: string, method: string): RouteClass {
 	switch (pathname) {
 		case '/healthz':
+		case '/robots.txt':
 		case '/manifest.webmanifest':
 		case '/service-worker.js':
 			return 'open';

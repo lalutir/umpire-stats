@@ -38,12 +38,17 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      # Probe every 2 s while starting, so Caddy (which waits for a healthy app) is not held for a
+      # whole interval. start_interval needs Docker Engine 25 or newer.
+      start_period: 30s
+      start_interval: 2s
 
   caddy:
     image: caddy:2
     restart: unless-stopped
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     ports:
       - "443:443"
       - "443:443/udp"

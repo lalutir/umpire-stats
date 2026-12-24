@@ -54,6 +54,8 @@ cp deploy/.env.example deploy/.env && chmod 600 deploy/.env   # fill in the valu
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 docker compose -f deploy/docker-compose.yml exec app node build/scripts/create-user.js you@example.com
 ```
+Try the stack on your own machine first with `npm run smoke` (section 7). The droplet needs Docker Engine 25 or newer (`start_interval` of the healthcheck), which the official apt repository provides. `deploy.sh` and `backup.sh` are executable in git.
+
 `exec` allocates a terminal by default, which the command needs: it asks for the password twice with echo off and refuses to run without a TTY (do not add `-T`, and never pass the password as an argument or variable). It applies pending migrations first, so it also works before the app has ever started. Without Docker, from a checkout: `npm run user:create -- you@example.com`.
 
 Then open the site **right away**, log in, set up the authenticator on the page that follows and store the recovery codes in a password manager (they are shown once). Until the first login finishes, the account has a password but no TOTP; see ADR 0003 (first-use window).
@@ -71,17 +73,42 @@ The app refuses to start in production without an `APP_SECRET` of at least 32 ch
 - Too many failed attempts (your own typos): wait. One lock is at most 15 minutes and ends by itself.
 - Locked again right after it ends, over and over: someone who knows your login email is guessing, and the first guess after every lock renews it (one wrong password per second from anywhere keeps you out for as long as they continue; it ends by itself 15 minutes after their last guess, and it is not a way into the account). Options, in order: block or challenge the source in Cloudflare (a WAF custom rule or a rate limiting rule on the path `/login`; see step 1.4, it does not help against a source that rotates addresses), or log in under a different email: the attempt counter belongs to the email text and `audit_log` is append-only, so soft-deleting the user and running `user:create` again with the **same** email does not clear it. With a different email (it is only a login name, the app never sends mail) the counter starts at zero; this means re-enrolling the authenticator, as in the last bullet.
 - Lost the authenticator: each recovery code logs you in once (type it in the code field). There is no way yet to enrol a new authenticator on an existing account, and regenerating recovery codes needs a current authenticator code, so use the recovery codes to get in and, before they run out, re-create the account as below.
-- Lost the authenticator and the recovery codes, or lost `APP_SECRET`: nothing is deleted. On the server, soft-delete the user (`UPDATE user SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE email = 'you@example.com'` in `sqlite3 /data/app.db`), then run the create-user command again and enrol again (with a different email address if the account is locked out, see the second bullet). The match data is untouched.
+- Lost the authenticator and the recovery codes, or lost `APP_SECRET`: nothing is deleted. On the server, soft-delete the user with the command below (the app image has no `sqlite3`, so a throwaway Alpine container opens the data volume), then run the create-user command again and enrol again (with a different email address if the account is locked out, see the second bullet). The match data is untouched.
+
+  ```bash
+  docker run --rm -it -v knhb-statistieken_appdata:/data alpine:3 sh -c \
+    "apk add --no-cache sqlite >/dev/null && sqlite3 /data/app.db \"UPDATE user SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE email = 'you@example.com'\""
+  ```
 
 ## 5. Updating
 
 `./deploy/deploy.sh` (fast-forward to `origin/main`, snapshot, rebuild, restart). Automating this from GitHub Actions over SSH is a later prompt; keep deploys manual until the app is stable.
 
-The new container applies pending database migrations when it starts, after the snapshot that `deploy.sh` just took. If one fails, or `APP_SECRET` is missing, short or still `change-me`, the app does not start (it keeps restarting; Caddy answers 502): read `docker compose -f deploy/docker-compose.yml logs app` and fix the cause. To go back to the previous version, check it out and run `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build` yourself (`deploy.sh` would fast-forward to `origin/main` again). The pending migrations run in one transaction, so one that fails in SQL leaves the data as it was; restore the snapshot only if the data looks wrong (see the restore drill above).
+The new container applies pending database migrations when it starts, after the snapshot that `deploy.sh` just took. If one fails, or `APP_SECRET` is missing, short or still `change-me`, the app does not start (it keeps restarting). Caddy waits for a healthy app before it starts, so on a first deploy, or whenever Compose recreates Caddy, nothing listens on 443 (Cloudflare shows a 52x error); a Caddy that is already running answers 502. Read `docker compose -f deploy/docker-compose.yml logs app` and fix the cause. To go back to the previous version, check it out and run `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build` yourself (`deploy.sh` would fast-forward to `origin/main` again). The pending migrations run in one transaction, so one that fails in SQL leaves the data as it was; restore the snapshot only if the data looks wrong (see the restore drill above).
 
 ## 6. Monitoring (light)
 
-`/healthz` endpoint (no auth, returns only `ok`), UptimeRobot or Cloudflare health check on it, and a monthly look at disk usage. Litestream logs show replication lag: `docker compose logs litestream`.
+`/healthz` endpoint (no auth, returns only `ok`; `/robots.txt` is also public and disallows all crawlers), UptimeRobot or Cloudflare health check on it, and a monthly look at disk usage. Litestream logs show replication lag: `docker compose logs litestream`.
+
+## 7. Local smoke test
+
+```bash
+npm run smoke
+```
+
+Builds the production image, starts `app` and `caddy` from `deploy/docker-compose.yml` (with `deploy/docker-compose.smoke.yml` on top) behind a throwaway self-signed certificate on `https://127.0.0.1:8443`, checks the running stack, tears it down and exits non-zero on any failure. It checks that:
+
+- the app container becomes healthy, does not run as root, has a read-only root filesystem and keeps its database at `/data/app.db`;
+- through Caddy, `/healthz` is `ok`, `/login` has HSTS and exactly one `Content-Security-Policy`, `/` without a session redirects to `/login`, and the manifest, service worker and `robots.txt` are served;
+- two failed logins (made-up address) are refused and logged in `audit_log` with two different client address hashes, so the origin check and the header chain behind Caddy work;
+- the database survives recreating the app container;
+- `deploy/backup.sh` writes a snapshot (skipped on Windows).
+
+Needs Docker Engine 25 or newer, Docker Compose 2.24.4 or newer, network access (base images, Alpine packages) and a free port 8443. It needs no secrets and no `npm ci`. It uses its own compose project (`knhb-smoke`) and temporary certificate folder, so it leaves the real volumes and `deploy/certs/` alone. After a hard kill: `docker compose -p knhb-smoke down -v`.
+
+Not covered: logging in (no browser and no account), the create-user command, Litestream replication to Spaces, the Cloudflare origin certificate and real Cloudflare traffic.
+
+The GitHub Actions workflow `.github/workflows/image.yml` runs it on every pull request and every push to `main`. It deploys and publishes nothing.
 
 ## Restore drill log
 

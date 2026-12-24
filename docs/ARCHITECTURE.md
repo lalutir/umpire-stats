@@ -66,7 +66,9 @@ src/
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs (outbox)
   hooks.server.ts    init (config, migrations) and the default-deny handle
-static/              icons (generated from static/icons/icon.svg); the manifest source is src/lib/pwa/manifest.ts
+static/              icons (generated from static/icons/icon.svg) and robots.txt; the manifest source is src/lib/pwa/manifest.ts
+scripts/             create-user, build-cli, check-pdfs and smoke.mjs (`npm run smoke`, see DEPLOYMENT.md)
+deploy/              compose stack, Caddyfile, backups; .github/workflows/image.yml builds and smoke-tests it
 tests/               unit, integration, e2e
 ```
 
@@ -76,7 +78,7 @@ Reading: the service worker stores the app files and a few recently viewed pages
 
 ## Cross-cutting rules
 
-- Auth check in `hooks.server.ts` for every request, default-deny; exact allow-list for `/login`, `/logout` (POST), `/healthz`, manifest, icons, service worker and the built assets (see `docs/decisions/0004-public-routes.md`). A route-enumeration test fails when a new route is neither allow-listed nor rejected.
+- Auth check in `hooks.server.ts` for every request, default-deny; exact allow-list for `/login`, `/logout` (POST), `/healthz`, `/robots.txt`, manifest, icons, service worker and the built assets (see `docs/decisions/0004-public-routes.md`). A route-enumeration test fails when a new route is neither allow-listed nor rejected.
 - All input validated with a schema (zod) at the boundary; output encoded by the framework; the strict CSP is set by the app (`kit.csp`, nonce mode), not by Caddy.
 - Pending migrations are applied once when the server starts (the `init` hook, and the owner CLI); a failing migration stops the server.
 - Time: store UTC instants plus the Europe/Amsterdam local date; display in Amsterdam time.

@@ -117,6 +117,10 @@ describe('folder layout', () => {
 		'src/lib/server/db/merge.ts',
 		'scripts/create-user.ts',
 		'scripts/build-cli.mjs',
+		'scripts/smoke.mjs',
+		'deploy/docker-compose.smoke.yml',
+		'.github/workflows/image.yml',
+		'static/robots.txt',
 		'static/icons/icon.svg'
 	])('has the file %s', (path) => {
 		expect(exists(path), path).toBe(true);

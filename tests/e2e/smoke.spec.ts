@@ -56,6 +56,12 @@ test.describe('health check', () => {
 	});
 });
 
+test('/robots.txt is public and disallows everything', async ({ request }) => {
+	const response = await request.get('/robots.txt');
+	expect(response.status()).toBe(200);
+	expect((await response.text()).split('\n')).toEqual(['User-agent: *', 'Disallow: /', '']);
+});
+
 // The app pages sit behind the login (docs/decisions/0004-public-routes.md): log in first.
 test.describe('home page', () => {
 	test.beforeEach(async ({ page }) => {

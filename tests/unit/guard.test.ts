@@ -27,6 +27,7 @@ describe('the allow-list equals the table in ADR 0004', () => {
 		expect(PUBLIC_PATHS.map((entry) => entry.path)).toEqual(adrPaths());
 		expect(adrPaths()).toEqual([
 			'/healthz',
+			'/robots.txt',
 			'/manifest.webmanifest',
 			'/icons/',
 			'/service-worker.js',
@@ -46,6 +47,7 @@ describe('the allow-list equals the table in ADR 0004', () => {
 	it('has an entry in classify() for every path of the table', () => {
 		const sample: Record<string, [string, string]> = {
 			'/healthz': ['/healthz', 'GET'],
+			'/robots.txt': ['/robots.txt', 'GET'],
 			'/manifest.webmanifest': ['/manifest.webmanifest', 'GET'],
 			'/icons/': ['/icons/pwa-192x192.png', 'GET'],
 			'/service-worker.js': ['/service-worker.js', 'GET'],
@@ -59,9 +61,9 @@ describe('the allow-list equals the table in ADR 0004', () => {
 		}
 	});
 
-	it('keeps static/ to public files only: the icons folder and nothing else', () => {
+	it('keeps static/ to public files only: the icons folder and robots.txt', () => {
 		// adapter-node serves static/ before the guard runs, so a stray file would be public
-		expect(readdirSync(resolve(root, 'static')).sort()).toEqual(['icons']);
+		expect(readdirSync(resolve(root, 'static')).sort()).toEqual(['icons', 'robots.txt']);
 	});
 });
 
@@ -70,6 +72,7 @@ describe('classify', () => {
 		['/healthz', 'GET', 'open'],
 		['/healthz', 'HEAD', 'open'],
 		['/healthz', 'POST', 'open'],
+		['/robots.txt', 'GET', 'open'],
 		['/manifest.webmanifest', 'GET', 'open'],
 		['/service-worker.js', 'GET', 'open'],
 		['/icons/icon.svg', 'GET', 'open'],
@@ -98,6 +101,8 @@ describe('classify', () => {
 		'/healthz/extra',
 		'/healthzz',
 		'/HEALTHZ',
+		'/robots.txt/',
+		'/Robots.txt',
 		'/manifest.webmanifest/',
 		'/manifest.webmanifest.map',
 		'/Manifest.webmanifest',
