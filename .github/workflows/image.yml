@@ -10,15 +10,45 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run that is still going for it. Pushes to main are
+# never cancelled, so every merge commit keeps its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Pinned by digest; Dependabot does not update this one, bump it with the version comment.
+      - name: Lint workflows (actionlint)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color # actionlint 1.7.12
       - run: docker compose version
+      # Throw-away values. Both variables are required: an empty one must fail.
+      - name: Validate docker-compose.yml
+        env:
+          DOMAIN: ci.example.test
+          APP_SECRET: ci-only-app-secret-0123456789-abcdefghijklmnop
+        run: |
+          docker compose config --quiet
+          for name in DOMAIN APP_SECRET; do
+            if env "$name=" docker compose config --quiet; then
+              echo "::error::docker compose config accepts an empty $name"
+              exit 1
+            fi
+          done
+      # Validation only: Caddy is not started, so no port is opened and no certificate is requested.
+      - name: Validate the Caddyfile (with the Caddy image from docker-compose.yml)
+        run: |
+          image="$(sed -n 's/^ *image: *\(caddy:[^ ]*\).*/\1/p' docker-compose.yml)"
+          test -n "$image"
+          docker run --rm -e DOMAIN=ci.example.test -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       # Node built-ins only: no npm ci needed.
       - run: npm run smoke

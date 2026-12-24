@@ -62,21 +62,13 @@ describe('npm run smoke', () => {
 		expect(run.leftovers).toEqual([]);
 	});
 
-	it('exits 1 without touching a stack when the certificate cannot be made', () => {
-		const run = smoke('alpine:3');
-		expect(run.status).toBe(1);
-		expect(run.stderr).toContain('Smoke test FAILED');
-		expect(composeCommands(run.calls)).toEqual([]);
-		expect(run.leftovers).toEqual([]);
-	});
-
 	it('exits 1, shows the logs and tears the stack down when it does not come up', () => {
 		const run = smoke('up');
 		expect(run.status).toBe(1);
 		expect(run.stderr).toContain('Smoke test FAILED');
 		expect(composeCommands(run.calls)).toEqual([
 			'down -v --remove-orphans',
-			'up -d --wait --wait-timeout 180 --build app caddy',
+			'up -d --wait --wait-timeout 180 --build',
 			'ps -a',
 			'logs --no-color',
 			'down -v --remove-orphans'

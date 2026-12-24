@@ -1,6 +1,6 @@
 # 0002. SQLite as the only database, and "data kept forever"
 
-Status: accepted
+Status: accepted; the backup part (Litestream, never-pruned snapshots) is superseded by ADR 0011
 
 ## Context
 

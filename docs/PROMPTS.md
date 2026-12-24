@@ -122,12 +122,12 @@ Then, depending on the route you choose:
 /implement --gate-plan Make the repo deployable following docs/DEPLOYMENT.md and the files in deploy/: verify the Dockerfile and deploy/docker-compose.yml work together (read-only root filesystem, non-root user, /data volume, healthcheck on /healthz), a one-command local production smoke test (docker compose up with a self-signed certificate in place of the Cloudflare origin certificate), make the Caddyfile and docker-compose.yml consistent with the app's real paths and ports, ensure there is exactly one Content-Security-Policy source, add robots.txt disallowing everything, and add a GitHub Actions workflow that builds the image on every push to main and runs the checks (do not deploy from CI yet). Update docs/DEPLOYMENT.md with anything that turned out different. Do not put secrets anywhere.
 ```
 
-Then follow `docs/DEPLOYMENT.md` yourself (Cloudflare record + Origin cert, droplet, Cloud Firewall, Spaces bucket, `deploy/.env`, `deploy.sh`).
+Then follow `docs/DEPLOYMENT.md` yourself (droplet, DNS only record, `.env`, `docker compose up -d --build`). The prompt above is history: the deploy files have since moved to the repo root (ADR 0011).
 
 ## 12. Backups, export and the restore drill
 
 ```
-/implement Add the "data lives forever" safety net inside the app: a full export page that streams a ZIP with one CSV per table (including soft-deleted rows, revisions and import rows) plus one JSON file with everything and a manifest with row counts and a SHA-256 per file, an audit_log entry for every export, a health indicator in settings that shows the date of the last successful Litestream replication and the last local snapshot (read from files/metrics, never from the network), and a script "npm run restore:verify -- <backup.db>" that opens a backup read-only, runs PRAGMA integrity_check and compares row counts with the live database. Document the restore drill result format in docs/DEPLOYMENT.md.
+/implement Add the "data lives forever" safety net inside the app: a full export page that streams a ZIP with one CSV per table (including soft-deleted rows, revisions and import rows) plus one JSON file with everything and a manifest with row counts and a SHA-256 per file, an audit_log entry for every export, a health indicator in settings that shows the date of the last local snapshot (read from files/metrics, never from the network), and a script "npm run restore:verify -- <backup.db>" that opens a backup read-only, runs PRAGMA integrity_check and compares row counts with the live database. Document the restore drill result format in docs/DEPLOYMENT.md.
 ```
 
 Then actually run the restore drill and write the date in `docs/DEPLOYMENT.md`.
@@ -135,7 +135,7 @@ Then actually run the restore drill and write the date in `docs/DEPLOYMENT.md`.
 ## 13. Hardening and review pass
 
 ```
-/implement --specialists=security,ui-ux,devops Review the whole application against docs/SECURITY.md and its hardening checklist. Fix what is wrong and add a test for each fix: headers and CSP, cookie flags, route enumeration, rate limits behind the Cloudflare/Caddy header chain, dependency audit, Docker image (user, capabilities, read-only filesystem), error pages that leak nothing, noindex everywhere, and Dutch copy and accessibility of the login, TOTP and main match flows. Report anything that cannot be verified without the real server instead of claiming it is fine.
+/implement --specialists=security,ui-ux,devops Review the whole application against docs/SECURITY.md and its hardening checklist. Fix what is wrong and add a test for each fix: headers and CSP, cookie flags, route enumeration, rate limits behind Caddy, dependency audit, Docker image (user, capabilities, read-only filesystem), error pages that leak nothing, noindex everywhere, and Dutch copy and accessibility of the login, TOTP and main match flows. Report anything that cannot be verified without the real server instead of claiming it is fine.
 ```
 
 ## 14. Ideas for later (each is one `/implement`)

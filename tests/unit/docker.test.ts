@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Static guard for the production image. Docker is not part of the test run, so this checks the
-// Dockerfile text against the runtime contract in deploy/docker-compose.yml. The behavioural
+// Dockerfile text against the runtime contract in docker-compose.yml. The behavioural
 // proof is `docker build` and a container smoke test (see the PR description).
 const root = resolve(import.meta.dirname, '../..');
 const readText = (file: string) => readFileSync(resolve(root, file), 'utf8');
@@ -51,8 +51,14 @@ describe('Dockerfile structure', () => {
 		const froms = of('FROM');
 		expect(froms.length).toBeGreaterThanOrEqual(3);
 		for (const from of froms) {
-			expect(from.args).toMatch(/^node:22-bookworm-slim\b/);
+			expect(from.args).toMatch(/^node:\$\{NODE_VERSION\}-bookworm-slim\b/);
 		}
+	});
+
+	it('pins Node to a minor of 22, the same as .nvmrc', () => {
+		const pinned = readText('Dockerfile').match(/^ARG NODE_VERSION=(\S+)$/m)?.[1];
+		expect(pinned).toMatch(/^22\.\d+$/);
+		expect(readText('.nvmrc').trim()).toBe(pinned);
 	});
 
 	it('ends in a runtime stage', () => {
@@ -136,38 +142,64 @@ describe('Dockerfile runtime contract', () => {
 		expect(readText('Dockerfile')).not.toMatch(/npm (run )?start/);
 	});
 
-	it('matches deploy/docker-compose.yml (port, database path, data volume, read-only root)', () => {
-		const compose = readText('deploy/docker-compose.yml');
-		expect(compose).toMatch(/DATABASE_PATH:\s*\/data\/app\.db/);
-		expect(compose).toMatch(/-\s*appdata:\/data\b/);
-		expect(compose).toMatch(/expose:\s*\n\s*-\s*"3000"/);
-		expect(compose).toMatch(/http:\/\/127\.0\.0\.1:3000\/healthz/);
-		expect(compose).toMatch(/read_only:\s*true/);
-		expect(compose).toMatch(/dockerfile:\s*Dockerfile\b/);
+	const compose = readText('docker-compose.yml');
+	const service = (name: string) =>
+		compose.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  \\w|^\\w)`, 'm'))?.[1] ?? '';
+
+	it('matches docker-compose.yml (port, database path, data volume, read-only root)', () => {
+		const app = service('app');
+		expect(app).toMatch(/DATABASE_PATH:\s*\/data\/app\.db/);
+		expect(app).toMatch(/-\s*appdata:\/data\b/);
+		expect(app).toMatch(/expose:\s*\n\s*-\s*['"]3000['"]/);
+		expect(app).toMatch(/http:\/\/127\.0\.0\.1:3000\/healthz/);
+		expect(app).toMatch(/read_only:\s*true/);
+		expect(app).toMatch(/context: \.\n/);
+		// only Caddy is reachable from outside
+		expect(app).not.toMatch(/ports:/);
+		expect(service('caddy')).toMatch(
+			/- ['"]80:80['"]\n\s*- ['"]443:443['"]\n\s*- ['"]443:443\/udp['"]/
+		);
+		expect(compose).not.toMatch(/litestream|SPACES_|^\s*env_file:/m);
+	});
+
+	it('limits the app and rotates the logs of both containers, like the Fiesta stack', () => {
+		expect(service('app')).toMatch(/cap_drop:\s*\n\s*- ALL/);
+		expect(service('app')).toMatch(/mem_limit: 512m/);
+		expect(compose).toMatch(/max-size: ['"]10m['"]\s*\n\s*max-file: ['"]3['"]/);
+		for (const name of ['app', 'caddy']) {
+			expect(service(name), name).toMatch(/logging: \*default-logging/);
+		}
+		expect(service('caddy')).toMatch(/image: caddy:2\.\d+-alpine/);
+	});
+
+	it('needs only DOMAIN and APP_SECRET, and says which is missing', () => {
+		const required = [...compose.matchAll(/\$\{(\w+):\?/g)].map((match) => match[1]);
+		expect([...new Set(required)].sort()).toEqual(['APP_SECRET', 'DOMAIN']);
+		expect(compose).toMatch(/\$\{APP_SECRET:\?set APP_SECRET in \.env\}/);
+		expect(compose).toMatch(/ORIGIN: https:\/\/\$\{DOMAIN:\?set DOMAIN in \.env\}/);
+		// every other variable has a default
+		expect([...compose.matchAll(/\$\{(\w+)\}/g)]).toEqual([]);
 	});
 
 	it('starts Caddy only after the app is healthy, probing quickly while it starts', () => {
-		const compose = readText('deploy/docker-compose.yml');
-		expect(compose).toMatch(
-			/caddy:[\s\S]*?depends_on:\s*\n\s*app:\s*\n\s*condition:\s*service_healthy/
-		);
+		expect(service('caddy')).toMatch(/depends_on:\s*\n\s*app:\s*\n\s*condition:\s*service_healthy/);
 		expect(compose).toMatch(/start_period:\s*30s/);
 		expect(compose).toMatch(/start_interval:\s*2s/);
 	});
 
-	it('reads the client address from X-Forwarded-For behind Caddy (login rate limiting)', () => {
-		const compose = readText('deploy/docker-compose.yml');
-		expect(compose).toMatch(/ADDRESS_HEADER:\s*X-Forwarded-For/);
-		expect(compose).toMatch(/XFF_DEPTH:\s*"1"/);
-		// Caddy replaces the header with the single address Cloudflare reports
-		expect(readText('deploy/Caddyfile')).toMatch(
-			/header_up X-Forwarded-For \{header\.CF-Connecting-IP\}/
-		);
+	it('lets Caddy get the certificate and report the client address itself', () => {
+		const caddyfile = readText('Caddyfile')
+			.split('\n')
+			.filter((line) => !line.trim().startsWith('#'))
+			.join('\n');
+		expect(caddyfile).toMatch(/^\{\$DOMAIN\} \{/m);
+		expect(caddyfile).toMatch(/^\treverse_proxy app:3000$/m);
+		expect(caddyfile).not.toMatch(/\btls\b|auto_https|header_up|CF-Connecting-IP/i);
+		expect(service('app')).toMatch(/ADDRESS_HEADER:\s*X-Forwarded-For/);
+		expect(service('app')).toMatch(/XFF_DEPTH:\s*['"]1['"]/);
 	});
 
-	it('requires APP_SECRET for the app and keeps the container read-only and non-root', () => {
-		const compose = readText('deploy/docker-compose.yml');
-		expect(compose).toMatch(/APP_SECRET:\s*\$\{APP_SECRET:\?/);
+	it('keeps the container non-root', () => {
 		expect(compose).toMatch(/no-new-privileges:true/);
 		expect(compose).not.toMatch(/user:\s*["']?(root|0)\b/);
 	});
@@ -185,7 +217,33 @@ describe('Dockerfile runtime contract', () => {
 			expect(example, name).toMatch(new RegExp(`^#? ?${name}=`, 'm'));
 		}
 		expect(example).toMatch(/BACK IT UP/);
-		expect(readText('deploy/.env.example')).toMatch(/^APP_SECRET=$/m);
+	});
+});
+
+describe('the old deployment', () => {
+	it.each([
+		'deploy/docker-compose.yml',
+		'deploy/docker-compose.smoke.yml',
+		'deploy/Caddyfile',
+		'deploy/litestream.yml',
+		'deploy/backup.sh',
+		'deploy/deploy.sh'
+	])('no longer has %s', (file) => {
+		expect(existsSync(resolve(root, file))).toBe(false);
+	});
+
+	it.each([
+		'docker-compose.yml',
+		'Caddyfile',
+		'Dockerfile',
+		'.github/workflows/ci.yml',
+		'.github/workflows/image.yml',
+		'scripts/smoke.mjs',
+		'scripts/compose.smoke.yml',
+		'docs/DEPLOYMENT.md',
+		'README.md'
+	])('leaves no Litestream or Spaces variable in %s', (file) => {
+		expect(readText(file)).not.toMatch(/LITESTREAM_|SPACES_/);
 	});
 });
 

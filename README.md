@@ -11,7 +11,7 @@ Live at: https://knhb-statistieken.lalutir.com (login required)
 - Log a match in seconds from a phone, even with poor reception in a sports hall.
 - Cover the national competitions as well as the ones already in the Excel sheet.
 - A statistics screen (teams, scorelines, cards, grades, competitions, colleagues and more, see `docs/STATISTICS.md`). Per match, track the grades received (self, partner, umpire coach, home and away team), cards and partner, with statistics per season, national vs international, competition and partner (exact list in `docs/DATA-MODEL.md`).
-- **All data is kept forever**: nothing is hard-deleted, every edit is versioned, backups are continuous and off-site.
+- **All data is kept forever**: nothing is hard-deleted, every edit is versioned, the database is backed up daily (with a copy off the server made by hand).
 - Everything is behind a secure login. There is no public sign-up.
 
 ## Status
@@ -20,7 +20,7 @@ The SvelteKit scaffold has landed: an installable PWA shell (Dutch manifest and 
 
 ## Stack
 
-TypeScript, SvelteKit 2 (Node adapter), SQLite with Drizzle, PWA via vite-pwa, Vitest and Playwright. Served by Caddy in Docker Compose on a DigitalOcean droplet, DNS and proxy by Cloudflare, Litestream replication to DigitalOcean Spaces. Rationale in `docs/decisions/`.
+TypeScript, SvelteKit 2 (Node adapter), SQLite with Drizzle, PWA via vite-pwa, Vitest and Playwright. Served by Caddy in Docker Compose on a DigitalOcean droplet, DNS by Cloudflare (no proxy), daily snapshots written by the app. Rationale in `docs/decisions/`.
 
 ## Repository layout
 
@@ -40,22 +40,17 @@ docs/
   FORMS.md                the RefAssist feedback forms and how they are read
   STATISTICS.md           the statistics screen specification
   IMPORT.md               Excel, feedback-PDF and RefAssist import design (all three are built)
-  DEPLOYMENT.md           droplet, Cloudflare, Caddy, firewall, backups, restore
+  DEPLOYMENT.md           droplet, DNS, start, backups, restore, update, rollback
   PROMPTS.md              starter prompts for Claude Code + /implement
   decisions/              architecture decision records
-deploy/
-  docker-compose.yml      app + caddy + litestream
-  docker-compose.smoke.yml  override for `npm run smoke` (local only)
-  Caddyfile
-  litestream.yml
-  backup.sh               local dated SQLite snapshots (never pruned)
-  deploy.sh               run on the droplet to update
-  certs/                  Cloudflare Origin certificate (gitignored)
+docker-compose.yml        production stack: app + caddy
+Caddyfile                 automatic HTTPS
 import/private/           your Excel and RefAssist exports (gitignored)
 data/                     SQLite database in development (gitignored)
 .claude/settings.json     enables the Workflow tool, protects secrets
 .github/workflows/ci.yml  runs checks once the app exists
-.github/workflows/image.yml  builds the image and smoke-tests the stack (no deploy)
+.github/workflows/image.yml  checks the deploy files and smoke-tests the stack (no deploy)
+.github/dependabot.yml    weekly update pull requests
 ```
 
 ## Getting started
@@ -70,11 +65,11 @@ data/                     SQLite database in development (gitignored)
 3. Put your Excel file in `import/private/` (its layout is already documented in `docs/EXCEL-LAYOUT.md`) (it is gitignored: it contains personal data).
 4. Open `docs/PROMPTS.md` and run the prompts in order.
    To work on the app itself: Node 22, then `npm ci`, `npm run dev`; `npm run check`, `npm run lint` and `npm test` must pass (all commands are in `CLAUDE.md`).
-5. Before the first deploy, follow `docs/DEPLOYMENT.md` (Cloudflare, droplet, firewall, Spaces bucket).
+5. Before the first deploy, follow `docs/DEPLOYMENT.md` (droplet, DNS only, `.env`, `docker compose up -d --build`).
 
 ## Data policy
 
-Data is never deleted: "delete" sets `deleted_at`, edits create revisions, migrations are additive, and the database is replicated continuously to a versioned Spaces bucket plus droplet backups. A full export (CSV and JSON) is always available from the app so the data is never locked in. Details: `docs/DATA-MODEL.md` and `docs/DEPLOYMENT.md`.
+Data is never deleted: "delete" sets `deleted_at`, edits create revisions, migrations are additive, and the app writes a daily snapshot of the database (the newest 14 kept). Copies off the server are made by hand; droplet backups come on top. A full export (CSV and JSON) is always available from the app so the data is never locked in. Details: `docs/DATA-MODEL.md` and `docs/DEPLOYMENT.md`.
 
 ## License
 

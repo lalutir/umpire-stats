@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run that is still going for it. Pushes to main are
+# never cancelled, so every merge commit keeps its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     # Skips cleanly until the app scaffold (package.json) exists.
@@ -15,15 +21,17 @@ jobs:
     # The end-to-end tests start and stop servers and browsers: a hang must not run for hours.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Detect app
         id: detect
         run: |
           if [ -f package.json ]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.detect.outputs.app == 'true'
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - if: steps.detect.outputs.app == 'true'
         run: npm ci
@@ -56,7 +64,8 @@ jobs:
           server=$!
           trap 'kill $server' EXIT
           curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/healthz
-          export CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
+          export CHROME_PATH
           npx --yes lighthouse@13.9.1 http://127.0.0.1:3000/login \
             --only-categories=accessibility --chrome-flags="--headless=new --no-sandbox" \
             --output=json --output-path="$RUNNER_TEMP/lighthouse.json"
