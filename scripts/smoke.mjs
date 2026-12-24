@@ -449,7 +449,7 @@ async function checkRestore(compose, attempt, snapshot) {
 	const restore = ['run', '--rm', '--no-deps', '-T', 'app', 'node', 'build/scripts/backup.js'];
 	const refused = await attempt([...restore, 'restore', snapshot]);
 	assert(
-		refused.code === 1 && /stop the app/.test(refused.stderr),
+		refused.code === 1 && /stop eerst de app/.test(refused.stderr),
 		`restore while the app runs exited with ${refused.code}`
 	);
 	passed('restore is refused while the app runs');
