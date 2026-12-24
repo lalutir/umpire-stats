@@ -13,17 +13,22 @@ Single-user app holding personal data (match history, possibly fees and home-rel
 - Full export (`POST /export/download`, `decisions/0012-full-export.md`): behind the session check, `Content-Disposition: attachment` and `Cache-Control: no-store`, without password hashes, TOTP secrets, session token hashes and recovery-code hashes. The ZIP holds personal data and is not encrypted. The temporary database copy it is built from is removed afterwards and swept at app start.
 - CSRF: SvelteKit's origin check on form posts (left at its default), plus the hook rejects any non-GET request whose `Origin` is not the app's own origin; state-changing JSON requests under `/api` also need `X-Requested-With: fetch`. Logout and session revoke are POST only.
 - Request guard: `hooks.server.ts` is default-deny. Only the paths in `decisions/0004-public-routes.md` are reachable without a session, matched exactly; everything else gets a redirect to `/login` (HTML navigations) or 401. Paths starting with `//` are refused (SvelteKit advisory GHSA-pfhg-q3qv-9q6r).
+- Anonymous bodies: a `POST` to `/login` or `/logout` with more than 16 KiB, or with a chunked body, gets 413 before anything is read (`BODY_SIZE_LIMIT` is 80M for the imports and the app has 512 MB of memory). Every other route refuses a request without a session before reading its body.
+- Errors: refusals are short Dutch plain text. Unexpected errors show the Dutch error page (`+error.svelte`, or `src/error.html` when that cannot render), never a message or stack. The server log gets the status, the route, the error class, a driver code and stack frames (`src/lib/server/errors.ts`): never a message, a cause, the URL or bound query values. A test refuses a raw error object in `console` calls.
 
 ## Transport and edge
 
 - Caddy terminates TLS with its own Let's Encrypt certificate and redirects HTTP to HTTPS; HSTS on. Cloudflare only serves DNS ("DNS only"): there is no WAF or DDoS protection in front of the droplet.
 - Only Caddy publishes ports (80, 443 and 443/udp); the app's port is internal. ufw allows SSH and those ports; it cannot filter ports that Docker publishes (block a source in the `DOCKER-USER` chain). SSH key-only, no root login.
 - The app reads the client address from `X-Forwarded-For` through adapter-node (`ADDRESS_HEADER=X-Forwarded-For`, `XFF_DEPTH=1` in `docker-compose.yml`), so it takes the last address Caddy added. Caddy replaces whatever a client sends with the address that connected, so a made-up header has no effect (the smoke test checks). This only holds without a proxy in front of Caddy. No `AAAA` record: Docker's IPv6 proxying would give all IPv6 visitors one address.
-- The app container has a read-only root filesystem, no Linux capabilities, no new privileges and a memory limit.
+- The app container runs as non-root with a read-only root filesystem, no Linux capabilities, no new privileges and a memory limit.
+- The Caddy container has a read-only root filesystem, no new privileges and one capability (`NET_BIND_SERVICE`). It runs as root inside the container and writes only to its two volumes and `/tmp`. Without `DAC_OVERRIDE`, the `Caddyfile` must stay world-readable (a git checkout is, unless the umask is stricter than 022).
 
 ## Headers
 
-Caddy sets `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` minimal and `Cross-Origin-Opener-Policy: same-origin`. The **app, not Caddy, sets the Content-Security-Policy**, in one place (`kit.csp` in `svelte.config.js`, nonce mode), so the nonce and the policy cannot drift apart; Caddy must not add a second CSP header (a test checks the Caddyfile). The policy has `default-src 'self'`, nonce-based `script-src`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` and `frame-ancestors 'none'`, with no `unsafe-inline` and no `unsafe-eval` in any directive. One exception is a hash: SvelteKit's route announcer element carries an inline `style` attribute that the framework generates, which is allowed through `style-src-attr` with `unsafe-hashes` and the SHA-256 of exactly that value (a test recomputes it from SvelteKit's source, so an upgrade that changes it fails loudly). Login and authenticated responses also send `Cache-Control: no-store`. `robots.txt` disallows everything, and pages send `X-Robots-Tag: noindex`.
+Caddy sets `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` minimal and `Cross-Origin-Opener-Policy: same-origin`. The **app, not Caddy, sets the Content-Security-Policy**, in one place (`kit.csp` in `svelte.config.js`, nonce mode), so the nonce and the policy cannot drift apart; Caddy must not add a second CSP header (a test checks the Caddyfile). The policy has `default-src 'self'`, nonce-based `script-src`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` and `frame-ancestors 'none'`, with no `unsafe-inline` and no `unsafe-eval` in any directive. One exception is a hash: SvelteKit's route announcer element carries an inline `style` attribute that the framework generates, which is allowed through `style-src-attr` with `unsafe-hashes` and the SHA-256 of exactly that value (a test recomputes it from SvelteKit's source, so an upgrade that changes it fails loudly). Login and authenticated responses also send `Cache-Control: no-store`. `robots.txt` disallows everything. `X-Robots-Tag: noindex, nofollow` is set by Caddy on everything and by the app on every response that passes its hook, and the pages carry the matching `robots` meta tag (also the fallback error page and the offline page).
+
+Known limits: files from `static/` and `/_app/`, SvelteKit's own refusal of a cross-origin form post and adapter-node's `BODY_SIZE_LIMIT` refusal do not pass the hook, so they get `noindex` from Caddy only and their texts are English. A form post with an expired session gets a plain-text "not logged in" page, not a redirect.
 
 ## Data on the device
 
@@ -54,6 +59,15 @@ The uploads are the feedback PDF import (`/import`), the Excel import (`/import/
 
 Lockfile committed, `npm ci` in CI and Docker, Dependabot weekly, `npm audit --omit=dev` in CI, minimal dependency list, pinned base images by digest or tag.
 
+The CI gate sees runtime dependencies only. SvelteKit and Svelte are devDependencies that are bundled into `build/`, so run the full `npm audit` before a release. State on 2026-12-24: production audit clean; full audit 12 findings (2 low, 9 moderate, 1 high), all with a breaking upgrade as the only fix:
+
+| Package | Why it is accepted |
+| --- | --- |
+| `@sveltejs/kit` (high; with `adapter-node` and `@vite-pwa/sveltekit` through it) | Needs remote functions, prerendering or `use:enhance`; none is used (a test pins this) and `//` paths are refused. Details in `decisions/0001-stack.md`. |
+| `cookie` (low, bundled) | Needs request-derived cookie names, paths or domains; the one cookie has fixed ones. |
+| `esbuild` under `drizzle-kit` | A development server flaw; `drizzle-kit` only generates migrations and is not in the image. |
+| `glob`, `minimatch`, `workbox-build`, `vite-plugin-pwa` | Build-time only, on this repository's own file names; not in the image. |
+
 ## Hardening checklist (tick off before first real data)
 
 - [ ] Cloudflare record is "DNS only", no AAAA record, certificate issued
@@ -65,3 +79,15 @@ Lockfile committed, `npm ci` in CI and Docker, Dependabot weekly, `npm audit --o
 - [x] Every route returns 303/401 without a session (automated test enumerates routes)
 - [x] CSP has no `unsafe-inline`/`unsafe-eval`
 - [ ] Off-site copy made (snapshots and attachments) and one restore tried
+
+## Only verifiable on the real server
+
+Nothing here has been checked by the tests; verify it on the droplet or in CI before relying on it.
+
+- `npm run smoke` and the Image workflow: the image build, Caddy starting with a read-only root and one capability, the client address behind a real Caddy.
+- The real certificate, TLS, HSTS and the HTTP to HTTPS redirect.
+- The Cloudflare record ("DNS only", no AAAA record) and that no proxy sits in front of Caddy.
+- ufw, the published ports, SSH settings and unattended-upgrades.
+- TOTP on the owner account, stored recovery codes, `APP_SECRET` backed up, `.env` mode 600.
+- An off-site copy and one restore.
+- The login, TOTP and match flows on a real phone and with a screen reader (the tests run axe in Chromium only).

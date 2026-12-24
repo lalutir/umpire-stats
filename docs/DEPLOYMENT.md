@@ -236,7 +236,7 @@ docker image prune -f
 
 Pending database migrations run when the new app starts, after it wrote the pre-migration copy. If that copy or a migration fails, or `APP_SECRET` is missing, short or still `change-me`, the app does not start (it keeps restarting) and Caddy answers 502. Read the logs and fix the cause.
 
-Versions: Node is pinned by `ARG NODE_VERSION` in the `Dockerfile` and in `.nvmrc` (change both together), Caddy to a minor in `docker-compose.yml`. Dependabot proposes the other updates as pull requests. Logs are rotated at 3 x 10 MB per container; the app is limited to 512 MB of memory (raise `mem_limit` if a large import is killed).
+Versions: Node is pinned by `ARG NODE_VERSION` in the `Dockerfile` and in `.nvmrc` (change both together), Caddy to a minor in `docker-compose.yml`. Dependabot proposes the other updates as pull requests. Logs are rotated at 3 x 10 MB per container; the app is limited to 512 MB of memory (raise `mem_limit` if a large import is killed). Caddy has a read-only root filesystem and only `NET_BIND_SERVICE`, so keep the `Caddyfile` world-readable (`chmod 644`); if Caddy does not start, check `docker compose logs caddy` first.
 
 ## Rollback
 
@@ -295,6 +295,8 @@ npm run smoke
 Builds the production image, starts `app` and `caddy` from `docker-compose.yml` (with `scripts/compose.smoke.yml` on top) for the domain `localhost`, where Caddy uses its own certificate authority, checks the running stack, tears it down and exits non-zero on any failure. It checks that:
 
 - the app container becomes healthy, does not run as root, has a read-only root filesystem and keeps its database at `/data/app.db`;
+- Caddy runs with a read-only root filesystem and all capabilities dropped (it gets `NET_BIND_SERVICE` back);
+- `/login` carries `X-Robots-Tag: noindex`, and a login post above 16 KiB gets 413;
 - through Caddy, `/healthz` is `ok`, `http` redirects to `https`, `/login` has HSTS and exactly one `Content-Security-Policy`, `/` without a session redirects to `/login`, and the manifest, service worker and `robots.txt` are served;
 - failed logins are logged with the real client address: made-up `X-Forwarded-For` and `CF-Connecting-IP` headers change nothing, another client gets another hash;
 - a snapshot appears in `/data/backups`, and database and snapshot survive recreating the app container;

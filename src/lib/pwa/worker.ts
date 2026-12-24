@@ -129,6 +129,7 @@ export function createWorker(env: WorkerEnvironment) {
 		const html =
 			'<!doctype html><html lang="nl"><head><meta charset="utf-8">' +
 			'<meta name="viewport" content="width=device-width, initial-scale=1">' +
+			'<meta name="robots" content="noindex, nofollow">' +
 			`<title>${text.title} - ${nl.app.name}</title>${styles}</head><body><main>` +
 			`<h1>${text.title}</h1><p>${text.body}</p>` +
 			`<p><a class="button" href="/matches/new">${nl.nav.newMatch}</a></p>` +

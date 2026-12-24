@@ -8,6 +8,7 @@
 
 	const message = $derived(form?.message ?? null);
 	const recoveryCodes = $derived(form?.recoveryCodes ?? null);
+	const codeInvalid = $derived(Boolean(message) && form?.kind === 'regenerate');
 </script>
 
 <svelte:head>
@@ -18,7 +19,7 @@
 	<h1>{nl.settings.heading}</h1>
 
 	{#if message && (form?.kind === 'regenerate' || message === nl.settings.unauthorised)}
-		<ErrorSummary problems={[{ field: 'recovery-code', text: message }]} />
+		<ErrorSummary problems={[{ field: 'recovery-code', id: 'recovery-error', text: message }]} />
 	{:else if message}
 		<p class="status" role="status">{message}</p>
 	{/if}
@@ -89,6 +90,8 @@
 						inputmode="numeric"
 						autocomplete="one-time-code"
 						pattern="[0-9 ]*"
+						aria-invalid={codeInvalid || undefined}
+						aria-describedby={codeInvalid ? 'recovery-error' : undefined}
 						required
 					/>
 				</div>

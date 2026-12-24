@@ -1,6 +1,7 @@
 // POST /api/outbox on a real migrated database, behind the real guard. All names are fictional.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { nl } from '../../src/lib/i18n/nl';
 import { createAuthContext, setAuthContext } from '../../src/lib/server/auth/context';
 import { createHandle } from '../../src/lib/server/auth/handle';
 import { softDeleteMatch, updateMatch } from '../../src/lib/server/db/matches';
@@ -210,6 +211,16 @@ describe('POST /api/outbox behind the guard', () => {
 		['a touched field without a value', JSON.stringify(post(uuidv7(), { fields: {} }))]
 	])('refuses %s', async (_name, body) => {
 		expect((await call(body)).status).toBe(400);
+		expect(rows('match')).toEqual([]);
+	});
+
+	// the handler's own check, should the guard ever let such a request through
+	it('itself refuses a request without an owner, in Dutch', async () => {
+		const { event } = fakeEvent({ method: 'POST', path: '/api/outbox' });
+		const response = (await POST(event as never)) as Response;
+		expect(response.status).toBe(401);
+		expect(response.headers.get('content-language')).toBe('nl');
+		expect(await response.text()).toBe(nl.error.responses.unauthorized);
 		expect(rows('match')).toEqual([]);
 	});
 

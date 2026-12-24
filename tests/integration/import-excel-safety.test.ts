@@ -95,11 +95,13 @@ function refuseMatchInsert(externalId: string): void {
 	);
 }
 
-/** What was logged, as text: an error's name and message, other values as they print. */
+/** What was logged, as text: an error's name and message, other values as JSON. */
 function loggedText(spy: { mock: { calls: unknown[][] } }): string {
 	return spy.mock.calls
 		.flat()
-		.map((value) => (value instanceof Error ? `${value.name}: ${value.message}` : String(value)))
+		.map((value) =>
+			value instanceof Error ? `${value.name}: ${value.message}` : JSON.stringify(value)
+		)
 		.join('\n');
 }
 
@@ -172,7 +174,9 @@ describe('a row whose write fails', () => {
 		env.importWorkbook(sheet());
 		const text = loggedText(log);
 		expect(text).toMatch(/sheet row \d+ failed/);
-		expect(text).toContain('test: write refused');
+		// what went wrong, as the driver's code; no message at all
+		expect(text).toContain('SQLITE_CONSTRAINT_TRIGGER');
+		expect(text).not.toContain('test: write refused');
 		expect(text).not.toContain('Bram');
 		expect(text).not.toMatch(/insert into|values \(/i);
 	});

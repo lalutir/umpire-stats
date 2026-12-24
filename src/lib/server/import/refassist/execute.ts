@@ -14,7 +14,8 @@
 // A card without a match of its own that is not a recognised umpire appointment (reserve, unknown
 // role or unrecognised marker) is only imported when the owner asks for it.
 
-import { and, DrizzleQueryError, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { describeError } from '../../errors';
 import type { MatchStatus } from '../../../enums';
 import { cleanName, normalizeName } from '../../../names';
 import { amsterdamDate, formatLocalDateTime } from '../../../time';
@@ -708,11 +709,6 @@ function totalsOf(outcome: RefassistOutcome): RefassistTotals {
 	};
 }
 
-/** A failed query carries its SQL and values (names), which stay out of the log. */
-function loggable(error: unknown): unknown {
-	return error instanceof DrizzleQueryError ? (error.cause ?? error.name) : error;
-}
-
 /**
  * Runs the import inside `tx`. The caller decides what happens to the transaction: a preview rolls
  * it back, a confirmation commits it and stores the outcome.
@@ -767,7 +763,7 @@ export function executeRefassist(
 				diffs: [],
 				chosenLink: null
 			});
-			console.error(`Import of card ${item.input.rowNo} failed`, loggable(error));
+			console.error(`Import of card ${item.input.rowNo} failed`, describeError(error));
 			continue;
 		}
 		if (ops.some((op) => op.op !== 'alias_created')) {

@@ -9,6 +9,10 @@
 	const redirectTo = $derived(form?.redirectTo ?? data.redirectTo);
 	const email = $derived(form?.email ?? '');
 	const copy = $derived(step === 'second_factor' ? nl.login.secondFactor : nl.login);
+	// An expired attempt says nothing about what was typed in the fields.
+	const invalid = $derived(
+		Boolean(form?.message) && form?.message !== nl.login.secondFactor.expired
+	);
 </script>
 
 <svelte:head>
@@ -22,7 +26,11 @@
 	{#if form?.message}
 		<ErrorSummary
 			problems={[
-				{ field: step === 'second_factor' ? 'login-code' : 'login-email', text: form.message }
+				{
+					field: step === 'second_factor' ? 'login-code' : 'login-email',
+					id: 'login-error',
+					text: form.message
+				}
 			]}
 		/>
 	{/if}
@@ -41,7 +49,8 @@
 					autocorrect="off"
 					spellcheck="false"
 					required
-					aria-describedby="login-code-hint"
+					aria-invalid={invalid || undefined}
+					aria-describedby={invalid ? 'login-error login-code-hint' : 'login-code-hint'}
 				/>
 				<p class="hint" id="login-code-hint">{nl.login.secondFactor.hint}</p>
 			</div>
@@ -64,6 +73,8 @@
 					autocapitalize="none"
 					spellcheck="false"
 					{...email ? { value: email } : {}}
+					aria-invalid={invalid || undefined}
+					aria-describedby={invalid ? 'login-error' : undefined}
 					required
 				/>
 			</div>
@@ -74,6 +85,8 @@
 					name="password"
 					type="password"
 					autocomplete="current-password"
+					aria-invalid={invalid || undefined}
+					aria-describedby={invalid ? 'login-error' : undefined}
 					required
 				/>
 			</div>

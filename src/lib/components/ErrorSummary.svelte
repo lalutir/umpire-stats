@@ -5,6 +5,8 @@
 	interface Problem {
 		/** Id of the field the message is about; the message then links to it. */
 		field?: string;
+		/** Id for the message itself, for a field's aria-describedby. */
+		id?: string;
 		text: string;
 	}
 
@@ -22,7 +24,7 @@
 		<h2>{nl.form.errorSummaryTitle}</h2>
 		<ul>
 			{#each problems as problem ((problem.field ?? '') + problem.text)}
-				<li>
+				<li id={problem.id}>
 					{#if problem.field}
 						<a href={`#${problem.field}`}>{problem.text}</a>
 					{:else}

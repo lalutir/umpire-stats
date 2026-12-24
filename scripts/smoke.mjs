@@ -174,6 +174,19 @@ async function checkPages(ca) {
 	assert(policies.length === 1, `/login has ${policies.length} Content-Security-Policy headers`);
 	assert(login.headers['strict-transport-security'], '/login has no HSTS header');
 	passed('/login is 200 with exactly one Content-Security-Policy and HSTS');
+	assert(
+		String(login.headers['x-robots-tag']).includes('noindex'),
+		'/login has no X-Robots-Tag noindex'
+	);
+	passed('/login is marked noindex');
+
+	const oversized = await request(ca, '/login?/password', {
+		method: 'POST',
+		headers: FORM_HEADERS,
+		body: `email=${'a'.repeat(32 * 1024)}`
+	});
+	assert(oversized.status === 413, `an oversized login answered ${oversized.status}`);
+	passed('an oversized anonymous login is refused with 413');
 
 	const home = await request(ca, '/', { headers: html });
 	assert(
@@ -402,6 +415,22 @@ async function checkContainer(docker, compose) {
 }
 
 /**
+ * @param {Run} docker
+ * @param {Run} compose
+ */
+async function checkCaddyContainer(docker, compose) {
+	const id = (await compose(['ps', '-q', 'caddy'], { capture: true })).trim();
+	assert(id, 'no caddy container');
+	const [info] = JSON.parse(await docker(['inspect', id], { capture: true }));
+	assert(info.HostConfig.ReadonlyRootfs === true, "Caddy's root filesystem is not read-only");
+	assert(
+		info.HostConfig.CapDrop?.some((/** @type {string} */ cap) => /^(CAP_)?ALL$/.test(cap)),
+		'Caddy keeps its default capabilities'
+	);
+	passed('Caddy is read-only with all capabilities dropped');
+}
+
+/**
  * The backup commands as DEPLOYMENT.md gives them: a snapshot of the running app, a restore that
  * is refused while it runs and succeeds once it is stopped.
  * @param {Run} compose
@@ -475,6 +504,7 @@ async function main() {
 		await compose([...up, '--build']);
 
 		await checkContainer(docker, compose);
+		await checkCaddyContainer(docker, compose);
 		const ca = await readRootCa(compose, signal);
 		await checkHealthz(ca, signal);
 		await checkRedirect();

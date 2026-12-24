@@ -2,16 +2,19 @@
 // not start it.
 
 import { redirect } from '@sveltejs/kit';
+import { nl } from '$lib/i18n/nl';
 import { AUDIT_ACTIONS, hashIp, writeAudit } from '$lib/server/auth/audit';
 import { clientInfo } from '$lib/server/auth/client-info';
 import { getAuthContext } from '$lib/server/auth/context';
+import { refusal } from '$lib/server/auth/handle';
+import { describeError } from '$lib/server/errors';
 import { createExport, type Export } from '$lib/server/export/export';
 import { attachmentsDir } from '$lib/server/import/storage';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = (event) => {
 	const { level, user } = event.locals;
-	if (level !== 'full' || !user) return new Response('Unauthorized', { status: 401 });
+	if (level !== 'full' || !user) return refusal(401, nl.error.responses.unauthorized);
 	const ctx = getAuthContext();
 	const now = ctx.now();
 	// recorded first, so the export itself shows that it was taken
@@ -25,7 +28,7 @@ export const POST: RequestHandler = (event) => {
 		prepared = createExport(ctx.db.$client, { attachmentsDir: attachmentsDir(), now });
 	} catch (error) {
 		// a native form post: back to the page, which says it in Dutch
-		console.error('Export failed', error);
+		console.error('Export failed', describeError(error));
 		redirect(303, '/export?failed=1');
 	}
 	const { filename, stream } = prepared;

@@ -17,7 +17,8 @@
 // After the rows: one tournament grade per international competition and season, the original file
 // as an attachment (when something was written), and the run-level warnings.
 
-import { and, DrizzleQueryError, eq, isNull, inArray, ne } from 'drizzle-orm';
+import { and, eq, isNull, inArray, ne } from 'drizzle-orm';
+import { describeError } from '../../errors';
 import type { GradeSource } from '../../../enums';
 import { nameSimilarity } from '../../../names';
 import {
@@ -718,20 +719,11 @@ function tournamentPass(run: ExcelRun, items: Item[]): void {
 				}
 			});
 		} catch (error) {
-			console.error(`Tournament grade of ${group.season} failed`, loggable(error));
+			console.error(`Tournament grade of ${group.season} failed`, describeError(error));
 			report.status = 'none';
 			run.outcome.warnings.push(`tournament_failed:${group.competition}:${group.season}`);
 		}
 	}
-}
-
-/**
- * What goes into the log for a failed write. A failed query carries its SQL and the bound values
- * (partner names, grades), which stay out of the log: the driver's own message ("CHECK constraint
- * failed: ...") says what went wrong.
- */
-function loggable(error: unknown): unknown {
-	return error instanceof DrizzleQueryError ? (error.cause ?? error.name) : error;
 }
 
 function journalOf(run: ExcelRun, rowId: string): Op[] {
@@ -878,7 +870,7 @@ export function executeExcelImport(tx: DbTransaction, input: ExcelExecuteInput):
 				diffs: [],
 				chosenLink: null
 			});
-			console.error(`Import of sheet row ${item.input.rowNo} failed`, loggable(error));
+			console.error(`Import of sheet row ${item.input.rowNo} failed`, describeError(error));
 			continue;
 		}
 		if (result === 'written') {

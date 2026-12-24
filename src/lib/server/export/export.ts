@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
+import { describeError } from '../errors';
 import { amsterdamDate } from '../../time';
 import { snapshotInto } from '../db/snapshot';
 import { quoteIdentifier, tableNames } from '../db/tables';
@@ -154,7 +155,7 @@ function* zipChunks(
 		} catch (error) {
 			// the manifest says only that it is not there; anything else needs the operator
 			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-				console.error(`Export could not read ${storedPath}`, error);
+				console.error(`Export could not read ${storedPath}`, describeError(error));
 			}
 			report('missing');
 			continue;
@@ -221,7 +222,7 @@ export function createExport(
 				}
 			} catch (error) {
 				// the response has started, so the server log is the only place this shows up
-				console.error('Export failed while streaming', error);
+				console.error('Export failed while streaming', describeError(error));
 				cleanup();
 				controller.error(error);
 			}

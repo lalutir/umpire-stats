@@ -1,4 +1,5 @@
 import type { APIResponse } from '@playwright/test';
+import { openDatabase } from '../../src/lib/server/db/client';
 import { formatLocalDateTime } from '../../src/lib/time';
 import {
 	codeNow,
@@ -536,5 +537,61 @@ test.describe('CSRF', () => {
 		expect((await post({ origin: EVIL, 'x-requested-with': 'fetch' })).status()).toBe(403);
 		// both present: past the guard (and then simply not found: there is no such route)
 		expect((await post({ origin: baseURL!, 'x-requested-with': 'fetch' })).status()).toBe(404);
+	});
+});
+
+test.describe('hardening', () => {
+	test('pages and refusals are marked noindex', async ({ page, request }) => {
+		const response = await page.goto('/login');
+		expect(response!.headers()['x-robots-tag']).toBe('noindex, nofollow');
+		await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+			'content',
+			'noindex, nofollow'
+		);
+		const refused = await request.get('/settings', { maxRedirects: 0 });
+		expect(refused.headers()['x-robots-tag']).toBe('noindex, nofollow');
+		expect(refused.headers()['content-language']).toBe('nl');
+	});
+
+	test('an oversized anonymous login is refused', async ({ request, baseURL }) => {
+		const response = await request.post('/login?/password', {
+			form: { email: 'a'.repeat(32 * 1024), password: 'x' },
+			headers: { origin: baseURL!, accept: 'text/html' },
+			maxRedirects: 0
+		});
+		expect(response.status()).toBe(413);
+	});
+
+	test('a made-up X-Forwarded-For entry does not change the recorded address', async ({
+		request,
+		baseURL
+	}) => {
+		const owner = await createOwner();
+		// what a proxy passes on: whatever the client claimed, then the address it connected from
+		for (const forged of ['192.0.2.1', '198.51.100.2']) {
+			const response = await request.post('/login?/password', {
+				form: { email: owner.email, password: 'een-verkeerd-wachtwoord-1' },
+				headers: {
+					origin: baseURL!,
+					accept: 'text/html',
+					'x-forwarded-for': `${forged}, 10.251.0.1`
+				},
+				maxRedirects: 0
+			});
+			expect(response.status()).toBe(401);
+		}
+		const db = openDatabase(process.env.DATABASE_PATH!);
+		try {
+			const rows = db.$client
+				.prepare(
+					"SELECT ip_hash FROM audit_log WHERE user_id = ? AND action = 'auth.login.password_failed'"
+				)
+				.all(owner.user.id) as { ip_hash: string }[];
+			expect(rows).toHaveLength(2);
+			expect(rows[0].ip_hash).toBeTruthy();
+			expect(rows[0].ip_hash).toBe(rows[1].ip_hash);
+		} finally {
+			db.$client.close();
+		}
 	});
 });

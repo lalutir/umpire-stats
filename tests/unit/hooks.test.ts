@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { handle, init } from '../../src/hooks.server';
+import { handle, handleError, init } from '../../src/hooks.server';
 
 // The hook file is only wiring: the behaviour lives in src/lib/server/auth/ and is tested in
 // tests/integration/handle.test.ts, start-app.test.ts and the e2e suite. This test keeps the file
@@ -9,13 +9,14 @@ import { handle, init } from '../../src/hooks.server';
 describe('src/hooks.server.ts', () => {
 	const source = readFileSync(resolve(import.meta.dirname, '../../src/hooks.server.ts'), 'utf8');
 
-	it('exports the guard (handle) and the startup hook (init) and nothing else', () => {
+	it('exports the guard, the startup hook and the error handler, and nothing else', () => {
 		expect(typeof handle).toBe('function');
 		expect(typeof init).toBe('function');
+		expect(typeof handleError).toBe('function');
 		const exported = [...source.matchAll(/^export (?:const|function|async function) (\w+)/gm)].map(
 			(match) => match[1]
 		);
-		expect(exported.sort()).toEqual(['handle', 'init']);
+		expect(exported.sort()).toEqual(['handle', 'handleError', 'init']);
 	});
 
 	it('only imports the guard factory and the startup helpers from the auth code', () => {
@@ -37,6 +38,6 @@ describe('src/hooks.server.ts', () => {
 	});
 
 	it('stays short', () => {
-		expect(source.split('\n').length).toBeLessThan(30);
+		expect(source.split('\n').length).toBeLessThan(40);
 	});
 });

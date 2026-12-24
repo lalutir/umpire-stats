@@ -200,6 +200,7 @@ describe('pages', () => {
 		expect(response.status).toBe(503);
 		const body = await response.text();
 		expect(body).toContain('<html lang="nl">');
+		expect(body).toContain('<meta name="robots" content="noindex, nofollow">');
 		expect(body).toContain('Geen verbinding');
 		expect(body).toContain('href="/_app/immutable/assets/app.css"');
 		expect(body).not.toMatch(/<script|<style|\sstyle=/);
