@@ -1,13 +1,10 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount } from 'svelte';
-	import { registerServiceWorker } from '$lib/pwa/register';
+	import UpdatePrompt from '$lib/components/UpdatePrompt.svelte';
 
 	let { children } = $props();
-
-	onMount(() => {
-		void registerServiceWorker();
-	});
 </script>
+
+<UpdatePrompt />
 
 {@render children()}

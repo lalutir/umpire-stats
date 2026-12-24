@@ -73,11 +73,16 @@ TOTP is implemented on `node:crypto` (about 30 lines, tested against the RFC 623
 
 - `htmlparser2` 12.0.0 (runtime, exact pin, installed with npm 11 so the lockfile diff only adds it and the `dom*` and `entities` packages it uses, none with an install script): a forgiving HTML parser for the saved RefAssist appointments page. `saxes` reads XML only and would refuse ordinary HTML. It runs no scripts and loads nothing. Alternatives not taken: `jsdom` and `cheerio` are much larger for reading a few fields. See ADR 0009.
 
+### Dependencies added by the offline step
+
+- `@axe-core/playwright` (dev): automated WCAG checks of the logged-in pages in the e2e tests, which Lighthouse cannot reach without a session.
+- `lighthouse` 13.9.1 is **not** in the lockfile: CI runs it with `npx` at that exact version for the login page only, to keep its large tree out of installs. The offline support itself (worker, IndexedDB outbox) adds no dependency.
+
 ### PWA
 
-`@vite-pwa/sveltekit` 1.x with `strategies: 'injectManifest'` supplies the manifest (`/manifest.webmanifest`, generated from `src/lib/pwa/manifest.ts`). SvelteKit itself builds `src/service-worker.ts` to `/service-worker.js`; the plugin runs `injectManifest` over that output with `injectionPoint: undefined`, so the worker contains **no precache manifest and no workbox**: it only calls `skipWaiting()` and `clients.claim()`. Registration is manual (`src/lib/pwa/register.ts`), production only. Offline behaviour (app shell, IndexedDB outbox) is a later step and will replace this worker.
+`@vite-pwa/sveltekit` 1.x with `strategies: 'injectManifest'` supplies the manifest (`/manifest.webmanifest`, generated from `src/lib/pwa/manifest.ts`). SvelteKit itself builds `src/service-worker.ts` to `/service-worker.js`; the plugin runs `injectManifest` over that output with `injectionPoint: undefined`, so it injects **no precache manifest and no workbox**: the worker is hand-written and takes the file list from SvelteKit's `$service-worker` (ADR 0010). Registration is manual (`src/lib/pwa/register.ts`), production only.
 
-Gate result in the scaffold: the first build of this configuration passed (build output has `service-worker.js` of 145 bytes, `manifest.webmanifest`, exactly one `<link rel="manifest">` in the rendered HTML, and the e2e test sees an empty `caches.keys()` after activation). Do not use `strategies: 'generateSW'` on 1.x: even with `globPatterns: []` it precaches the client assets.
+The first build of this configuration passed in the scaffold step (one `<link rel="manifest">`, the worker at `/service-worker.js`). Do not use `strategies: 'generateSW'` on 1.x: even with `globPatterns: []` it precaches the client assets.
 
 Fallbacks if a future Kit release breaks this combination, in order: (A) adjust the options on 1.x; (B) `@vite-pwa/sveltekit` 2.x with `withPwa` (the plugin's recommended path for Kit 2.63+; it ignores `svelte.config.js`, so the adapter must be passed inline, the option key is `strategies`, building a worker with `buildSW` needs rolldown and a `swDest` ending in `.js`, and it needs Node 22.14 or newer); (C) drop the plugin and serve the manifest from a `src/routes/manifest.webmanifest/+server.ts` route built from `manifest.ts`. The 1.x line is labelled legacy for Kit 2.63 and newer by the plugin's own README, which is why B and C are written down.
 

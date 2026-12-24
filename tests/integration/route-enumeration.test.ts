@@ -92,6 +92,7 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/import/refassist/dummy-value',
 			'/competitions/split',
 			'/matches/bulk',
+			'/api/outbox',
 			'/matches',
 			'/matches/new',
 			'/matches/dummy-value',
@@ -122,7 +123,8 @@ describe('route enumeration: every route is rejected without a session unless al
 				}
 				// Not allow-listed: never reaches SvelteKit's handler, always refused.
 				expect(resolve).not.toHaveBeenCalled();
-				if (method === 'GET') {
+				// The API is never redirected to a page.
+				if (method === 'GET' && !route.path.startsWith('/api/')) {
 					expect(response.status).toBe(303);
 					expect(response.headers.get('location')).toMatch(/^\/login/);
 				} else {

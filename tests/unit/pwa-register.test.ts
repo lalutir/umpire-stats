@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { registerServiceWorker } from '../../src/lib/pwa/register';
+import { activateUpdate, registerServiceWorker } from '../../src/lib/pwa/register';
 
 function stubBrowser(register: ReturnType<typeof vi.fn>) {
 	vi.stubGlobal('navigator', { serviceWorker: { register } });
@@ -48,5 +48,41 @@ describe('registerServiceWorker', () => {
 		await expect(registerServiceWorker()).resolves.toBeUndefined();
 
 		expect(log).toHaveBeenCalledWith('Service worker registration failed', failure);
+	});
+
+	it('reports a waiting version only when another one is in control', async () => {
+		const waiting = {};
+		const registration = { waiting, addEventListener: vi.fn(), update: vi.fn() };
+		const register = vi.fn().mockResolvedValue(registration);
+		vi.stubEnv('PROD', true);
+		vi.stubGlobal('document', { addEventListener: vi.fn() });
+		const onWaiting = vi.fn();
+
+		vi.stubGlobal('navigator', { serviceWorker: { register, controller: null } });
+		await registerServiceWorker(onWaiting);
+		expect(onWaiting).not.toHaveBeenCalled();
+
+		vi.stubGlobal('navigator', { serviceWorker: { register, controller: {} } });
+		await registerServiceWorker(onWaiting);
+		expect(onWaiting).toHaveBeenCalledExactlyOnceWith(waiting);
+	});
+});
+
+describe('activateUpdate', () => {
+	it('tells the waiting worker to take over and reloads once it has', () => {
+		const addEventListener = vi.fn();
+		const reload = vi.fn();
+		vi.stubGlobal('navigator', { serviceWorker: { addEventListener } });
+		vi.stubGlobal('location', { reload });
+		const worker = { postMessage: vi.fn() };
+
+		activateUpdate(worker as never);
+
+		expect(worker.postMessage).toHaveBeenCalledWith({ type: 'skip-waiting' });
+		expect(reload).not.toHaveBeenCalled();
+		const [type, listener, options] = addEventListener.mock.calls[0];
+		expect([type, options]).toEqual(['controllerchange', { once: true }]);
+		listener();
+		expect(reload).toHaveBeenCalledOnce();
 	});
 });

@@ -177,17 +177,4 @@ test.describe('service worker', () => {
 		expect(response.status()).toBe(200);
 		expect(response.headers()['content-type']).toMatch(/javascript/);
 	});
-
-	test('registers, activates and caches nothing', async ({ page }) => {
-		await page.goto('/login');
-
-		const scriptURL = await page.evaluate(async () => {
-			const registration = await navigator.serviceWorker.ready;
-			return registration.active?.scriptURL ?? null;
-		});
-		expect(scriptURL).toMatch(/\/service-worker\.js$/);
-
-		const cacheNames = await page.evaluate(() => caches.keys());
-		expect(cacheNames).toEqual([]);
-	});
 });

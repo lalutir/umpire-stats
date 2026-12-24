@@ -45,6 +45,12 @@ main {
 	padding: calc(var(--space) * 1.5) var(--space);
 }
 
+/* A box outside <main>, as wide as its text column: never against the edge of a phone screen. */
+.page-column {
+	width: calc(min(40rem, 100%) - 2 * var(--space));
+	margin: var(--space) auto 0;
+}
+
 h1 {
 	margin: 0 0 var(--space);
 	color: var(--color-primary);

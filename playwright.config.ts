@@ -27,7 +27,10 @@ export default defineConfig({
 	reporter: process.env.CI ? 'github' : 'list',
 	use: {
 		baseURL: origin,
-		trace: 'on-first-retry'
+		trace: 'on-first-retry',
+		// A service worker would take requests away from the per-test headers and route handlers.
+		// The specs about the worker allow it (offline.spec.ts).
+		serviceWorkers: 'block'
 	},
 	projects: [
 		{

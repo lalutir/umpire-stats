@@ -610,7 +610,10 @@ describe('the app layout (second line of defence behind the guard)', () => {
 		const full = cookieWrites(code)[0].value;
 
 		const ok = routeEvent({ path: '/settings', locals: localsFor(full) });
-		expect((await outcome(() => appLayoutLoad(ok as never))).value).toEqual({ email });
+		expect((await outcome(() => appLayoutLoad(ok as never))).value).toEqual({
+			email,
+			userId: expect.any(String)
+		});
 	});
 
 	it('sends everyone else to /login, remembering the page, or to the setup page', async () => {

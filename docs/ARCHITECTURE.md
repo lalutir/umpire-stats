@@ -21,7 +21,7 @@ One deployable app, one database file, no external services at runtime except th
 | --- | --- |
 | SvelteKit app | Pages, form actions, JSON endpoints, auth hooks, importers, statistics queries |
 | SQLite + Drizzle | Source of truth. Migrations in `drizzle/` are SQL files, committed |
-| Service worker | App shell cache, offline reads of recently viewed data, queue of offline writes |
+| Service worker | App shell cache, offline reads of recently viewed pages (the queue of offline writes lives in the page, in IndexedDB) |
 | Caddy | TLS termination with the Cloudflare Origin certificate, compression, security headers, reverse proxy |
 | Litestream | Continuous WAL replication to Spaces, point-in-time restore |
 | Cloudflare | DNS for `lalutir.com`, proxy, DDoS/WAF, "Always use HTTPS" |
@@ -64,7 +64,7 @@ src/
     (app)/           everything behind auth
       matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ stats/ settings/
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
-    api/             only what the PWA sync needs
+    api/             only what the PWA sync needs (outbox)
   hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg); the manifest source is src/lib/pwa/manifest.ts
 tests/               unit, integration, e2e
@@ -72,7 +72,7 @@ tests/               unit, integration, e2e
 
 ## Offline model
 
-Reading: the service worker caches the app shell and the last-viewed lists. Writing: a new or edited match is saved to an IndexedDB outbox with a client-generated UUID, then synced when online. The server treats the client UUID as an idempotency key, so a retried sync never duplicates. Conflicts: last write wins per field, but the previous state is always kept in `match_revision`, so nothing is ever lost. Offline support is built in its own step (see `PROMPTS.md`); the data model supports it from day one (UUID keys, `updated_at`, revisions).
+Reading: the service worker stores the app files and a few recently viewed pages (start, match list, match and edit pages, new-match form); they are deleted at logout. Writing: a new or edited match is saved to an IndexedDB outbox under its client-generated UUID and sent to `POST /api/outbox`, which treats the UUID as an idempotency key, so a retried sync never duplicates. Conflicts: last write wins per field, only for fields the owner changed, and the previous state is always kept in `match_revision`, so nothing is ever lost. Every link is a full page load (`data-sveltekit-reload`). Rules and limitations: `docs/decisions/0010-offline.md`.
 
 ## Cross-cutting rules
 
