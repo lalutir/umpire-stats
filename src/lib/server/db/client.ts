@@ -6,6 +6,7 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { databasePath } from './path';
 import * as schema from './schema';
+import { copyBeforeMigrating } from './snapshot';
 
 /** The Drizzle handle plus the raw better-sqlite3 connection ($client). */
 export type AppDatabase = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
@@ -37,6 +38,9 @@ export function openDatabase(file: string = databasePath()): AppDatabase {
 /**
  * Applies the committed migrations in `folder` that have not run yet (idempotent).
  *
+ * An existing database that is about to change is copied to backups/ first (snapshot.ts); if
+ * that copy cannot be written, this throws and nothing is changed.
+ *
  * Foreign keys are switched off around the migrator: SQLite ignores PRAGMA foreign_keys inside a
  * transaction, and the migrator runs in one. A later table-rebuild migration (create __new_x,
  * copy, DROP TABLE x, rename) of a table that other tables reference would otherwise fail on the
@@ -48,6 +52,7 @@ export function openDatabase(file: string = databasePath()): AppDatabase {
  */
 export function migrateDatabase(db: AppDatabase, folder: string = DEFAULT_MIGRATIONS_FOLDER): void {
 	const sqlite = db.$client;
+	copyBeforeMigrating(sqlite, folder);
 	sqlite.pragma('foreign_keys = OFF');
 	try {
 		migrate(db, { migrationsFolder: folder });

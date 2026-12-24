@@ -1,0 +1,90 @@
+# Production stack: the app plus Caddy (automatic HTTPS). See docs/DEPLOYMENT.md.
+#   cp .env.example .env   # then set DOMAIN and APP_SECRET
+#   docker compose up -d --build
+# Only Caddy publishes ports (80, 443). The app is reachable from Caddy only.
+name: knhb-statistieken
+
+# Docker's default log driver never rotates; keep at most 3 x 10 MB per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  app:
+    # The Node version is pinned by ARG NODE_VERSION in the Dockerfile.
+    build:
+      context: .
+    logging: *default-logging
+    restart: unless-stopped
+    # Named variables only, no env_file: a development .env cannot override the container paths.
+    environment:
+      NODE_ENV: production
+      ORIGIN: https://${DOMAIN:?set DOMAIN in .env}
+      DATABASE_PATH: /data/app.db
+      # Original PDFs of imports, next to the database on the same volume (docs/DEPLOYMENT.md).
+      ATTACHMENTS_DIR: /data/attachments
+      # adapter-node refuses request bodies above 512 kB by default; a batch of PDFs is larger.
+      # Must stay above MAX_TOTAL_BYTES in src/lib/server/import/limits.ts.
+      BODY_SIZE_LIMIT: 80M
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET in .env}
+      # Daily database snapshots in /data/backups; this many are kept.
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      # Behind Caddy the client address is the last value of X-Forwarded-For (Caddy sets it to the
+      # address that connected to it). adapter-node reads these two for event.getClientAddress(),
+      # which the login rate limiting uses.
+      ADDRESS_HEADER: X-Forwarded-For
+      XFF_DEPTH: '1'
+      TZ: Europe/Amsterdam
+    volumes:
+      - appdata:/data # database, snapshots and imported originals. Never `docker compose down -v`.
+    expose:
+      - '3000'
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # Probe every 2 s while starting, so Caddy (which waits for a healthy app) is not held for a
+      # whole interval. start_interval needs Docker Engine 25 or newer.
+      start_period: 30s
+      start_interval: 2s
+
+  caddy:
+    # Pinned to a minor; patch releases arrive with `docker compose pull caddy`.
+    image: caddy:2.11-alpine
+    logging: *default-logging
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates: keep this volume, or you hit Let's Encrypt rate limits
+      - caddy_config:/config
+
+volumes:
+  appdata:
+  caddy_data:
+  caddy_config:

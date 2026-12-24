@@ -93,7 +93,7 @@ describe('package.json project fields', () => {
 
 	it('requires Node 22 or newer, like .nvmrc and the Docker image', () => {
 		expect(pkg.engines?.node).toMatch(/^>=22\./);
-		expect(readText('.nvmrc').trim()).toBe('22');
+		expect(readText('.nvmrc').trim()).toMatch(/^22\.\d+$/);
 	});
 
 	it('has the database packages as runtime dependencies and the CLI as a dev dependency', () => {

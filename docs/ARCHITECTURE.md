@@ -4,16 +4,14 @@
 
 ```
 Phone / laptop (PWA, service worker, IndexedDB queue)
-        |  HTTPS
-Cloudflare (DNS, proxy, WAF, TLS to visitor)
-        |  HTTPS, Full (strict), Origin CA certificate
-DigitalOcean droplet (cloud firewall: 443 only from Cloudflare IPs)
+        |  HTTPS (Let's Encrypt)
+DigitalOcean droplet (DNS in Cloudflare, "DNS only"; Docker publishes Caddy's 80 and 443)
    Caddy  ->  SvelteKit app (Node, :3000)  ->  SQLite (WAL) on Docker volume /data
-                                                    ^
-                                   Litestream -------+--> DigitalOcean Spaces (versioned bucket)
+                                                    |
+                                       daily snapshots in /data/backups
 ```
 
-One deployable app, one database file, no external services at runtime except the backup bucket. That is deliberate: a single-user stats app should be boring and cheap to keep alive for decades.
+One deployable app, one database file, no external services at runtime. That is deliberate: a single-user stats app should be boring and cheap to keep alive for decades.
 
 ## Components
 
@@ -22,9 +20,9 @@ One deployable app, one database file, no external services at runtime except th
 | SvelteKit app | Pages, form actions, JSON endpoints, auth hooks, importers, statistics queries |
 | SQLite + Drizzle | Source of truth. Migrations in `drizzle/` are SQL files, committed |
 | Service worker | App shell cache, offline reads of recently viewed pages (the queue of offline writes lives in the page, in IndexedDB) |
-| Caddy | TLS termination with the Cloudflare Origin certificate, compression, security headers, reverse proxy |
-| Litestream | Continuous WAL replication to Spaces, point-in-time restore |
-| Cloudflare | DNS for `lalutir.com`, proxy, DDoS/WAF, "Always use HTTPS" |
+| Caddy | TLS with its own Let's Encrypt certificate, compression, security headers, reverse proxy |
+| Backups | The app writes a daily snapshot and a copy before a migration; `backup.js` backs up and restores (ADR 0011). The off-site copy is made by hand |
+| Cloudflare | DNS for `lalutir.com` only, no proxy |
 
 ## Layout of the app (target)
 
@@ -36,6 +34,7 @@ src/
     server/
       db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
                      matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts,
+                     snapshot.ts (consistent copies, also before a migration),
                      bulk-edit.ts (discipline and competition on many matches in one transaction),
                      match-list.ts (the filtered, sorted match overview),
                      seasons.ts, competitions.ts and merge.ts (management of seasons, competitions and
@@ -54,6 +53,7 @@ src/
       stats/         pure aggregations, one file per statistic, plus filters.ts (the predicates the
                      drill-down shares), class-level.ts, common.ts and types.ts; db/stats-facts.ts
                      loads the facts and db/stats-selection.ts applies the filters for the pages
+      backup.ts, restore.ts, backup-cli.ts  daily snapshots, restore and the operator commands
       manage.ts, merge-page.ts  what the management routes share
     competition-form.ts  zod schemas of the management forms
     stats-query.ts, stats-links.ts  the statistics query string and the links behind each number
@@ -67,8 +67,8 @@ src/
     api/             only what the PWA sync needs (outbox)
   hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg) and robots.txt; the manifest source is src/lib/pwa/manifest.ts
-scripts/             create-user, build-cli, check-pdfs and smoke.mjs (`npm run smoke`, see DEPLOYMENT.md)
-deploy/              compose stack, Caddyfile, backups; .github/workflows/image.yml builds and smoke-tests it
+scripts/             create-user, backup, build-cli, check-pdfs and smoke.mjs (`npm run smoke`, see DEPLOYMENT.md)
+docker-compose.yml, Caddyfile  the production stack; .github/workflows/image.yml checks and smoke-tests it
 tests/               unit, integration, e2e
 ```
 

@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { APIRequestContext } from '@playwright/test';
 import { createOwner, expect, logIn, test } from './helpers';
 
@@ -183,4 +185,13 @@ test.describe('service worker', () => {
 		expect(response.status()).toBe(200);
 		expect(response.headers()['content-type']).toMatch(/javascript/);
 	});
+});
+
+// The wiring in hooks.server.ts, on the built server. reset-db.mjs cleared the folder before it.
+test('the server writes a database snapshot when it starts', async ({ request }) => {
+	expect((await request.get('/healthz')).ok()).toBe(true);
+	const backups = join(dirname(process.env.DATABASE_PATH!), 'backups');
+	expect(readdirSync(backups)).toContainEqual(
+		expect.stringMatching(/^knhb-\d{4}-\d{2}-\d{2}\.db$/)
+	);
 });

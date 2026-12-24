@@ -6,8 +6,9 @@ import { E2E_APP_SECRET } from './tests/e2e/constants';
 // A dedicated port so a running `vite preview` (4173) is never mistaken for the app under test.
 const port = 4178;
 const origin = `http://127.0.0.1:${port}`;
-// Never ./data. Removed before every run by tests/e2e/reset-db.mjs.
-const databasePath = join(tmpdir(), 'knhb-statistieken-e2e.db');
+// Never ./data. Removed before every run by tests/e2e/reset-db.mjs. In its own folder, because the
+// app writes its snapshots next to the database.
+const databasePath = join(tmpdir(), 'knhb-statistieken-e2e', 'app.db');
 // Originals of imported PDFs. Hash-addressed, so leftovers of an earlier run are harmless.
 const attachmentsDir = join(tmpdir(), 'knhb-statistieken-e2e-attachments');
 

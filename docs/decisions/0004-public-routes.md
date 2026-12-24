@@ -16,7 +16,7 @@ The auth guard (`createHandle` in `src/lib/server/auth/handle.ts`, wired up in `
 
 | Path | Why |
 | --- | --- |
-| `/healthz` | Returns the text `ok` and nothing else: no version, no database state, no cookies. Used by `deploy/docker-compose.yml` and uptime checks. The guard resolves it without touching the cookie, the database or the client address. |
+| `/healthz` | Returns the text `ok` and nothing else: no version, no database state, no cookies. Used by `docker-compose.yml` and uptime checks. The guard resolves it without touching the cookie, the database or the client address. |
 | `/robots.txt` | Amendment (deploy step): crawlers fetch it without a session. It disallows everything (`User-agent: *`, `Disallow: /`) and holds nothing else. |
 | `/manifest.webmanifest` | Web app manifest, fetched without credentials. Contains only the app name, colours and icon paths. |
 | `/icons/` | PNG and SVG icons from `static/icons/`: one file name per path (`/icons/<name>`), no sub-folders. |

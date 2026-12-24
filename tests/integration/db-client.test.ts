@@ -1,9 +1,19 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import Database from 'better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, describe, expect, it } from 'vitest';
 import { migrateDatabase } from '../../src/lib/server/db/client';
+import { copyBeforeMigrating } from '../../src/lib/server/db/snapshot';
 import {
 	createFileTestDb,
 	createTestDb,
@@ -143,6 +153,84 @@ describe('migrateDatabase', () => {
 	it('switches foreign keys back on when a migration fails', () => {
 		const { db, sqlite } = track(createFileTestDb({ migrate: false }));
 		expect(() => migrateDatabase(db, join(tmpdir(), 'knhb-no-such-migrations-folder'))).toThrow();
+		expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
+	});
+});
+
+describe('the copy made before a migration', () => {
+	let workDir = '';
+	afterEach(() => rmSync(workDir, { recursive: true, force: true }));
+
+	/** The committed migrations cut after the first one. */
+	function firstMigrationOnly(): string {
+		workDir = mkdtempSync(join(tmpdir(), 'knhb-premigrate-'));
+		const folder = join(workDir, 'drizzle');
+		cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
+		const journalFile = join(folder, 'meta', '_journal.json');
+		const journal = JSON.parse(readFileSync(journalFile, 'utf8')) as { entries: unknown[] };
+		journal.entries = journal.entries.slice(0, 1);
+		writeFileSync(journalFile, JSON.stringify(journal));
+		return folder;
+	}
+
+	function outdated(): TestDb & { file: string; backups: string } {
+		const handle = track(createFileTestDb({ migrate: false }));
+		migrateDatabase(handle.db, firstMigrationOnly());
+		rawInsert(handle.sqlite, 'season', { label: '2026-2027' });
+		return { ...handle, backups: join(dirname(handle.file), 'backups') };
+	}
+
+	const applied = (sqlite: TestDb['sqlite']) =>
+		(sqlite.prepare('SELECT count(*) AS n FROM "__drizzle_migrations"').get() as { n: number }).n;
+
+	it('is written before pending migrations change an existing database', () => {
+		const { db, backups } = outdated();
+		migrateDatabase(db, MIGRATIONS_FOLDER);
+
+		const [name, ...others] = readdirSync(backups);
+		expect(others).toEqual([]);
+		expect(name).toMatch(/^pre-migrate-v1-\d{4}-\d{2}-\d{2}\.db$/);
+		const copy = new Database(join(backups, name));
+		try {
+			expect(applied(copy)).toBe(1);
+			expect(copy.prepare('SELECT label FROM season').all()).toEqual([{ label: '2026-2027' }]);
+		} finally {
+			copy.close();
+		}
+
+		// up to date now: nothing more is written
+		migrateDatabase(db, MIGRATIONS_FOLDER);
+		expect(readdirSync(backups)).toEqual([name]);
+	});
+
+	it('is not made for a new database', () => {
+		const { db, file } = track(createFileTestDb({ migrate: false }));
+		migrateDatabase(db, MIGRATIONS_FOLDER);
+		expect(existsSync(join(dirname(file), 'backups'))).toBe(false);
+	});
+
+	it('is stored once for the same content, and never overwritten by other content', () => {
+		const { sqlite, backups } = outdated();
+		const now = new Date('2027-03-01T12:00:00Z');
+		const first = copyBeforeMigrating(sqlite, MIGRATIONS_FOLDER, now);
+		expect(copyBeforeMigrating(sqlite, MIGRATIONS_FOLDER, now)).toBe(first);
+		expect(readdirSync(backups)).toEqual(['pre-migrate-v1-2027-03-01.db']);
+
+		rawInsert(sqlite, 'season', { label: '2027-2028' });
+		copyBeforeMigrating(sqlite, MIGRATIONS_FOLDER, now);
+		expect(readdirSync(backups)).toEqual([
+			'pre-migrate-v1-2027-03-01-2.db',
+			'pre-migrate-v1-2027-03-01.db'
+		]);
+	});
+
+	it('stops the migration, with the database unchanged, when it cannot be written', () => {
+		const { db, sqlite, backups } = outdated();
+		writeFileSync(backups, 'a file where the folder belongs');
+
+		expect(() => migrateDatabase(db, MIGRATIONS_FOLDER)).toThrow(/database was not changed/);
+
+		expect(applied(sqlite)).toBe(1);
 		expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
 	});
 });

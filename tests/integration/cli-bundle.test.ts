@@ -1,14 +1,24 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { migrateDatabase, openDatabase } from '../../src/lib/server/db/client';
 
 // The owner CLI has to run outside Vite: with tsx in development and as one bundled file in the
 // production image. These tests build the bundle (into .svelte-kit/, which git ignores) and run
 // both entry points without a terminal, where the command must refuse.
 const root = resolve(import.meta.dirname, '../..');
 const bundle = join(root, '.svelte-kit', 'test-cli', 'create-user.js');
+const backupBundle = join(root, '.svelte-kit', 'test-cli', 'backup.js');
 const tsxCli = join(root, 'node_modules', 'tsx', 'dist', 'cli.mjs');
 
 let workDir: string;
@@ -71,6 +81,46 @@ describe('the bundled CLI (what the production image runs)', () => {
 		expect(result.status).toBe(1);
 		expect(result.stderr).toMatch(/email/);
 	});
+});
+
+describe('the bundled backup command', () => {
+	it('writes a snapshot and restores it, with the migrations of the working directory', () => {
+		const file = join(workDir, 'backup-test', 'app.db');
+		const db = openDatabase(join(workDir, 'seed.db'));
+		migrateDatabase(db);
+		db.$client.close();
+		mkdirSync(dirname(file));
+		copyFileSync(join(workDir, 'seed.db'), file);
+		const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, DATABASE_PATH: file };
+		const command = (...args: string[]) =>
+			spawnSync(process.execPath, [backupBundle, ...args], {
+				cwd: root,
+				encoding: 'utf8',
+				timeout: 60_000,
+				env
+			});
+
+		const backup = command('backup');
+		expect(backup.status, backup.stderr).toBe(0);
+		const [snapshot] = readdirSync(join(workDir, 'backup-test', 'backups'));
+		const restore = command('restore', join(workDir, 'backup-test', 'backups', snapshot));
+		expect(restore.status, restore.stderr).toBe(0);
+		expect(restore.stdout).toContain('pre-restore-');
+		expect(command().status).toBe(2);
+	}, 60_000);
+
+	it('is the command DEPLOYMENT.md gives', () => {
+		const deployment = readFileSync(join(root, 'docs', 'DEPLOYMENT.md'), 'utf8');
+		expect(deployment).toContain('node build/scripts/backup.js restore');
+	});
+});
+
+describe('the development entry point of the backup command (tsx)', () => {
+	it('loads by relative imports and explains wrong usage', () => {
+		const result = run([tsxCli, 'scripts/backup.ts']);
+		expect(result.status, result.stderr).toBe(2);
+		expect(result.stderr).toContain('Usage');
+	}, 60_000);
 });
 
 describe('the development entry point (tsx)', () => {

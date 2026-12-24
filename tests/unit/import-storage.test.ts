@@ -100,7 +100,7 @@ describe('the request body limit of the deployment', () => {
 	it('is larger than the largest upload, in the Dockerfile and in docker-compose.yml', () => {
 		const root = resolve(import.meta.dirname, '../..');
 		const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
-		const compose = readFileSync(join(root, 'deploy/docker-compose.yml'), 'utf8');
+		const compose = readFileSync(join(root, 'docker-compose.yml'), 'utf8');
 		const fromDockerfile = /BODY_SIZE_LIMIT=(\S+)/.exec(dockerfile)?.[1];
 		const fromCompose = /BODY_SIZE_LIMIT:\s*(\S+)/.exec(compose)?.[1];
 		expect(fromDockerfile).toBeDefined();

@@ -64,7 +64,7 @@ describe('kit.csp (the one place the policy is set)', () => {
 
 describe('no CSP anywhere else', () => {
 	it('the Caddyfile sets no Content-Security-Policy header (only a note saying so)', () => {
-		const lines = read('deploy/Caddyfile')
+		const lines = read('Caddyfile')
 			.split('\n')
 			.map((line) => line.trim())
 			.filter((line) => line !== '' && !line.startsWith('#'));

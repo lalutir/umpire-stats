@@ -1,0 +1,23 @@
+# Caddy gets and renews the HTTPS certificate for $DOMAIN by itself (ports 80 and 443 must be
+# reachable from the internet) and redirects http to https.
+# The Cloudflare DNS record for $DOMAIN must be "DNS only" (grey cloud): the app rate-limits logins
+# by the client address Caddy reports, and behind Cloudflare's proxy that would be a Cloudflare one.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# NOTE: the CSP is set by the app (SvelteKit csp config with nonces) so that
+	# it lives in exactly one place. Do not add a second Content-Security-Policy here.
+
+	reverse_proxy app:3000
+}

@@ -8,18 +8,17 @@ Single-user app holding personal data (match history, possibly fees and home-rel
 - Passwords: argon2id (`@node-rs/argon2`, m = 19 MiB, t = 2, p = 1), 12 to 256 characters, checked against a small common-password list. An unknown email still costs one hash (dummy hash), so timing does not reveal accounts.
 - Second factor: TOTP (RFC 6238) is mandatory. A password step alone only gives a 15-minute `pending` session; a user without TOTP can reach only `/setup/totp` and `/logout` until the authenticator is confirmed. A code works once (replay is rejected and audited). The TOTP secret is stored AES-256-GCM encrypted under a key derived from `APP_SECRET`. Ten one-time recovery codes are stored as keyed hashes and shown once. Passkeys (WebAuthn) are a planned upgrade.
 - Sessions: random 256-bit token in an `HttpOnly; Secure; SameSite=Lax` cookie named `__Host-session` (`Secure` is set explicitly, so it also works on `http://localhost`), only the SHA-256 hash stored server side, idle timeout 30 days, absolute 90 days (PWA on a phone should not log out weekly), rotated at every step (password, second factor, TOTP enrolment), revocable from settings. Revoked and expired sessions stay in the table (`deleted_at`, timestamps); nothing is purged.
-- Login rate limiting: generic error messages and constant-time comparisons, one argon2 verify per attempt (real or dummy), all checks inside a serial in-process gate. After 5 failures for one account (any address) or from one address (any account), further attempts are refused for `min(15 min, 30 s * 2^(n-5))` from the last failure, also when the password is right. The counters are derived from the append-only `audit_log` (failure rows are never merged; the refusal rows are written at most once per address per minute). The address is stored only as a keyed hash. Known limit: the first attempt after a lock ends is a real guess, and a failing one starts the next lock, so someone who knows the owner's email and keeps sending wrong passwords (one per second is enough, from any address) keeps the account locked for as long as they keep at it; it ends by itself 15 minutes after their last guess. That is a denial of service, not a way in (strong password plus mandatory TOTP). Likewise more than 9 simultaneous login requests make the serial gate refuse the owner until the flood stops. Ways out and the reasoning: `decisions/0003-auth.md` and `DEPLOYMENT.md` (blocking the source at Cloudflare, or logging in under a different email, because the counter belongs to the email text).
+- Login rate limiting: generic error messages and constant-time comparisons, one argon2 verify per attempt (real or dummy), all checks inside a serial in-process gate. After 5 failures for one account (any address) or from one address (any account), further attempts are refused for `min(15 min, 30 s * 2^(n-5))` from the last failure, also when the password is right. The counters are derived from the append-only `audit_log` (failure rows are never merged; the refusal rows are written at most once per address per minute). The address is stored only as a keyed hash. Known limit: the first attempt after a lock ends is a real guess, and a failing one starts the next lock, so someone who knows the owner's email and keeps sending wrong passwords (one per second is enough, from any address) keeps the account locked for as long as they keep at it; it ends by itself 15 minutes after their last guess. That is a denial of service, not a way in (strong password plus mandatory TOTP). Likewise more than 9 simultaneous login requests make the serial gate refuse the owner until the flood stops. Ways out and the reasoning: `decisions/0003-auth.md` and `DEPLOYMENT.md` (blocking the source on the droplet, or logging in under a different email, because the counter belongs to the email text).
 - Audit: every login success, password failure, second-factor failure, rate-limited attempt, recovery-code use, logout, session revoke, TOTP enrolment and recovery-code regeneration writes one `audit_log` row, never with a password, code or token.
 - CSRF: SvelteKit's origin check on form posts (left at its default), plus the hook rejects any non-GET request whose `Origin` is not the app's own origin; state-changing JSON requests under `/api` also need `X-Requested-With: fetch`. Logout and session revoke are POST only.
 - Request guard: `hooks.server.ts` is default-deny. Only the paths in `decisions/0004-public-routes.md` are reachable without a session, matched exactly; everything else gets a redirect to `/login` (HTML navigations) or 401. Paths starting with `//` are refused (SvelteKit advisory GHSA-pfhg-q3qv-9q6r).
 
 ## Transport and edge
 
-- Cloudflare SSL mode **Full (strict)** with a Cloudflare Origin CA certificate on Caddy; "Always use HTTPS", HSTS on.
-- The origin accepts 443 only from Cloudflare IP ranges (DigitalOcean Cloud Firewall, not ufw: Docker bypasses ufw for published ports). SSH only from your own IP, key-only.
-- Caddy trusts the client IP from `CF-Connecting-IP` only because the firewall guarantees traffic comes from Cloudflare. If the firewall rule is ever loosened, that header can be forged and IP rate limiting becomes unreliable.
-- The app reads the client address from `X-Forwarded-For` through adapter-node (`ADDRESS_HEADER=X-Forwarded-For`, `XFF_DEPTH=1` in `deploy/docker-compose.yml`), so it takes the last address Caddy added. Caddy must send exactly one value there (`CF-Connecting-IP`); that chain has not been tested against real Cloudflare traffic. If the header is wrong or missing, all clients fall into one address bucket and the per-account limit still holds.
-- Optional extra gate: Cloudflare Access (free for up to 50 users) in front of the whole hostname. It adds a second login in front of the app. Test the PWA service worker and offline sync carefully if you enable it.
+- Caddy terminates TLS with its own Let's Encrypt certificate and redirects HTTP to HTTPS; HSTS on. Cloudflare only serves DNS ("DNS only"): there is no WAF or DDoS protection in front of the droplet.
+- Only Caddy publishes ports (80, 443 and 443/udp); the app's port is internal. ufw allows SSH and those ports; it cannot filter ports that Docker publishes (block a source in the `DOCKER-USER` chain). SSH key-only, no root login.
+- The app reads the client address from `X-Forwarded-For` through adapter-node (`ADDRESS_HEADER=X-Forwarded-For`, `XFF_DEPTH=1` in `docker-compose.yml`), so it takes the last address Caddy added. Caddy replaces whatever a client sends with the address that connected, so a made-up header has no effect (the smoke test checks). This only holds without a proxy in front of Caddy. No `AAAA` record: Docker's IPv6 proxying would give all IPv6 visitors one address.
+- The app container has a read-only root filesystem, no Linux capabilities, no new privileges and a memory limit.
 
 ## Headers
 
@@ -32,8 +31,8 @@ Offline support (ADR 0010) keeps two things on the phone, unencrypted: HTML of a
 ## Data protection
 
 - Database file only on the Docker volume; container runs as non-root, read-only root filesystem where possible.
-- Backups: Spaces bucket private, versioning on, access key scoped to that bucket only. The bucket is encrypted at rest by DigitalOcean; consider Litestream client-side encryption if you want zero trust in the provider.
-- Secrets only in `deploy/.env` on the server (mode 600) and in GitHub Actions secrets if CI deploys.
+- Backups: snapshots sit on the data volume (ADR 0011). Copies taken off the server hold personal data, password hashes and encrypted TOTP secrets: keep them private.
+- Secrets only in `.env` on the server (mode 600). CI needs no secrets.
 - Personal data (Excel, RefAssist exports) never enters git; `.gitignore` and `.claude/settings.json` enforce this.
 - The app is private personal software, but it still processes personal data of others (names of fellow umpires, teams). Keep it to what is needed for the statistics, do not publish it, and delete nothing silently (see data policy).
 
@@ -56,12 +55,12 @@ Lockfile committed, `npm ci` in CI and Docker, Dependabot weekly, `npm audit --o
 
 ## Hardening checklist (tick off before first real data)
 
-- [ ] Cloudflare Full (strict) + Origin cert installed
-- [ ] DO Cloud Firewall: 443 from Cloudflare only, 22 from your IP only, 80 closed
+- [ ] Cloudflare record is "DNS only", no AAAA record, certificate issued
+- [ ] ufw: SSH, 80 and 443 only; the app service publishes no port
 - [ ] SSH password login disabled, root login disabled, unattended-upgrades on
 - [ ] TOTP enabled on the owner account and recovery codes stored in a password manager
-- [ ] `APP_SECRET` (at least 32 characters) set in `deploy/.env` and backed up outside the server; losing it voids the stored TOTP secrets and recovery codes
+- [ ] `APP_SECRET` (at least 32 characters) set in `.env` and backed up outside the server; losing it voids the stored TOTP secrets and recovery codes
 - [x] Login rate limit verified by test
 - [x] Every route returns 303/401 without a session (automated test enumerates routes)
 - [x] CSP has no `unsafe-inline`/`unsafe-eval`
-- [ ] Backup restored into a scratch droplet at least once
+- [ ] Off-site copy made (snapshots and attachments) and one restore tried

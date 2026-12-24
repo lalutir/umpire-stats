@@ -125,7 +125,7 @@ describe('ADR 0003 (authentication)', () => {
 		const deployment = readText('docs/DEPLOYMENT.md');
 		expect(deployment).toMatch(/renews it/);
 		expect(deployment).toMatch(/different email/i);
-		expect(deployment).toMatch(/block or challenge the source in Cloudflare/);
+		expect(deployment).toMatch(/block the source on the droplet/);
 
 		expect(readText('docs/SECURITY.md')).toMatch(
 			/Known limit: the first attempt after a lock ends/

@@ -1,0 +1,48 @@
+# Weekly update pull requests, grouped so a week brings one pull request per kind of update.
+# Dependabot only opens pull requests; the workflows check each of them like any other change.
+#
+# Not covered, on purpose: the Node version (see the docker entry below) and the actionlint image
+# in .github/workflows/image.yml, which is pinned by digest and bumped by hand.
+version: 2
+updates:
+  # Majors stay separate pull requests, because they are the ones that can need changes in the code.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      runtime:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
+      dev-tools:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+
+  # The Dockerfile (base image). Node is ignored: a bump of ARG NODE_VERSION alone would fail the
+  # test that keeps it equal to .nvmrc, so change both by hand.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+
+  # docker-compose.yml (the pinned Caddy image); the docker ecosystem only reads Dockerfiles.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  # The actions in .github/workflows (pinned to a commit SHA with a version comment).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
