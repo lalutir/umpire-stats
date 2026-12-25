@@ -20,10 +20,13 @@
 		<MatchForm
 			mode="edit"
 			userId={data.userId}
-			initial={form?.values ?? data.values}
+			initial={form ? { ...data.values, ...form.values } : data.values}
+			storedValues={data.values}
+			storedNotes={data.notes}
 			serverErrors={form?.errors}
 			suggestions={data.suggestions}
 			tournamentGrades={data.tournamentGrades}
+			tournamentNotes={data.tournamentNotes}
 			storedSeason={data.seasonLabel}
 			storedStatus={data.storedStatus}
 			storedGrades={data.stored}

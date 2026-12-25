@@ -13,7 +13,7 @@ import {
 	RESTORABLE_MATCH_FIELDS,
 	type RestorableMatchField
 } from '../db/matches';
-import type { MatchSnapshot } from '../db/revisions';
+import { snapshotNotes, type MatchSnapshot } from '../db/revisions';
 import { competition, person, season, team, venue } from '../db/schema';
 
 export interface Change {
@@ -83,7 +83,7 @@ function describeGrade(grade: SnapshotGrade | undefined): string {
 			.replace('{total}', String(grade.raw_total))
 			.replace('{max}', String(grade.raw_max))})`;
 	}
-	return grade.note ? `${text}: ${String(grade.note)}` : text;
+	return text;
 }
 
 function gradeChanges(before: MatchSnapshot | undefined, after: MatchSnapshot): Change[] {
@@ -104,6 +104,18 @@ function gradeChanges(before: MatchSnapshot | undefined, after: MatchSnapshot): 
 		if (from === to) to = `${to} (${nl.history.detailsChanged})`;
 		const label = nl.history.grade.replace('{source}', nl.history.sources[source]);
 		return [{ label, before: from, after: to }];
+	});
+}
+
+function noteChanges(before: MatchSnapshot | undefined, after: MatchSnapshot): Change[] {
+	const old = before ? snapshotNotes(before) : undefined;
+	const now = snapshotNotes(after);
+	return GRADE_SOURCES.flatMap((source) => {
+		const from = old?.get(source)?.body ?? '';
+		const to = now.get(source)?.body ?? '';
+		if (from === to) return [];
+		const label = nl.history.note.replace('{source}', nl.history.sources[source]);
+		return [{ label, before: from || EMPTY, after: to || EMPTY }];
 	});
 }
 
@@ -131,7 +143,7 @@ export function buildHistory(db: AppDatabase, matchId: string): HistoryEntry[] {
 			revisionNo: revision.revisionNo,
 			at: formatLocalDateTime(revision.createdAt),
 			reason: nl.history.reasons[revision.reason],
-			changes: [...changes, ...gradeChanges(previous, current)]
+			changes: [...changes, ...gradeChanges(previous, current), ...noteChanges(previous, current)]
 		};
 	});
 }

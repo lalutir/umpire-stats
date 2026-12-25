@@ -1,16 +1,32 @@
 // What the match form needs from the database: defaults for a new match, suggestions for the text
-// fields, the grades of tournaments already graded, and the stored values of a match to edit.
+// fields, the grades and notes of tournaments, and the stored values of a match to edit.
 
 import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { FEEDBACK_SOURCES, FEEDBACK_ITEMS, type FeedbackSource } from '../../feedback-items';
-import { gradeText, itemField, scoreField, tournamentKey, type FormValues } from '../../match-form';
+import {
+	gradeText,
+	itemField,
+	noteField,
+	scoreField,
+	tournamentKey,
+	type FormValues
+} from '../../match-form';
 import { normalizeName } from '../../names';
 import { amsterdamDate, seasonLabelForDate } from '../../time';
 import type { AppDatabase } from '../db/client';
-import { getMatch, listGrades } from '../db/match-queries';
-import { competition, match, person, season, team, tournamentGrade } from '../db/schema';
+import { getMatch, listGrades, listNotes } from '../db/match-queries';
+import {
+	competition,
+	match,
+	person,
+	season,
+	team,
+	tournamentGrade,
+	tournamentNote
+} from '../db/schema';
 import { notDeleted } from '../db/soft-delete';
 import { latestRevision } from '../db/revisions';
+import { noteMeta } from './note-meta';
 
 export interface Suggestions {
 	partners: string[];
@@ -146,12 +162,29 @@ export function tournamentGrades(db: AppDatabase): TournamentGrades {
 	return Object.fromEntries(rows.map((row) => [tournamentKey(row.season, row.name), row.score10]));
 }
 
+/** Notes of tournaments by `tournamentKey`. */
+export type TournamentNotes = Record<string, string>;
+
+export function tournamentNotes(db: AppDatabase): TournamentNotes {
+	const rows = db
+		.select({ name: competition.name, season: season.label, body: tournamentNote.body })
+		.from(tournamentNote)
+		.innerJoin(competition, eq(competition.id, tournamentNote.competitionId))
+		.innerJoin(season, eq(season.id, tournamentNote.seasonId))
+		.where(and(notDeleted(tournamentNote), isNull(competition.deletedAt)))
+		.orderBy(asc(tournamentNote.createdAt))
+		.all();
+	return Object.fromEntries(rows.map((row) => [tournamentKey(row.season, row.name), row.body]));
+}
+
 export interface EditData {
 	values: FormValues;
 	seasonLabel: string;
 	storedStatus: string;
 	/** Grades already stored, shown next to the empty inputs. */
 	stored: Partial<Record<FeedbackSource, number>>;
+	/** The sources with a stored note, each with its author and date as text. */
+	notes: Partial<Record<FeedbackSource, string>>;
 }
 
 /** The stored match as form values, or null when there is no live match with this id. */
@@ -177,6 +210,9 @@ export function loadForEdit(db: AppDatabase, id: string): EditData | null {
 		? tournamentGrades(db)[tournamentKey(seasonLabel, tournament)]
 		: undefined;
 	const shown = grade === undefined ? '' : gradeText(grade);
+	const note = tournament
+		? (tournamentNotes(db)[tournamentKey(seasonLabel, tournament)] ?? '')
+		: '';
 	const values: FormValues = {
 		id: row.id,
 		revision: text(latestRevision(db, id)),
@@ -200,17 +236,28 @@ export function loadForEdit(db: AppDatabase, id: string): EditData | null {
 		awayScore: text(row.awayScore),
 		notes: text(row.notes),
 		tournamentGrade: shown,
-		tournamentGradeShown: shown
+		tournamentGradeShown: shown,
+		tournamentNote: note,
+		tournamentNoteShown: note
 	};
 	// The grade inputs start empty: empty means unchanged.
 	for (const source of FEEDBACK_SOURCES) {
 		values[scoreField(source)] = '';
 		for (const item of FEEDBACK_ITEMS[source]) values[itemField(source, item)] = '';
+		values[noteField(source)] = '';
+	}
+	// The note inputs hold the stored text: emptying one clears it.
+	const notes: EditData['notes'] = {};
+	for (const item of listNotes(db, id)) {
+		const source = FEEDBACK_SOURCES.find((candidate) => candidate === item.source);
+		if (!source || item.body === '') continue;
+		values[noteField(source)] = item.body;
+		notes[source] = noteMeta(item);
 	}
 	const stored: EditData['stored'] = {};
 	for (const item of listGrades(db, id)) {
 		const source = FEEDBACK_SOURCES.find((candidate) => candidate === item.source);
 		if (source) stored[source] = item.score10;
 	}
-	return { values, seasonLabel, storedStatus: row.status, stored };
+	return { values, seasonLabel, storedStatus: row.status, stored, notes };
 }

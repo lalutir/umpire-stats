@@ -80,14 +80,20 @@
 			<a href={resolve(toPublic(`/matches?${matched}`) as '/')}>{stats.matches}</a>
 		</p>
 		<ul aria-label={text.list}>
-			{#each stats.entries as entry, index (`${entry.matchId} ${entry.source}`)}
+			{#each stats.entries as entry, index (entry.key)}
 				<li class:extra={ready && !expanded && index >= SHOWN}>
-					<a href={resolve(toPublic(`/matches/${entry.matchId}`) as '/')}>
-						{entry.date ? formatDate(entry.date) : text.undated}
-						{entry.match ?? nl.stats.unnamed}
-					</a>
+					{#if entry.matchId}
+						<a href={resolve(toPublic(`/matches/${entry.matchId}`) as '/')}>
+							{entry.date ? formatDate(entry.date) : text.undated}
+							{entry.match ?? nl.stats.unnamed}
+						</a>
+					{:else}
+						<h3>{entry.match}</h3>
+					{/if}
 					<p class="hint">
-						{nl.history.sources[entry.source]}
+						{entry.source === 'tournament'
+							? nl.detail.tournament
+							: nl.history.sources[entry.source]}
 						{entry.author ? text.by.replace('{name}', entry.author) : ''}
 						{entry.competition ?? ''}
 					</p>
@@ -145,6 +151,11 @@
 		min-height: var(--tap-target);
 		color: var(--color-primary);
 		font-weight: 600;
+	}
+
+	h3 {
+		margin: 0.5rem 0 0;
+		font-size: 1rem;
 	}
 
 	.note {

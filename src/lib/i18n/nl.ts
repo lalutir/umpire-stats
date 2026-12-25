@@ -255,6 +255,17 @@ export const nl = {
 			unauthorised: 'Je moet ingelogd zijn om dit te doen.',
 			notFound: 'Deze import bestaat niet.'
 		},
+		noteConflict: {
+			heading: 'Andere feedbacknotitie',
+			intro:
+				'Je hebt deze notitie zelf aangepast en het formulier zegt iets anders. Jouw tekst blijft staan, tenzij je voor vervangen kiest.',
+			legend: 'Feedbacknotitie {source}',
+			existing: 'Nu opgeslagen:',
+			incoming: 'In het formulier:',
+			cleared: 'Je hebt deze notitie leeggemaakt.',
+			keep: 'Mijn tekst houden',
+			replace: 'Vervangen door de tekst van het formulier'
+		},
 		totals: {
 			matchesCreated: 'Nieuwe wedstrijden',
 			matchesExisting: 'Bestaande wedstrijden aangevuld',
@@ -1037,6 +1048,15 @@ export const nl = {
 		storedGrade: 'Opgeslagen cijfer: {grade}. Leeg laten verandert niets.',
 		tournamentGrade: 'Toernooicijfer (1 tot 10)',
 		tournamentGradeHint: 'Eén cijfer voor het hele toernooi in dit seizoen.',
+		feedbackNote: 'Feedbacknotitie',
+		feedbackNotes: 'Feedbacknotities',
+		noteOf: 'Feedbacknotitie {source}',
+		tournamentNote: 'Feedbacknotitie over het toernooi',
+		hasNote: 'notitie',
+		noteBy: 'Door {name}',
+		noteByOn: 'Door {name} op {date}',
+		noteOn: 'Geschreven op {date}',
+		noteEdited: 'Bewerkt op {date}',
 		save: 'Opslaan',
 		saveAndNew: 'Opslaan en nog een',
 		errors: {
@@ -1053,8 +1073,9 @@ export const nl = {
 			grade: '{field}: vul een cijfer van 1 tot 10 in.',
 			grade_both: '{field}: vul óf een cijfer óf de onderdelen in, niet allebei.',
 			items_partial: '{field}: beantwoord alle onderdelen, of wis de invoer.',
-			grades_not_played: '{field}: een wedstrijd met cijfers moet op Gespeeld staan.',
-			tournament_required: '{field}: vul het toernooi in bij het toernooicijfer.',
+			grades_not_played:
+				'{field}: een wedstrijd met cijfers of feedbacknotities moet op Gespeeld staan.',
+			tournament_required: '{field}: vul het toernooi in bij het toernooicijfer of de notitie.',
 			deleted:
 				'Deze wedstrijd is intussen verwijderd. Haal haar eerst terug of verwijder deze invoer.',
 			missing: 'Deze wedstrijd bestaat niet op de server.',
@@ -1422,6 +1443,7 @@ export const nl = {
 		noGrades: 'Er zijn nog geen cijfers.',
 		overall: 'Gemiddeld',
 		tournamentGrade: 'Toernooicijfer',
+		tournament: 'Toernooi',
 		edit: 'Bewerken',
 		delete: 'Verwijderen',
 		deleteWarning:
@@ -1458,6 +1480,7 @@ export const nl = {
 		restoreConfirm: 'Versie {number} herstellen',
 		empty: '–',
 		points: '{total} van {max}',
+		note: 'Feedbacknotitie {source}',
 		detailsChanged: 'onderdelen of gegevens gewijzigd',
 		grade: 'Cijfer {source}',
 		sources: {

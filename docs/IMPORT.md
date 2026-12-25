@@ -77,6 +77,8 @@ Open `/importeren`, choose one or many PDFs (a phone's file picker works; up to 
 7. **Confirm** writes everything in one transaction (one savepoint per match), with a `match_revision` (reason `import`) per change and an `audit_log` row. **Re-uploading the same PDF changes nothing** (the file is reported as already imported, and the run is closed at once); the same form re-exported with other bytes but the same scores adds nothing either.
 8. **Undo** on the run page hides what the run added and puts back what it filled or replaced; teams and people remain. It refuses when a match of the run was changed since (for example cards were entered), so nothing the owner typed is hidden.
 
+**Notes** (ADR 0014): the free text of a form is stored as the `match_note` of its source, with author and date. A form without text never blanks a note. A note the owner edited by hand that differs from the form is shown next to it on the preview and kept unless "vervangen" is chosen.
+
 Tests use PDFs generated in code (`tests/helpers/refassist-pdf.ts`), never the owner's real files. To compare the reader with real files, run `npm run pdf:check -- <folder>`: it prints one line per file and a summary (counts per kind, template, season, discipline), with no names unless `--names`.
 
 

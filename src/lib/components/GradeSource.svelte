@@ -2,7 +2,8 @@
 	import { FEEDBACK_ITEMS, ITEM_SCORES, itemGrade, type FeedbackSource } from '$lib/feedback-items';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
-	import { itemField, parseGrade, scoreField, type FormValues } from '$lib/match-form';
+	import { itemField, noteField, parseGrade, scoreField, type FormValues } from '$lib/match-form';
+	import NoteField from './NoteField.svelte';
 
 	interface Props {
 		source: FeedbackSource;
@@ -12,14 +13,17 @@
 		errors: Record<string, string>;
 		/** The grade already stored for this source. */
 		stored?: number;
+		/** Author and date of the stored note. */
+		noteMeta?: string;
 		open?: boolean;
 	}
 
-	let { source, values, errors, stored, open = $bindable(false) }: Props = $props();
+	let { source, values, errors, stored, noteMeta, open = $bindable(false) }: Props = $props();
 
 	const format = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1 });
 	const codes = $derived(FEEDBACK_ITEMS[source]);
 	const score = $derived(scoreField(source));
+	const note = $derived(noteField(source));
 	const answered = $derived(
 		codes
 			.map((item) => values[itemField(source, item)])
@@ -57,6 +61,7 @@
 	<summary>
 		<span>{nl.matches.sources[source]}</span>
 		<span class="summary-grade">{summary}</span>
+		{#if values[note]?.trim()}<span class="summary-grade">{nl.matches.hasNote}</span>{/if}
 	</summary>
 
 	{#if stored !== undefined}
@@ -112,6 +117,15 @@
 	<button class="button secondary block" type="button" onclick={clear}>
 		{fill(nl.matches.clearGrade, { source: nl.matches.sources[source] })}
 	</button>
+
+	<NoteField
+		name={note}
+		label={nl.matches.feedbackNote}
+		context={nl.matches.sources[source]}
+		bind:value={values[note]}
+		error={errors[note]}
+		meta={noteMeta}
+	/>
 </details>
 
 <style>

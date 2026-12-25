@@ -2,6 +2,7 @@
 // raw row kept per file, and the journal an undo walks back. Plain types, no imports of runtime code.
 
 import type { CompetitionScope, GradeSource, ImportRowStatus } from '../../enums';
+import type { SnapshotNote } from '../db/revisions';
 import type { Candidate, NameKind } from './entities';
 import type { FormKind, TemplateId } from './pdf/forms';
 import type { ParsedForm } from './pdf/parse';
@@ -14,6 +15,8 @@ export interface Decisions {
 	links: Record<string, string>;
 	/** `${group id}:${grade source}` -> what to do when the match already has another grade. */
 	grades: Record<string, 'keep' | 'replace'>;
+	/** Note conflict reference -> write the form's text over the note changed by hand. */
+	notes?: Record<string, 'replace'>;
 	/**
 	 * Excel runs only, absent for PDF runs: row reference -> 'apply' to write a shifted row over
 	 * its match, or 'new' to make a new match instead of the proposed link.
@@ -81,6 +84,17 @@ export interface GradeConflict {
 	decision: 'keep' | 'replace';
 }
 
+/** A note changed by hand that a form's text differs from. */
+export interface NoteConflict {
+	/** Covers the match, the source and both texts: a choice made for other texts does not apply. */
+	ref: string;
+	source: GradeSource;
+	/** '' when the owner cleared the note. */
+	existing: string;
+	incoming: string;
+	decision: 'keep' | 'replace';
+}
+
 /** An existing match (from the Excel sheet or entered by hand) that this group's forms may belong to. */
 export interface ExcelCandidate {
 	matchId: string;
@@ -109,6 +123,7 @@ export interface GroupOutcome {
 	candidates: ExcelCandidate[];
 	chosenLink: string | null;
 	conflicts: GradeConflict[];
+	noteConflicts: NoteConflict[];
 	warnings: string[];
 	/** Card counts are unknown after the run: they belong on the worklist. */
 	cardsUnknown: boolean;
@@ -179,6 +194,13 @@ export type Op =
 	  }
 	/** Last revision of the match after the run wrote to it: an undo refuses when it has moved on. */
 	| { op: 'revision_mark'; matchId: string; revisionNo: number }
+	/** A feedback note written by the run; an undo puts `before` back, or hides the new note. */
+	| {
+			op: 'note_written';
+			matchId: string;
+			source: GradeSource;
+			before: SnapshotNote | null;
+	  }
 	| { op: 'attachment_created'; attachmentId: string }
 	/** A tournament grade (Excel import) written by the run; an undo soft deletes it. */
 	| { op: 'tournament_grade_added'; id: string }

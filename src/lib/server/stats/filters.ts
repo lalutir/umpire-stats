@@ -20,7 +20,7 @@ import {
 	type StatsFilter
 } from '../../stats-query';
 import { classGroup, competitionKey, competitionLabel, levelKey } from './class-level';
-import type { GradeFact, MatchFact, TeamRef } from './types';
+import type { GradeFact, MatchFact, NoteFact, TeamRef } from './types';
 
 /** The sides of a match with the key they count under: the team, or its club. */
 export function sidesOf(fact: MatchFact, byClub: boolean) {
@@ -124,11 +124,15 @@ export function coachKey(grade: GradeFact): string {
 	return normalizeName(grade.author ?? '') || UNKNOWN;
 }
 
-/** Does this grade have a feedback note with this text, from this source? */
-export function noteMatches(grade: GradeFact, text?: string, source?: FeedbackSource): boolean {
-	if (!grade.note?.trim() || grade.source === 'other') return false;
-	if (source && grade.source !== source) return false;
-	return !text || normalizeName(grade.note).includes(normalizeName(text));
+/** Does this text contain the searched text? Without regard to case and spacing. */
+export const textMatches = (body: string, text?: string): boolean =>
+	!text || normalizeName(body).includes(normalizeName(text));
+
+/** Is this a feedback note with this text, from this source? */
+export function noteMatches(note: NoteFact, text?: string, source?: FeedbackSource): boolean {
+	if (!note.body.trim() || note.source === 'other') return false;
+	if (source && note.source !== source) return false;
+	return textMatches(note.body, text);
 }
 
 /** 1 (Monday) to 7 (Sunday) of a stored local date. */
@@ -204,7 +208,7 @@ export function has(fact: MatchFact, what: Has): boolean {
 		case 'calibration':
 			return !!gradeOf(fact, 'self') && PAIR_SOURCES.some((source) => gradeOf(fact, source));
 		case 'note':
-			return fact.grades.some((grade) => noteMatches(grade));
+			return !!fact.notes?.some((note) => noteMatches(note));
 		case 'bothteams':
 			return pairingOf(fact) !== null;
 	}
@@ -278,7 +282,7 @@ function matchesGradeDrill(fact: MatchFact, drill: Drill): boolean {
 	}
 	if (
 		(drill.nq || drill.nsrc) &&
-		!fact.grades.some((grade) => noteMatches(grade, drill.nq, drill.nsrc))
+		!fact.notes?.some((note) => noteMatches(note, drill.nq, drill.nsrc))
 	) {
 		return false;
 	}

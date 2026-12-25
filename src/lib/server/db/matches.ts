@@ -1,4 +1,5 @@
-// Match repository, the write side: create, edit, soft delete, restore, and set or remove a grade.
+// Match repository, the write side: create, edit, soft delete, restore, and set or remove a grade
+// or a feedback note.
 // Every write runs in one immediate transaction that also inserts the match_revision, so a change
 // and its revision commit together or not at all. Nothing here deletes a row: "delete" sets
 // deleted_at. Reads live in match-queries.ts.
@@ -8,22 +9,24 @@
 // decides about the rest. The importer uses this to make one import run one transaction.
 
 import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
-import type { RevisionReason } from '../../enums';
+import type { GradeSource, RevisionReason } from '../../enums';
 import { amsterdamDate, nowIso } from '../../time';
 import { isUuidV7 } from '../../uuid';
 import {
 	latestRevision,
 	recordRevision,
 	SNAPSHOT_VERSION,
+	snapshotNotes,
 	type Database,
 	type DbTransaction,
 	type MatchSnapshot,
 	type RevisionContext
 } from './revisions';
-import { match, matchGrade, matchRevision, team, venue } from './schema';
+import { match, matchGrade, matchNote, matchRevision, team, venue } from './schema';
 
 export type MatchRow = typeof match.$inferSelect;
 export type GradeRow = typeof matchGrade.$inferSelect;
+export type NoteRow = typeof matchNote.$inferSelect;
 
 export class MatchRepositoryError extends Error {
 	constructor(message: string) {
@@ -64,10 +67,19 @@ export interface GradeInput {
 	itemScores?: unknown[] | Record<string, unknown> | null;
 	rawTotal?: number | null;
 	rawMax?: number | null;
-	note?: string | null;
 	submittedAt?: string | null;
 	authorName?: string | null;
 	attachmentId?: string | null;
+}
+
+export interface NoteInput {
+	source: NoteRow['source'];
+	/** Plain text with LF line breaks; '' is a cleared note. */
+	body: string;
+	authorName?: string | null;
+	authoredAt?: string | null;
+	/** Set for a change by hand, null for text as an import wrote it. */
+	editedAt?: string | null;
 }
 
 export interface WriteOptions {
@@ -89,7 +101,6 @@ const GRADE_FIELDS = [
 	'itemScoresJson',
 	'rawTotal',
 	'rawMax',
-	'note',
 	'submittedAt',
 	'authorName',
 	'attachmentId'
@@ -340,7 +351,6 @@ function gradeValues(input: GradeInput): Partial<GradeRow> {
 	}
 	if (input.rawTotal !== undefined) values.rawTotal = input.rawTotal;
 	if (input.rawMax !== undefined) values.rawMax = input.rawMax;
-	if (input.note !== undefined) values.note = input.note;
 	if (input.submittedAt !== undefined) values.submittedAt = input.submittedAt;
 	if (input.authorName !== undefined) values.authorName = input.authorName;
 	if (input.attachmentId !== undefined) values.attachmentId = input.attachmentId;
@@ -438,6 +448,132 @@ export function softDeleteGrade(
 	});
 }
 
+const NOTE_FIELDS = ['body', 'authorName', 'authoredAt', 'editedAt'] as const;
+
+function loadLiveNote(tx: DbTransaction, matchId: string, source: NoteRow['source']) {
+	return tx
+		.select()
+		.from(matchNote)
+		.where(
+			and(eq(matchNote.matchId, matchId), eq(matchNote.source, source), isNull(matchNote.deletedAt))
+		)
+		.get();
+}
+
+/**
+ * Adds or changes the live note of one source ('edit' revision of the match). Fields left undefined
+ * keep their value on update and are NULL on create. Setting the same values again writes nothing.
+ */
+export function setNote(
+	db: Database,
+	matchId: string,
+	input: NoteInput,
+	options: WriteOptions = {}
+): NoteRow {
+	return write(db, options, (tx, context) => {
+		loadLiveMatch(tx, matchId);
+		const existing = loadLiveNote(tx, matchId, input.source);
+
+		if (!existing) {
+			const created = tx
+				.insert(matchNote)
+				.values({ ...input, matchId, createdAt: context.now, updatedAt: context.now })
+				.returning()
+				.get();
+			recordRevision(tx, matchId, options.reason ?? 'edit', context);
+			return created;
+		}
+
+		const changes: Partial<NoteRow> = {};
+		for (const key of NOTE_FIELDS) {
+			if (input[key] !== undefined && input[key] !== existing[key]) {
+				Object.assign(changes, { [key]: input[key] });
+			}
+		}
+		if (Object.keys(changes).length === 0) return existing;
+
+		const updated = tx
+			.update(matchNote)
+			.set({ ...changes, updatedAt: context.now })
+			.where(eq(matchNote.id, existing.id))
+			.returning()
+			.get();
+		recordRevision(tx, matchId, options.reason ?? 'edit', context);
+		return updated;
+	});
+}
+
+/**
+ * Soft deletes the live note of one source ('edit' revision), for the undo of an import that added
+ * it. The owner clearing a note is setNote with an empty body. No live note: nothing happens.
+ */
+export function softDeleteNote(
+	db: Database,
+	matchId: string,
+	source: NoteRow['source'],
+	options: WriteOptions = {}
+): void {
+	write(db, options, (tx, context) => {
+		loadLiveMatch(tx, matchId);
+		const existing = loadLiveNote(tx, matchId, source);
+		if (!existing) return;
+		tx.update(matchNote)
+			.set({ deletedAt: context.now, updatedAt: context.now })
+			.where(eq(matchNote.id, existing.id))
+			.run();
+		recordRevision(tx, matchId, options.reason ?? 'edit', context);
+	});
+}
+
+/**
+ * Puts the notes back as a revision had them; returns whether anything was written. What is written
+ * counts as changed by hand, so a later import asks before replacing it. A note that revision did
+ * not have is cleared, unless the revision is older than the note table: it cannot tell.
+ */
+function restoreNotes(
+	tx: DbTransaction,
+	matchId: string,
+	snapshot: MatchSnapshot,
+	now: string
+): boolean {
+	const wanted = snapshotNotes(snapshot);
+	const live = tx
+		.select()
+		.from(matchNote)
+		.where(and(eq(matchNote.matchId, matchId), isNull(matchNote.deletedAt)))
+		.all();
+	let changed = false;
+	const update = (id: string, values: Partial<NoteRow>) => {
+		tx.update(matchNote)
+			.set({ ...values, editedAt: now, updatedAt: now })
+			.where(eq(matchNote.id, id))
+			.run();
+		changed = true;
+	};
+	for (const note of live) {
+		const then = wanted.get(note.source as GradeSource);
+		if (!then) {
+			if (snapshot.notes && note.body !== '') update(note.id, { body: '' });
+		} else if (
+			then.body !== note.body ||
+			then.authorName !== note.authorName ||
+			then.authoredAt !== note.authoredAt
+		) {
+			const { body, authorName, authoredAt } = then;
+			update(note.id, { body, authorName, authoredAt });
+		}
+	}
+	const present = new Set<string>(live.map((note) => note.source));
+	for (const [source, then] of wanted) {
+		if (present.has(source) || then.body === '') continue;
+		tx.insert(matchNote)
+			.values({ ...then, matchId, source, editedAt: now, createdAt: now, updatedAt: now })
+			.run();
+		changed = true;
+	}
+	return changed;
+}
+
 /** The columns a merge of duplicate teams or venues, or a cup split, rewrites. */
 export type MergeablePatch = Partial<
 	Pick<MatchRow, 'homeTeamId' | 'awayTeamId' | 'venueId' | 'competitionId' | 'round'>
@@ -516,9 +652,9 @@ function differences(
 }
 
 /**
- * Puts the match and its grades back as they were in an earlier revision, as one new 'restore'
- * revision; the existing revisions stay as they are. A grade the snapshot did not have is soft
- * deleted, one that has gone since is added as a new row. id, source, externalId and deletedAt are
+ * Puts the match, its grades and its notes back as they were in an earlier revision, as one new
+ * 'restore' revision; the existing revisions stay as they are. A grade the snapshot did not have is
+ * soft deleted, one that has gone since is added as a new row. id, source, externalId and deletedAt are
  * never changed. When nothing differs nothing is written. A team or venue that was merged away
  * since is restored as the record it was merged into; when that would make the home and away team
  * the same, InvalidMatchError is thrown.
@@ -602,6 +738,8 @@ export function restoreRevision(
 				.run();
 			changed = true;
 		}
+
+		if (restoreNotes(tx, matchId, snapshot, context.now)) changed = true;
 
 		if (changed) {
 			// Checked last, so a retry is no error; throwing rolls the writes above back.

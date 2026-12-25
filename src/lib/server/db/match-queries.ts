@@ -6,9 +6,9 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import type { MatchScope, RevisionReason } from '../../enums';
 import { overallGrade } from '../../overall-grade';
 import type { AppDatabase } from './client';
-import type { GradeRow, MatchRow } from './matches';
+import type { GradeRow, MatchRow, NoteRow } from './matches';
 import type { Database, MatchSnapshot } from './revisions';
-import { match, matchGrade, matchRevision, team } from './schema';
+import { match, matchGrade, matchNote, matchRevision, team } from './schema';
 import { notDeleted, visible, type ReadOptions } from './soft-delete';
 
 export interface MatchFilter extends ReadOptions {
@@ -75,6 +75,20 @@ export function listGrades(db: Database, matchId: string, options: ReadOptions =
 		.orderBy(asc(matchGrade.source), asc(matchGrade.createdAt), asc(matchGrade.id))
 		.all()
 		.map((row) => row.grade);
+}
+
+/** Feedback notes of one match, cleared ones (empty body) included; hidden like the grades. */
+export function listNotes(db: Database, matchId: string, options: ReadOptions = {}): NoteRow[] {
+	return db
+		.select({ note: matchNote })
+		.from(matchNote)
+		.innerJoin(match, eq(match.id, matchNote.matchId))
+		.where(
+			and(eq(matchNote.matchId, matchId), visible(matchNote, options), visible(match, options))
+		)
+		.orderBy(asc(matchNote.source), asc(matchNote.createdAt), asc(matchNote.id))
+		.all()
+		.map((row) => row.note);
 }
 
 export function getMatchWithGrades(

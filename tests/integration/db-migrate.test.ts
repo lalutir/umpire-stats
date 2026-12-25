@@ -91,6 +91,7 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 				'import_run',
 				'match',
 				'match_grade',
+				'match_note',
 				'match_revision',
 				'person',
 				'person_alias',
@@ -100,6 +101,7 @@ describe('npm run db:migrate (drizzle-kit migrate)', () => {
 				'team',
 				'team_alias',
 				'tournament_grade',
+				'tournament_note',
 				'user',
 				'venue',
 				'venue_alias'
