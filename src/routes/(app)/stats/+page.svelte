@@ -11,12 +11,22 @@
 	import StatsNav from '$lib/components/stats/StatsNav.svelte';
 	import { nl } from '$lib/i18n/nl';
 	import { statLink } from '$lib/stats-links';
+	import { statsSearch } from '$lib/stats-query';
 	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { data } = $props();
 
 	const text = nl.stats;
 	const filter = $derived(data.filter);
+	// Only what the report knows: with a level or class group its numbers would differ.
+	const report = $derived(
+		statsSearch({
+			season: filter.season,
+			discipline: filter.discipline,
+			from: filter.from,
+			to: filter.to
+		})
+	);
 	const menu = $derived([
 		{ id: ANCHOR.teams, label: data.club ? text.teams.clubHeading : text.teams.heading },
 		{ id: ANCHOR.scorelines, label: text.scorelines.heading },
@@ -49,6 +59,13 @@
 		</a>
 	</p>
 
+	<p>
+		<a class="report" href={resolve(toPublic(`/report?${report}`) as '/')}>{text.reportLink}</a>
+	</p>
+	{#if filter.scope || filter.class}
+		<p class="hint">{text.reportHint}</p>
+	{/if}
+
 	{#if data.total === 0}
 		<p>{text.empty}</p>
 	{:else}
@@ -63,7 +80,8 @@
 </main>
 
 <style>
-	.total {
+	.total,
+	.report {
 		display: inline-flex;
 		align-items: center;
 		min-width: var(--tap-target);

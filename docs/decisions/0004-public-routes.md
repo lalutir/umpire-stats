@@ -37,6 +37,7 @@ The auth guard (`createHandle` in `src/lib/server/auth/handle.ts`, wired up in `
 | `/matches/:id` | Old address: 308 to `/wedstrijden/:id`. |
 | `/matches/:id/edit` | Old address: 308 to `/wedstrijden/:id/bewerken`. |
 | `/feedback/new` | Old address: 308 to `/feedback/nieuw`. |
+| `/report` | Old address: 308 to `/seizoensverslag`. |
 | `/stats` | Old address: 308 to `/statistieken`. |
 | `/stats/development` | Old address: 308 to `/statistieken/ontwikkeling`. |
 | `/stats/feedback` | Old address: 308 to `/statistieken/feedback`. |

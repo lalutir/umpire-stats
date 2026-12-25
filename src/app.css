@@ -312,3 +312,48 @@ legend {
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
+
+/* Paper and "save as PDF" (the season report): A4, without the app around the content. */
+@page {
+	size: A4;
+	margin: 15mm;
+}
+
+@media print {
+	/* Named one by one: '.bar' is also a chart bar and '.notice' also report text. */
+	header.bar,
+	.skip-link,
+	.offline,
+	.update,
+	.main > .notice,
+	.no-print {
+		display: none !important;
+	}
+
+	body {
+		background: #ffffff;
+		font-size: 10.5pt;
+	}
+
+	main {
+		max-width: none;
+		padding: 0;
+	}
+
+	h1,
+	h2,
+	h3,
+	caption {
+		break-after: avoid;
+	}
+
+	tr,
+	li,
+	blockquote {
+		break-inside: avoid;
+	}
+
+	thead {
+		display: table-header-group;
+	}
+}

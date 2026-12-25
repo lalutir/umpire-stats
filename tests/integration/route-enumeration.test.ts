@@ -102,6 +102,7 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/feedback',
 			'/feedback/new',
 			'/feedback/dummy-value',
+			'/report',
 			'/stats',
 			'/stats/dummy-value',
 			'/stats/colleagues/dummy-value',

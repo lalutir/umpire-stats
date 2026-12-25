@@ -53,6 +53,16 @@ Counting and averaging only: no text is interpreted and no advice is generated (
 - **Coverage**: matches with a grade, with item scores and with a note.
 - **Quotes**: the 5 newest form notes (a tournament note included, linked to every counted match of its tournament), typed tops and typed tips. Typed feedback follows its own date; with a veld or zaal filter it needs a linked match of that kind.
 
+## Season report (`/report`)
+
+A printable selection for one season, for someone else to read (`/seizoensverslag`, linked from the statistics overview). It adds no definitions: every number comes from the functions behind the statistics and feedback pages, so the rules above hold. A4 through the browser's print or "save as PDF"; nothing is generated on the server and there is no shareable link.
+
+- **Choice**: season (the current one by default), veld or zaal, a date range within the season, the sections, quotes and names. There is no scope or class filter.
+- **Previous season**: the whole previous season with the same veld or zaal choice; a date range narrows only the chosen season. A change is shown only with 3 or more matches on both sides.
+- **Tournaments** are the international ones. A tournament day is a distinct match date within one tournament; matches without a date are reported as such.
+- **Development points**: unfinished points of every period and finished ones dated in the period, both under the veld or zaal choice (a point without a linked match then drops out).
+- **Quotes and names** are off by default and left out on the server. Quotes: form notes, typed tops and tips, and the text of development points that did not come from the owner. Names: note authors, coaches and typed from-names. Colleague, team and match names are never in the report. Free text is printed as written and may itself contain names.
+
 ## Requested by the owner
 
 1. **Matches per exact team.** Team = the full team name as in RefAssist (`Klein Zwitserland JO14-1`), not the club. Table: team, number of matches, home/away split, last time umpired, average grade in those matches. Toggle "group by club" rolls teams up to the club (`Klein Zwitserland`).
