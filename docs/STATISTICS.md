@@ -59,7 +59,7 @@ A printable selection for one season, for someone else to read (`/seizoensversla
 
 - **Choice**: season (the current one by default), veld or zaal, a date range within the season, the sections, quotes and names. There is no scope or class filter.
 - **Previous season**: the whole previous season with the same veld or zaal choice; a date range narrows only the chosen season. A change is shown only with 3 or more matches on both sides.
-- **Tournaments** are the international ones. A tournament day is a distinct match date within one tournament; matches without a date are reported as such.
+- **Tournaments** are the recorded ones of the season (`docs/decisions/0016-tournaments.md`), national ones included, plus per competition the international matches not linked to one. Such matches join the tournament linked to their competition, so the count and grade equal the international overview. A tournament day is a recorded day up to today or a match date; a recorded day without a counted match follows the veld or zaal choice of its tournament. Matches without a date are reported as such. Day notes are not in the report.
 - **Development points**: unfinished points of every period and finished ones dated in the period, both under the veld or zaal choice (a point without a linked match then drops out).
 - **Quotes and names** are off by default and left out on the server. Quotes: form notes, typed tops and tips, and the text of development points that did not come from the owner. Names: note authors, coaches and typed from-names. Colleague, team and match names are never in the report. Free text is printed as written and may itself contain names.
 

@@ -33,6 +33,8 @@ file/paste  ->  parse (source specific)  ->  normalise  ->  match to existing  -
 5. **Confirm and write** in one transaction per import run, with a `match_revision` per change and an `import_run` summary. The preview is the same code run inside a transaction that is rolled back, so it cannot disagree with the write (ADR 0006).
 6. **Undo**: an import run can be reverted by soft-deleting what it created and restoring revisions it changed. Nothing is physically removed.
 
+7. **Tournaments** (PDF and RefAssist runs, ADR 0016): the preview proposes a tournament for the matches the run writes, from the class text, the officials on a form and the tournament cards of a page. Only what is selected on confirm is linked; undo takes it back. Matches imported earlier get the same proposals at `/tournaments/suggestions`.
+
 Idempotency test (must exist): importing the same file twice yields zero new rows the second time.
 
 ## Excel import

@@ -29,6 +29,8 @@ import {
 } from '../../db/matches';
 import { latestRevision, type DbTransaction } from '../../db/revisions';
 import { competition, importRun, match, season, venue } from '../../db/schema';
+import { applyEvents, journalLinks, type EventInput } from '../../tournaments/apply';
+import { cardFor } from '../../tournaments/suggest';
 import { splitCompetition } from '../competition-split';
 import {
 	findOrCreateCompetition,
@@ -421,7 +423,13 @@ function fill(run: Run, item: Item, current: MatchRow, diffs: CardDiff[], ops: O
 		before.kickoffAt = current.kickoffAt;
 		before.matchDate = current.matchDate;
 	}
-	updateMatch(tx, current.id, patch as MatchPatch, writeOptions(run));
+	const written = updateMatch(tx, current.id, patch as MatchPatch, writeOptions(run));
+	// A new date or season moves or clears the tournament day; an undo puts it back.
+	for (const key of ['tournamentId', 'tournamentDayId'] as const) {
+		if (written[key] === current[key]) continue;
+		before[key] = current[key];
+		patch[key] = written[key];
+	}
 	ops.push({ op: 'match_filled', matchId: current.id, before, after: patch });
 }
 
@@ -709,6 +717,29 @@ function totalsOf(outcome: RefassistOutcome): RefassistTotals {
 	};
 }
 
+/** Proposes a tournament for every match the run writes and links the ones decided on. */
+function linkEvents(run: Run, items: Item[]): void {
+	const written = new Map<string, Item>();
+	for (const item of items) {
+		const { status, matchId } = item.row;
+		if (matchId && (status === 'created' || status === 'updated')) written.set(matchId, item);
+	}
+	const cards = run.outcome.tournaments;
+	const inputs: EventInput[] = [...written].map(([matchId, { card, ref }]) => ({
+		ref,
+		matchId,
+		classText: card.competitionText,
+		card: card.tournament ? cardFor(cards, card.tournament, card.date) : null
+	}));
+	const { suggestions, ops } = applyEvents(run.tx, inputs, run.decisions, {
+		now: run.now,
+		userId: run.userId,
+		reason: 'import'
+	});
+	run.outcome.events = suggestions;
+	journalLinks(run.tx, run.outcome.journals, ops, (matchId) => written.get(matchId)!.input.id);
+}
+
 /**
  * Runs the import inside `tx`. The caller decides what happens to the transaction: a preview rolls
  * it back, a confirmation commits it and stores the outcome.
@@ -774,6 +805,7 @@ export function executeRefassist(
 	}
 
 	missingPass(run, items, input);
+	linkEvents(run, items);
 
 	outcome.names = [...run.names.values()].map((name) => ({
 		refId: name.refId,

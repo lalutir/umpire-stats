@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TournamentSuggestion from '$lib/components/TournamentSuggestion.svelte';
 	import { resolve } from '$app/paths';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import NameReview from '$lib/components/NameReview.svelte';
@@ -399,6 +400,20 @@
 								})}
 							</span>
 						</label>
+					{/each}
+				</section>
+			{/if}
+
+			{#if data.events.length > 0}
+				<section aria-labelledby="events-heading">
+					<h2 id="events-heading">{nl.tournaments.suggestion.legend}</h2>
+					{#each data.events as event (event.ref)}
+						{@const row = data.rows.find((entry) => entry.ref === event.ref)}
+						<TournamentSuggestion
+							suggestion={event}
+							match={row ? cardTitle(row) : text.decisions.unknownTeams}
+							named={event.named}
+						/>
 					{/each}
 				</section>
 			{/if}

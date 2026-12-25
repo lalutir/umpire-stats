@@ -24,17 +24,19 @@
 				nl.stats.international.grade
 			]}
 			rows={tournaments.rows.map((row) => [
-				row.competition,
+				row.name,
 				String(row.count),
 				// Without a date there is no day to count, which is not the same as no days.
-				row.dated === 0 ? nl.stats.none : String(row.days),
+				row.days === 0 ? nl.stats.none : String(row.days),
 				row.score10 === null ? nl.stats.none : formatGrade(row.score10)
 			])}
 		/>
-		{#if tournaments.coverage.date.covered > 0}
+		{#if tournaments.days > 0}
 			<p>{fill(text.daysTotal, { count: tournaments.days })}</p>
 		{/if}
-		<p>{fill(text.datesKnown, { ...tournaments.coverage.date })}</p>
+		{#if tournaments.coverage.date.total > 0}
+			<p>{fill(text.datesKnown, { ...tournaments.coverage.date })}</p>
+		{/if}
 	{/if}
 	{#if tournaments.coverage.tournament.total > 0}
 		<p>{fill(text.tournamentKnown, { ...tournaments.coverage.tournament })}</p>

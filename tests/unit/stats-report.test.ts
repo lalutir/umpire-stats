@@ -119,6 +119,7 @@ const data: ReportData = {
 			score10: 8.5
 		}
 	],
+	events: [],
 	tournamentNotes: [
 		{
 			competitionName: 'Testbeker',
@@ -208,8 +209,9 @@ describe('the hand-computed season', () => {
 		expect(report.tournaments).toEqual({
 			rows: [
 				{
-					key: 'testbeker',
-					competition: 'Testbeker',
+					key: 's26 testbeker',
+					name: 'Testbeker',
+					first: '2026-10-10',
 					count: 4,
 					days: 2,
 					dated: 3,
@@ -281,6 +283,61 @@ describe('the hand-computed season', () => {
 
 	it('shows open points of every period and finished ones of this one', () => {
 		expect(report.points!.map((point) => point.id)).toEqual(['e1', 'e2', 'e3']);
+	});
+});
+
+// Recorded tournaments over the same season: 'Testbeker 2026' (linked to the competition, e and f
+// linked, days 10 and 9 October) takes g and h too: 4 matches, days 9, 10, 11 = 3, grade 8,5.
+// 'Zaaltoernooi' (national indoor, c linked, day 5 December): 1 match, 1 day. 'Kamp' has a day and
+// no match. Total days 5; 5 matches, 4 dated.
+describe('recorded tournaments', () => {
+	const event = (id: string, values: Partial<ReportData['events'][number]>) => ({
+		id,
+		name: id,
+		season: '2026-2027',
+		discipline: 'outdoor' as const,
+		competitionKey: null,
+		days: [],
+		matchIds: [],
+		...values
+	});
+	const events = [
+		event('Testbeker 2026', {
+			competitionKey: 'testbeker',
+			days: ['2026-10-09', '2026-10-10'],
+			matchIds: ['e', 'f']
+		}),
+		event('Zaaltoernooi', { discipline: 'indoor', days: ['2026-12-05'], matchIds: ['c'] }),
+		event('Kamp', { days: ['2026-08-22'] }),
+		event('Vorig seizoen', { season: '2025-2026', days: ['2025-10-04'], matchIds: ['p1'] })
+	];
+	const part = (values: Partial<ReportQuery> = {}) =>
+		buildReport({ ...data, events }, query(values)).tournaments!;
+	const rows = (values: Partial<ReportQuery> = {}) =>
+		part(values).rows.map((row) => [row.name, row.count, row.days, row.score10]);
+
+	it('lists them with their days and takes the unlinked matches of their competition', () => {
+		expect(rows()).toEqual([
+			['Kamp', 0, 1, null],
+			['Testbeker 2026', 4, 3, 8.5],
+			['Zaaltoernooi', 1, 1, null]
+		]);
+		expect(part().days).toBe(5);
+		expect(part().coverage).toEqual({
+			tournament: { covered: 5, total: 5 },
+			date: { covered: 4, total: 5 }
+		});
+	});
+
+	it('narrows by discipline and dates', () => {
+		expect(rows({ discipline: 'indoor' })).toEqual([['Zaaltoernooi', 1, 1, null]]);
+		expect(rows({ from: '2026-10-10', to: '2026-10-10' })).toEqual([['Testbeker 2026', 2, 1, 8.5]]);
+	});
+
+	it('keeps the grade on a tournament that holds every match without the competition link', () => {
+		const all = [event('Los', { matchIds: ['e', 'f', 'g', 'h'] })];
+		const report = buildReport({ ...data, events: all }, query());
+		expect(report.tournaments!.rows).toMatchObject([{ name: 'Los', count: 4, score10: 8.5 }]);
 	});
 });
 

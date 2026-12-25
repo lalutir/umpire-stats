@@ -17,6 +17,8 @@
 
 The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
+Tournaments (migration `0011_tournaments`, ADR 0016) add `tournament`, `tournament_day` and `tournament_day_note`, and `match.tournament_id` and `tournament_day_id`: 26 tables in all.
+
 The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables. The RefAssist import (migration `0006_match_round`, ADR 0009) adds `match.round`. Feedback notes (migrations `0007_feedback_notes` and the insert-only `0008_feedback_notes_backfill`, ADR 0014) add `match_note` and `tournament_note`: 21 tables in all. Typed feedback (migration `0009_feedback_entries`, triggers in `0010_feedback_entry_triggers`, ADR 0015) adds `feedback_entry` and `feedback_entry_revision`: 23 tables in all.
 
 Still to come with their own steps: `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
@@ -107,6 +109,13 @@ The importer detects an international tournament (same competition and season) w
 
 ### Manual entry (the match form)
 `/matches/new` and `/matches/<id>/edit` write through the match repository, one transaction per post. The browser makes the UUID v7 of a new match, so a repeated post writes nothing. New rows have source `manual`. The season follows the date (1 August to 31 July). Cards and score are NULL unless the match is `played`; on an edit, empty stays NULL, only changed fields are written, and columns the form does not show (kickoff, venue, poule, role) are left alone. A match with grades cannot go back to `scheduled`, and a date cannot disagree with a stored kickoff. An edit page posts the revision it was loaded with: a save that would change something after a newer revision is refused. An international match gets no per-match grade here, only the tournament grade: a changed value soft-deletes the old row and inserts a new one, and an untouched pre-fill writes nothing. Because linking a PDF fills the kickoff and with it the date, the PDF importer only offers a dated match to forms of that same date. A manual match is offered when date and both teams agree, even without partner or grade, and again to later forms with its kickoff after it was linked (it keeps its own team spellings); linking is always the owner's choice.
+
+### tournament, tournament_day, tournament_day_note
+tournament: id, name, season_id, discipline (nullable), scope, venue_id (nullable), competition_id (nullable; one live tournament per competition and season)
+tournament_day: id, tournament_id, day_date (one live day per date)
+tournament_day_note: id, tournament_day_id, body (not empty; one live note per day, a changed text soft-deletes the old row)
+
+`match.tournament_id` and `tournament_day_id` are nullable foreign keys (ADR 0016), and part of match snapshots. The international tournament grade and note are read through the tournament's competition and season, never copied.
 
 ### feedback_entry
 `id, entry_date, from_kind ('self'|'coach'|'colleague'|'team'|'other'), from_name (optional), type ('top'|'tip'|'remark'), item (one of the five form items, or null), match_id (optional), text (not blank), point_status ('open'|'in_progress'|'done'|null)`. Feedback the owner typed; it has no grade and never enters a grade or a statistic. `entry_date` is its own local date, not necessarily the match's. A `point_status` is allowed on a tip only (CHECK) and makes it a development point. The link to a match stays when that match is soft-deleted. Delete sets `deleted_at`.

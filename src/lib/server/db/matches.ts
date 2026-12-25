@@ -23,6 +23,7 @@ import {
 	type RevisionContext
 } from './revisions';
 import { match, matchGrade, matchNote, matchRevision, team, venue } from './schema';
+import { LinkError, resolveLink, type TournamentLink } from './tournament-link';
 
 export type MatchRow = typeof match.$inferSelect;
 export type GradeRow = typeof matchGrade.$inferSelect;
@@ -231,6 +232,37 @@ function loadLiveMatch(tx: DbTransaction, id: string): MatchRow {
 	return row;
 }
 
+/** resolveLink with its refusal as the repository's InvalidMatchError. */
+function linkFor(
+	tx: DbTransaction,
+	next: { seasonId: string; matchDate?: string | null } & Partial<TournamentLink>,
+	explicit: { tournament: boolean; day: boolean }
+): TournamentLink {
+	try {
+		return resolveLink(
+			tx,
+			{
+				seasonId: next.seasonId,
+				matchDate: next.matchDate ?? null,
+				tournamentId: next.tournamentId ?? null,
+				tournamentDayId: next.tournamentDayId ?? null
+			},
+			explicit
+		);
+	} catch (cause) {
+		if (cause instanceof LinkError) throw new InvalidMatchError(cause.message);
+		throw cause;
+	}
+}
+
+/** Puts the resolved link in the patch, leaving out what the match already holds. */
+function patchLink(patch: Partial<TournamentLink>, link: TournamentLink, current: MatchRow) {
+	for (const key of ['tournamentId', 'tournamentDayId'] as const) {
+		if (link[key] !== current[key]) patch[key] = link[key];
+		else delete patch[key];
+	}
+}
+
 /**
  * Creates a match and its first revision ('create'). With an `id` that already exists nothing is
  * written and the existing match is returned, so a retried create never makes a duplicate.
@@ -257,6 +289,13 @@ export function createMatch(
 		}
 		const { id, kickoffAt, matchDate, ...rest } = input;
 		const dates = resolveDates({ kickoffAt, matchDate });
+		if (rest.tournamentId || rest.tournamentDayId) {
+			linkFor(
+				tx,
+				{ ...rest, matchDate: dates.matchDate },
+				{ tournament: !!rest.tournamentId, day: !!rest.tournamentDayId }
+			);
+		}
 		const inserted = tx
 			.insert(match)
 			.values({
@@ -301,6 +340,16 @@ export function updateMatch(
 		}
 		if (Object.keys(changes).length === 0) return current;
 
+		const next = { ...current, ...changes } as MatchRow;
+		if (next.tournamentId || next.tournamentDayId) {
+			const link = linkFor(tx, next, {
+				tournament: 'tournamentId' in changes,
+				day: 'tournamentDayId' in changes
+			});
+			patchLink(changes, link, current);
+			if (Object.keys(changes).length === 0) return current;
+		}
+
 		const updated = tx
 			.update(match)
 			.set({ ...changes, updatedAt: context.now })
@@ -322,9 +371,14 @@ function setDeletedAt(
 	return write(db, options, (tx, context) => {
 		const current = loadMatch(tx, id);
 		if ((current.deletedAt !== null) === deleted) return current;
+		// A match that comes back may point at a tournament or day deleted in the meantime.
+		const link =
+			!deleted && current.tournamentId
+				? linkFor(tx, current, { tournament: false, day: false })
+				: {};
 		const updated = tx
 			.update(match)
-			.set({ deletedAt: deleted ? context.now : null, updatedAt: context.now })
+			.set({ ...link, deletedAt: deleted ? context.now : null, updatedAt: context.now })
 			.where(eq(match.id, id))
 			.returning()
 			.get();
@@ -693,6 +747,11 @@ export function restoreRevision(
 			restored.homeTeamId === restored.awayTeamId
 		) {
 			throw new InvalidMatchError('Home and away team would be the same after a merge');
+		}
+		// A tournament or day that has gone since is not brought back as a dangling link.
+		if (restored.tournamentId || restored.tournamentDayId) {
+			const link = linkFor(tx, restored as MatchRow, { tournament: false, day: false });
+			patchLink(patch, link, current);
 		}
 		if (Object.keys(patch).length > 0) {
 			tx.update(match)

@@ -45,6 +45,9 @@ export const PAGES: ReadonlyArray<readonly [string, string]> = [
 	['/competitions', '/competities'],
 	['/competitions/split', '/competities/splitsen'],
 	['/competitions/:id', '/competities/:id'],
+	['/tournaments', '/toernooien'],
+	['/tournaments/suggestions', '/toernooien/voorstellen'],
+	['/tournaments/:id', '/toernooien/:id'],
 	['/teams', '/teams'],
 	['/venues', '/locaties']
 ];
@@ -211,7 +214,9 @@ export const DECISIONS: Readonly<Record<string, { name: string; values?: Values 
 	cancel: { name: 'afgelasten', values: { apply: 'toepassen' } },
 	scope: { name: 'niveau', values: SCOPE },
 	comp: { name: 'competitie' },
-	round: { name: 'ronde' }
+	round: { name: 'ronde' },
+	event: { name: 'toernooidag', values: { none: 'geen', new: 'nieuw' } },
+	ename: { name: 'toernooinaam' }
 };
 
 /** Form action names (`?/name`). */
@@ -238,7 +243,11 @@ export const ACTION = {
 	delete: 'verwijderen',
 	undelete: 'terugzetten',
 	restore: 'herstellen',
-	point: 'ontwikkelpunt'
+	point: 'ontwikkelpunt',
+	addDay: 'dag-toevoegen',
+	saveDay: 'dag-opslaan',
+	deleteDay: 'dag-verwijderen',
+	saveNote: 'dagnotitie'
 } as const;
 
 /** Anchors in the address: section ids of the pages. */

@@ -44,10 +44,24 @@ export interface ReportEntry extends ManualEntry {
 	text: string;
 }
 
+/** A tournament the owner recorded (docs/decisions/0016), with its live days and matches. */
+export interface ReportTournament {
+	id: string;
+	name: string;
+	/** The season label. */
+	season: string;
+	discipline: Discipline | null;
+	/** Of the international competition it is linked to, as inTournament compares it. */
+	competitionKey: string | null;
+	days: readonly string[];
+	matchIds: readonly string[];
+}
+
 export interface ReportData {
 	matches: readonly MatchFact[];
 	tournaments: readonly TournamentFact[];
 	tournamentNotes: readonly TournamentNoteFact[];
+	events: readonly ReportTournament[];
 	entries: readonly ReportEntry[];
 }
 
@@ -112,31 +126,92 @@ function matchesPart(selected: MatchFact[]) {
 	};
 }
 
-function tournamentsPart(selected: MatchFact[], tournaments: readonly TournamentFact[]) {
-	const international = selected.filter((fact) => fact.scope === 'international');
-	const rows = internationalStats(selected, tournaments).tournaments.map((row) => {
-		const played = international.filter((fact) =>
-			inTournament(fact, row.seasonId, row.competitionKey)
-		);
-		const dates = played.flatMap((fact) => fact.date ?? []);
+interface TournamentGroup {
+	key: string;
+	name: string;
+	/** The recorded days within the period. */
+	days: string[];
+	matches: MatchFact[];
+	score10: number | null;
+}
+
+/**
+ * The recorded tournaments of the season, plus per competition the international matches that are
+ * not linked to one. The grade of an international tournament is the statistics page's, once.
+ */
+function tournamentsPart(query: ReportQuery, selected: MatchFact[], data: ReportData) {
+	const { season, discipline, from, to } = query;
+	const events = data.events.filter((event) => event.season === season);
+	const groups: (TournamentGroup & { competitionKey: string | null })[] = events.map((event) => {
+		const ids = new Set(event.matchIds);
+		// A day without a counted match follows the tournament's own discipline.
+		const ofKind = !discipline || event.discipline === discipline;
 		return {
-			key: row.competitionKey,
-			competition: row.competition,
-			count: row.count,
-			days: new Set(dates).size,
-			dated: dates.length,
-			score10: row.score10
+			key: event.id,
+			name: event.name,
+			competitionKey: event.competitionKey,
+			days: ofKind ? event.days.filter((day) => (!from || day >= from) && (!to || day <= to)) : [],
+			matches: selected.filter((fact) => ids.has(fact.id)),
+			score10: null
 		};
 	});
+
+	const linked = new Set(events.flatMap((event) => event.matchIds));
+	for (const row of internationalStats(selected, data.tournaments).tournaments) {
+		const ofRow = (fact: MatchFact) => inTournament(fact, row.seasonId, row.competitionKey);
+		const unlinked = selected.filter((fact) => !linked.has(fact.id) && ofRow(fact));
+		// The tournament of this competition; else the only one that holds all its matches.
+		const holders = groups.filter((group) => group.matches.some(ofRow));
+		const owner =
+			groups.find((group) => group.competitionKey === row.competitionKey) ??
+			(unlinked.length === 0 && holders.length === 1 && holders[0].score10 === null
+				? holders[0]
+				: undefined);
+		if (owner) {
+			owner.matches.push(...unlinked);
+			owner.score10 = row.score10;
+		} else {
+			groups.push({
+				key: `${row.seasonId} ${row.competitionKey}`,
+				name: row.competition,
+				competitionKey: row.competitionKey,
+				days: [],
+				matches: unlinked,
+				score10: row.score10
+			});
+		}
+	}
+
+	const rows = groups
+		.filter((group) => group.matches.length + group.days.length > 0 || group.score10 !== null)
+		.map((group) => {
+			const dates = group.matches.flatMap((fact) => fact.date ?? []);
+			const days = [...new Set([...group.days, ...dates])].sort();
+			return {
+				key: group.key,
+				name: group.name,
+				first: days[0] ?? '',
+				count: group.matches.length,
+				days: days.length,
+				dated: dates.length,
+				score10: group.score10
+			};
+		})
+		.sort((a, b) => a.first.localeCompare(b.first) || a.name.localeCompare(b.name, 'nl'));
 	const sum = (value: (row: (typeof rows)[number]) => number) =>
 		rows.reduce((total, row) => total + value(row), 0);
+	const matched = sum((row) => row.count);
 	return {
 		rows,
 		days: sum((row) => row.days),
 		coverage: {
-			/** International matches of which the tournament is known. */
-			tournament: { covered: sum((row) => row.count), total: international.length },
-			date: { covered: sum((row) => row.dated), total: sum((row) => row.count) }
+			/** International and linked matches of which the tournament is known. */
+			tournament: {
+				covered: matched,
+				total: selected.filter((fact) => fact.scope === 'international' || linked.has(fact.id))
+					.length
+			},
+			date: { covered: sum((row) => row.dated), total: matched }
 		}
 	};
 }
@@ -285,7 +360,7 @@ export function buildReport(data: ReportData, query: ReportQuery) {
 		total: selected.length,
 		period: part('period', () => periodPart(ofSeason, selected, query)),
 		matches: part('matches', () => matchesPart(selected)),
-		tournaments: part('tournaments', () => tournamentsPart(selected, data.tournaments)),
+		tournaments: part('tournaments', () => tournamentsPart(query, selected, data)),
 		grades: part('grades', () => gradesPart(selected, previous)),
 		cards: part('cards', () => cardsPart(selected)),
 		points: part('points', () => pointsPart(query, data.entries)),

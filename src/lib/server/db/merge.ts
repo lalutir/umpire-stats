@@ -11,7 +11,7 @@ import { createTeamAlias, createVenueAlias, softDeleteAlias } from '../import/en
 import type { AppDatabase } from './client';
 import { repointMatch } from './matches';
 import type { Database, DbTransaction } from './revisions';
-import { match, team, teamAlias, venue, venueAlias } from './schema';
+import { match, team, teamAlias, tournament, venue, venueAlias } from './schema';
 import { auditChange, change, ManageError, type ManageContext } from './seasons';
 
 export type MergeKind = 'team' | 'venue';
@@ -231,6 +231,13 @@ export function mergeRecords(
 					: { venueId: targetId },
 				{ now: () => now, changedBy: context.userId }
 			);
+		}
+		if (kind === 'venue') {
+			// deleted tournaments too, so none keeps pointing at a merged-away venue
+			tx.update(tournament)
+				.set({ venueId: targetId, updatedAt: now })
+				.where(eq(tournament.venueId, sourceId))
+				.run();
 		}
 		moveAliases(tx, kind, source, target, now);
 		fillTarget(tx, kind, sourceId, targetId, now);

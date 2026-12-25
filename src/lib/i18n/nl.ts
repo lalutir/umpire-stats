@@ -36,6 +36,7 @@ export const nl = {
 		}
 	},
 	nav: {
+		tournaments: 'Toernooien',
 		label: 'Hoofdmenu',
 		home: 'Start',
 		newMatch: 'Nieuwe wedstrijd',
@@ -1002,6 +1003,9 @@ export const nl = {
 		partnerHint: 'Kies een bestaande naam of typ een nieuwe.',
 		competition: 'Competitie of klasse',
 		tournament: 'Toernooi',
+		tournamentLink: 'Gekoppeld toernooi (niet verplicht)',
+		tournamentLinkHint: 'Uit je toernooienlijst; de dag volgt uit de datum.',
+		noTournament: 'Niet gekoppeld',
 		category: 'Categorie',
 		round: 'Ronde',
 		cards: 'Kaarten',
@@ -1078,6 +1082,7 @@ export const nl = {
 			grades_not_played:
 				'{field}: een wedstrijd met cijfers of feedbacknotities moet op Gespeeld staan.',
 			tournament_required: '{field}: vul het toernooi in bij het toernooicijfer of de notitie.',
+			tournament: '{field}: kies een toernooi uit het seizoen van de wedstrijd.',
 			deleted:
 				'Deze wedstrijd is intussen verwijderd. Haal haar eerst terug of verwijder deze invoer.',
 			missing: 'Deze wedstrijd bestaat niet op de server.',
@@ -1586,11 +1591,12 @@ export const nl = {
 		byCompetition: 'Per competitie',
 		byLevel: 'Per klasseniveau',
 		byGroup: 'Per leeftijds- of seniorengroep',
-		tournamentsNone: 'Geen internationale toernooien in deze periode.',
-		tournamentsCaption: 'Internationale toernooien',
+		tournamentsNone: 'Geen toernooien in deze periode.',
+		tournamentsCaption: 'Toernooien',
 		days: 'Toernooidagen',
 		daysTotal: 'Toernooidagen in totaal: {count}',
-		tournamentKnown: 'Toernooi bekend voor {covered} van {total} internationale wedstrijden.',
+		tournamentKnown:
+			'Toernooi bekend voor {covered} van {total} internationale of aan een toernooi gekoppelde wedstrijden.',
 		datesKnown: 'Datum bekend voor {covered} van {total} toernooiwedstrijden.',
 		gradesCaption: 'Gemiddeld cijfer, totaal en per beoordelaar',
 		allSources: 'Alle beoordelaars samen',
@@ -1736,7 +1742,101 @@ export const nl = {
 			travelCostCents: 'Reiskosten',
 			status: 'Status',
 			notes: 'Notities',
-			legacyOverallGrade: 'Cijfer in Excel'
+			legacyOverallGrade: 'Cijfer in Excel',
+			tournamentId: 'Gekoppeld toernooi',
+			tournamentDayId: 'Toernooidag'
+		}
+	},
+	tournaments: {
+		title: 'Toernooien',
+		back: 'Alle toernooien',
+		list: 'Overzicht',
+		none: 'Er zijn nog geen toernooien.',
+		createHeading: 'Nieuw toernooi',
+		needSeason: 'Voeg eerst een seizoen toe.',
+		create: 'Toernooi toevoegen',
+		editHeading: 'Gegevens',
+		save: 'Opslaan',
+		name: 'Naam',
+		season: 'Seizoen',
+		discipline: 'Veld of zaal',
+		scope: 'Niveau van organisatie',
+		venue: 'Accommodatie (niet verplicht)',
+		competition: 'Internationaal toernooi uit de competities',
+		competitionHint: 'Het toernooicijfer en de notitie daarvan verschijnen op deze pagina.',
+		none_chosen: 'Geen',
+		matches: 'Wedstrijden: {count}',
+		days: 'Dagen',
+		noDays: 'Er zijn nog geen dagen.',
+		addDay: 'Dag toevoegen',
+		dayDate: 'Datum',
+		saveDay: 'Datum opslaan',
+		editDay: 'Datum wijzigen of dag verwijderen',
+		newDayDate: 'Datum van de nieuwe dag',
+		deleteDay: 'Dag verwijderen',
+		dayNote: 'Notitie bij deze dag',
+		saveNote: 'Notitie opslaan',
+		matchesHeading: 'Wedstrijden',
+		noMatches: 'Aan dit toernooi zijn nog geen wedstrijden gekoppeld.',
+		noDay: 'Zonder dag',
+		round: 'Ronde: {round}',
+		partner: 'Collega: {partner}',
+		totals: 'Totalen',
+		cards: 'Kaarten',
+		cardsValue: 'Groen {green}, geel {yellow}, rood {red}',
+		cardsKnown: 'Gebaseerd op {count} van {total} wedstrijden.',
+		cardsNone: 'Van geen enkele wedstrijd zijn de kaarten bekend.',
+		partners: "Collega's",
+		partnerCount: '{name}: {count}',
+		noPartners: "Geen collega's bekend.",
+		grades: 'Cijfers',
+		noGrades: 'Nog geen cijfers.',
+		tournamentGrade: 'Toernooicijfer: {grade}',
+		feedback: 'Feedback',
+		noFeedback: 'Nog geen feedback.',
+		tournamentNote: 'Notitie over het toernooi',
+		matchNotes: 'Wedstrijdnotitie',
+		delete: 'Toernooi verwijderen',
+		deleteHint:
+			'Het toernooi wordt bewaard, maar niet meer getoond. Ontkoppel eerst de wedstrijden.',
+		suggestionsLink: 'Voorstellen voor bestaande wedstrijden',
+		backfill: {
+			title: 'Voorstellen voor toernooien',
+			intro:
+				'Voorstellen voor wedstrijden die al zijn ingelezen. Alleen wat je bevestigt wordt gekoppeld.',
+			undoNotice:
+				'Koppelen geeft een wedstrijd een nieuwe versie. Een eerdere import van die wedstrijd kan daarna niet meer ongedaan worden gemaakt.',
+			none: 'Er zijn geen voorstellen.',
+			confirm: 'Koppelingen bevestigen',
+			done: 'Opgeslagen.',
+			errors: {
+				stale: 'Er is intussen iets gewijzigd. Controleer de voorstellen en bevestig opnieuw.',
+				unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+			}
+		},
+		proposedName: 'Toernooi {venue}',
+		proposedDefault: 'Toernooi',
+		suggestion: {
+			legend: 'Toernooi (voorstel)',
+			choice: 'Koppelen aan',
+			choiceOf: 'Toernooi voor {match}',
+			none: 'Niet koppelen',
+			create: 'Nieuw toernooi: {name}',
+			name: 'Naam van het nieuwe toernooi',
+			nameHint: 'Geldt voor alle wedstrijden die je aan dit nieuwe toernooi koppelt.',
+			why: 'Waarom: {signals}',
+			signals: {
+				card: 'toernooikaart van RefAssist',
+				class: 'fase of NK in de klasse',
+				official: 'bondsgedelegeerde of locatieleiding',
+				international: 'internationaal toernooi',
+				same_day: 'meer wedstrijden op dezelfde dag en accommodatie'
+			}
+		},
+		done: {
+			created: 'Het toernooi is toegevoegd.',
+			saved: 'Opgeslagen.',
+			deleted: 'Het toernooi is verwijderd.'
 		}
 	},
 	manage: {
@@ -1770,7 +1870,16 @@ export const nl = {
 			count_changed:
 				'Het aantal wedstrijden is intussen gewijzigd. Controleer het overzicht en bevestig opnieuw.',
 			invalid: 'Dit formulier klopt niet. Laad de pagina opnieuw.',
-			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.',
+			in_use: 'Er zijn wedstrijden aan dit toernooi gekoppeld. Ontkoppel die eerst.',
+			day_in_use: 'Er zijn wedstrijden aan deze dag gekoppeld. Ontkoppel die eerst.',
+			day_exists: 'Dit toernooi heeft al een dag op deze datum.',
+			day_season: 'Deze datum valt niet in het seizoen van het toernooi.',
+			days_outside_season:
+				'Dit toernooi heeft dagen buiten dat seizoen. Pas eerst de dagen aan of verwijder ze.',
+			wrong_competition:
+				'Kies een internationaal toernooi uit hetzelfde seizoen, of laat het veld leeg.',
+			competition_taken: 'Aan deze competitie is al een toernooi gekoppeld.'
 		},
 		seasons: {
 			title: 'Seizoenen',

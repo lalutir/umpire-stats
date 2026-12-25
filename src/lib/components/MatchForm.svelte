@@ -135,6 +135,13 @@
 		values.tournamentNote = note;
 		values.tournamentNoteShown = note;
 	});
+	// The tournaments of the season of the date. Another season's choice is not shown or posted, but
+	// is kept: a date that is still being typed passes through other seasons.
+	const events = $derived(suggestions.events.filter((event) => event.season === season));
+	const link = $derived(
+		events.some((event) => event.id === values.tournamentLink) ? values.tournamentLink : ''
+	);
+
 	// An international match has no grades per source, but a stored note stays correctable.
 	const oldNotes = $derived(FEEDBACK_SOURCES.filter((source) => storedNotes[source] !== undefined));
 
@@ -280,7 +287,8 @@
 			postNatively(form, then);
 			return;
 		}
-		shown = { ...values };
+		// What was sent, not a choice that is hidden for this season.
+		shown = { ...values, tournamentLink: link };
 		keepStorage();
 		announceOutbox();
 		try {
@@ -466,6 +474,30 @@
 	{@render text('category', nl.matches.category, 'categories')}
 	{@render datalist('categories', suggestions.categories)}
 	{@render text('round', nl.matches.round)}
+
+	{#if suggestions.events.length > 0}
+		<div class="field">
+			<label for="tournamentLink">{nl.matches.tournamentLink}</label>
+			<select
+				id="tournamentLink"
+				name="tournamentLink"
+				bind:value={() => link, (value) => (values.tournamentLink = value)}
+				aria-invalid={errors.tournamentLink ? 'true' : undefined}
+				aria-describedby={errors.tournamentLink
+					? 'tournamentLink-error tournamentLink-hint'
+					: 'tournamentLink-hint'}
+			>
+				<option value="">{nl.matches.noTournament}</option>
+				{#each events as event (event.id)}
+					<option value={event.id}>{event.name}</option>
+				{/each}
+			</select>
+			<p class="hint" id="tournamentLink-hint">{nl.matches.tournamentLinkHint}</p>
+			{#if errors.tournamentLink}
+				<p class="field-error" id="tournamentLink-error">{errors.tournamentLink}</p>
+			{/if}
+		</div>
+	{/if}
 
 	{#if played}
 		<fieldset>

@@ -18,7 +18,8 @@ import {
 	updateMatch
 } from '../db/matches';
 import { latestRevision, type DbTransaction } from '../db/revisions';
-import { attachment, importRow, importRun } from '../db/schema';
+import { attachment, importRow, importRun, match, tournament, tournamentDay, tournamentDayNote } from '../db/schema';
+import { hasLiveMatches, liveTournament } from '../db/tournament-link';
 import { softDeleteAlias, softDeleteTournamentGrade } from './entities';
 import { executeImport } from './execute';
 import { parsePdf } from './pdf/parse';
@@ -500,7 +501,7 @@ export function undoRun(
 							.run();
 						break;
 					case 'match_filled':
-						updateMatch(tx, op.matchId, op.before, options);
+						updateMatch(tx, op.matchId, stillLinkable(tx, op.matchId, op.before), options);
 						break;
 					case 'match_created':
 					case 'match_restored':
@@ -513,10 +514,14 @@ export function undoRun(
 					case 'tournament_grade_added':
 						softDeleteTournamentGrade(tx, op.id, now);
 						break;
+					// after the links are gone, below
+					case 'tournament_created':
+					case 'day_created':
 					case 'revision_mark':
 						break;
 				}
 			}
+			withdrawTournaments(tx, ops, now);
 
 			tx.update(importRow)
 				.set({ status: 'undone', updatedAt: now })
@@ -543,6 +548,65 @@ export function undoRun(
 		},
 		{ behavior: 'immediate' }
 	);
+}
+
+/**
+ * The fields of an undo without a tournament or day that no longer fits: deleted, or moved to
+ * another season or date since. The repository would refuse those and block the whole undo.
+ */
+function stillLinkable(tx: DbTransaction, matchId: string, before: Record<string, unknown>) {
+	const fields = { ...before };
+	const { tournamentId, tournamentDayId } = fields;
+	if (typeof tournamentId !== 'string' && typeof tournamentDayId !== 'string') return fields;
+	// what the match will hold once the undo is written
+	const next = { ...tx.select().from(match).where(eq(match.id, matchId)).get(), ...before };
+	if (
+		typeof tournamentId === 'string' &&
+		liveTournament(tx, tournamentId)?.seasonId !== next.seasonId
+	) {
+		delete fields.tournamentId;
+		delete fields.tournamentDayId;
+	} else if (typeof tournamentDayId === 'string') {
+		const day = tx.select().from(tournamentDay).where(eq(tournamentDay.id, tournamentDayId)).get();
+		if (!day || day.deletedAt !== null || day.dayDate !== next.matchDate) {
+			delete fields.tournamentDayId;
+		}
+	}
+	return fields;
+}
+
+/**
+ * Soft deletes the days and tournaments the run created that nothing else uses: no live match, no
+ * note, no other day, and a tournament the owner has not changed since.
+ */
+function withdrawTournaments(tx: DbTransaction, ops: Op[], now: string): void {
+	const gone = { deletedAt: now, updatedAt: now };
+	for (const op of ops) {
+		if (op.op !== 'day_created' || hasLiveMatches(tx, 'tournamentDayId', op.id)) continue;
+		const noted = tx
+			.select({ id: tournamentDayNote.id })
+			.from(tournamentDayNote)
+			.where(
+				and(eq(tournamentDayNote.tournamentDayId, op.id), isNull(tournamentDayNote.deletedAt))
+			)
+			.get();
+		if (noted) continue;
+		tx.update(tournamentDay)
+			.set(gone)
+			.where(and(eq(tournamentDay.id, op.id), isNull(tournamentDay.deletedAt)))
+			.run();
+	}
+	for (const op of ops) {
+		if (op.op !== 'tournament_created' || hasLiveMatches(tx, 'tournamentId', op.id)) continue;
+		const row = liveTournament(tx, op.id) as Record<string, unknown> | undefined;
+		if (!row || Object.entries(op.values).some(([key, value]) => row[key] !== value)) continue;
+		const day = tx
+			.select({ id: tournamentDay.id })
+			.from(tournamentDay)
+			.where(and(eq(tournamentDay.tournamentId, op.id), isNull(tournamentDay.deletedAt)))
+			.get();
+		if (!day) tx.update(tournament).set(gone).where(eq(tournament.id, op.id)).run();
+	}
 }
 
 // --- Reading -------------------------------------------------------------------------------------

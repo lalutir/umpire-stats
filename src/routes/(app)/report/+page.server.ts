@@ -7,6 +7,7 @@ import { getAuthContext } from '$lib/server/auth/context';
 import { listFeedbackEntries } from '$lib/server/db/feedback-entries';
 import { listSeasons } from '$lib/server/db/seasons';
 import { loadStatsFacts } from '$lib/server/db/stats-facts';
+import { reportTournaments } from '$lib/server/db/tournaments';
 import { isOwner } from '$lib/server/import/http';
 import { buildReport, REPORT_SECTIONS } from '$lib/server/stats/report';
 import { MIN_MATCHES } from '$lib/server/stats/summary';
@@ -65,7 +66,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 			...seasons.filter((season) => season.label !== current)
 		].map(({ id, label }) => ({ id, label })),
 		report: buildReport(
-			{ ...facts, entries },
+			{ ...facts, entries, events: reportTournaments(db, today) },
 			{ ...filter, season: chosen?.label ?? current, sections, quotes, names }
 		)
 	};

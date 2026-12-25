@@ -12,6 +12,9 @@
 //   cancel.<ref>               'apply': set a match that is gone from the page to cancelled
 //   scope.<ref>                national, district or other, for a new competition
 //   comp.<ref>, round.<ref>    the corrected split of a competition text ('' round = no round)
+// PDF and RefAssist runs also use:
+//   event.<ref>                'none', 'new' or a tournament id for the match
+//   ename.<ref>                the name of a tournament the run creates, per proposal
 // Anything that does not fit is ignored: a stale or hand-edited URL falls back to the safe default
 // (a new person, a new match, keep the existing grade), it never fails the page.
 
@@ -48,6 +51,13 @@ export function decisionsFrom(entries: Iterable<[string, unknown]>): Decisions {
 			// of the match form, so that the match can still be saved there.
 			const max = kind === 'comp' ? MAX_NAME : MAX_SHORT;
 			if (text.length <= max && (text || kind === 'round')) (decisions[kind] ??= {})[ref] = text;
+		} else if (kind === 'event' && extra === undefined) {
+			if (value === 'none' || value === 'new' || isUuidV7(value)) {
+				(decisions.events ??= {})[ref] = value;
+			}
+		} else if (kind === 'ename' && extra === undefined) {
+			const text = cleanName(value);
+			if (text && text.length <= MAX_NAME) (decisions.eventNames ??= {})[ref] = text;
 		} else if (kind === 'grade' && (GRADE_SOURCES as readonly string[]).includes(extra ?? '')) {
 			if (value === 'replace') decisions.grades[`${ref}:${extra}`] = 'replace';
 		} else if (kind === 'note' && extra === undefined) {
@@ -73,6 +83,12 @@ export function decisionsToSearch(decisions: Decisions): URLSearchParams {
 	for (const ref of Object.keys(decisions.notes ?? {})) search.set(`note.${ref}`, 'replace');
 	for (const [ref, value] of Object.entries(decisions.rows ?? {})) search.set(`row.${ref}`, value);
 	for (const ref of Object.keys(decisions.fresh ?? {})) search.set(`link.${ref}`, 'new');
+	for (const [ref, value] of Object.entries(decisions.events ?? {})) {
+		search.set(`event.${ref}`, value);
+	}
+	for (const [ref, value] of Object.entries(decisions.eventNames ?? {})) {
+		search.set(`ename.${ref}`, value);
+	}
 	for (const ref of Object.keys(decisions.cancel ?? {})) search.set(`cancel.${ref}`, 'apply');
 	for (const key of ['scope', 'comp', 'round'] as const) {
 		for (const [ref, value] of Object.entries(decisions[key] ?? {})) {

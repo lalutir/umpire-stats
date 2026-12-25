@@ -34,7 +34,14 @@ export const AUDIT_ACTIONS = {
 	competitionUnarchived: 'competition.unarchived',
 	teamMerge: 'team.merge',
 	venueMerge: 'venue.merge',
-	dataExport: 'data.export'
+	dataExport: 'data.export',
+	tournamentCreated: 'tournament.created',
+	tournamentUpdated: 'tournament.updated',
+	tournamentDeleted: 'tournament.deleted',
+	tournamentDayCreated: 'tournament.day_created',
+	tournamentDayUpdated: 'tournament.day_updated',
+	tournamentDayDeleted: 'tournament.day_deleted',
+	tournamentBackfill: 'tournament.backfill'
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

@@ -57,6 +57,12 @@
 			{nl.nav.stats}
 		</a>
 		<a
+			href={resolve(toPublic('/tournaments') as '/')}
+			aria-current={here.startsWith('/tournaments') ? 'page' : undefined}
+		>
+			{nl.nav.tournaments}
+		</a>
+		<a
 			href={resolve(toPublic('/feedback') as '/')}
 			aria-current={here.startsWith('/feedback') ? 'page' : undefined}
 		>
@@ -117,7 +123,7 @@
 
 	nav {
 		display: flex;
-		/* Ten links: wrap rather than push the logout button off a 390px screen. */
+		/* Eleven links: wrap rather than push the logout button off a 390px screen. */
 		flex-wrap: wrap;
 		gap: 0.25rem;
 	}

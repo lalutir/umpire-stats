@@ -38,7 +38,7 @@ export function auditChange(
 	context: ManageContext,
 	at: Date,
 	action: AuditAction,
-	entity: 'season' | 'competition' | 'team' | 'venue',
+	entity: 'season' | 'competition' | 'team' | 'venue' | 'tournament' | 'tournament_day',
 	entityId: string,
 	detail?: AuditDetail
 ): void {

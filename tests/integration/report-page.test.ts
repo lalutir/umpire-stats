@@ -18,8 +18,10 @@ import {
 	setNote,
 	softDeleteGrade,
 	softDeleteMatch,
+	updateMatch,
 	type NewMatchInput
 } from '../../src/lib/server/db/matches';
+import { createTournament } from '../../src/lib/server/db/tournaments';
 import { fill } from '../../src/lib/i18n/format';
 import { nl } from '../../src/lib/i18n/nl';
 import { uuidv7 } from '../../src/lib/uuid';
@@ -213,6 +215,35 @@ describe('the report page', () => {
 		expect(named).toContain('Piet Collega');
 		expect(named).not.toContain('Paul Partner');
 		expect(named).not.toContain('Testteam');
+	});
+
+	it('lists a recorded tournament with its live matches and the days up to today', () => {
+		const id = createTournament(
+			{ db: t.db, userId: OWNER.user!.id, now: fakeClock('2026-09-01T10:00:00.000Z') },
+			{
+				name: 'Testtoernooi',
+				season: seasonId,
+				discipline: 'outdoor',
+				scope: 'national',
+				venue: null,
+				competition: null
+			}
+		);
+		updateMatch(t.db, match(), { tournamentId: id });
+		const gone = match();
+		updateMatch(t.db, gone, { tournamentId: id });
+		softDeleteMatch(t.db, gone);
+		// A planned day is not a tournament day yet; today is 25 December.
+		for (const day of ['2026-09-13', '2027-01-09']) {
+			rawInsert(t.sqlite, 'tournament_day', { tournament_id: id, day_date: day });
+		}
+
+		expect(load('?sectie=toernooien').report.tournaments).toMatchObject({
+			rows: [{ name: 'Testtoernooi', count: 1, days: 2, score10: null }],
+			days: 2,
+			coverage: { tournament: { covered: 1, total: 1 } }
+		});
+		expect(html('?sectie=toernooien')).toContain('Testtoernooi');
 	});
 
 	it('leaves out sections that are not chosen', () => {

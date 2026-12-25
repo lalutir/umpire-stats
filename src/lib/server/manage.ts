@@ -26,7 +26,9 @@ export async function submit<S extends z.ZodType>(
 	event: Pick<RequestEvent, 'locals' | 'request' | 'getClientAddress'>,
 	form: string,
 	schema: S,
-	write: (context: ManageContext, data: z.output<S>) => string
+	write: (context: ManageContext, data: z.output<S>) => string,
+	/** What is kept of each posted value. */
+	limit = 500
 ) {
 	const refuse = (status: number, values: Record<string, string>, errors: FieldCodes) =>
 		fail(status, { form, values, errors } satisfies Refusal);
@@ -35,7 +37,7 @@ export async function submit<S extends z.ZodType>(
 
 	const values: Record<string, string> = {};
 	for (const [key, value] of await readForm(event.request)) {
-		if (typeof value === 'string') values[key] = value.slice(0, 500);
+		if (typeof value === 'string') values[key] = value.slice(0, limit);
 	}
 	const parsed = parseFields(schema, values);
 	if (!parsed.ok) return refuse(400, values, parsed.errors);

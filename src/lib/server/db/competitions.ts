@@ -9,7 +9,7 @@ import { normalizeName } from '../../names';
 import { AUDIT_ACTIONS } from '../auth/audit';
 import type { AppDatabase } from './client';
 import type { Database, DbTransaction } from './revisions';
-import { competition, match, season, tournamentGrade, tournamentNote } from './schema';
+import { competition, match, season, tournament, tournamentGrade, tournamentNote } from './schema';
 import { auditChange, change, liveSeason, ManageError, type ManageContext } from './seasons';
 
 export interface CompetitionRow {
@@ -136,7 +136,10 @@ function load(tx: DbTransaction, id: string) {
 	return row;
 }
 
-/** Does a match (deleted ones included), a tournament grade or a tournament note refer to it? */
+/**
+ * Does a match (deleted ones included), a tournament grade or note, or a tournament (deleted ones
+ * included) refer to it?
+ */
 function isUsed(tx: DbTransaction, id: string): boolean {
 	return !!(
 		tx.select({ id: match.id }).from(match).where(eq(match.competitionId, id)).get() ??
@@ -149,7 +152,8 @@ function isUsed(tx: DbTransaction, id: string): boolean {
 			.select({ id: tournamentNote.id })
 			.from(tournamentNote)
 			.where(eq(tournamentNote.competitionId, id))
-			.get()
+			.get() ??
+		tx.select({ id: tournament.id }).from(tournament).where(eq(tournament.competitionId, id)).get()
 	);
 }
 

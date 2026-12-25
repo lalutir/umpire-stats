@@ -109,6 +109,12 @@ const fields = z.object({
 		.transform((value) => value || null),
 	tournamentGrade: grade,
 	tournamentGradeShown: grade.catch(null),
+	/** The tournament of the owner's list: undefined when not posted, null for none. */
+	tournamentLink: z
+		.string()
+		.refine((value) => value === '' || isUuidV7(value), 'choice')
+		.transform((value) => value || null)
+		.optional(),
 	then: z.enum(['list', 'new']).catch('list')
 });
 
@@ -145,6 +151,9 @@ export const NOTE_FIELDS: readonly string[] = [
 	'tournamentNote',
 	'tournamentNoteShown'
 ];
+
+/** The fields that are absent from the values when not posted, and are then left as they are. */
+export const OPTIONAL_FIELDS: readonly string[] = [...NOTE_FIELDS, 'tournamentLink'];
 
 /** Every field the form can post. */
 export const FIELD_NAMES: readonly string[] = [
@@ -203,7 +212,7 @@ export function parseMatchForm(
 		const isNote = NOTE_FIELDS.includes(field);
 		if (typeof value === 'string') {
 			values[field] = value.slice(0, isNote ? MAX_NOTE_RAW : MAX_NOTES * 2);
-		} else if (!isNote) values[field] = '';
+		} else if (!OPTIONAL_FIELDS.includes(field)) values[field] = '';
 	}
 
 	const errors: FieldErrors = {};
