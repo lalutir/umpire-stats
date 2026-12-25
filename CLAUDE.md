@@ -2163,3 +2163,110 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/tournaments-and-days` (gitignored). Base commit: `7fcf397ad57b413b2ac7d604ac3e4cf45250f8fa`.
 <!-- implement:run:tournaments-and-days:end -->
+<!-- implement:run:season-report:start -->
+### Printable Dutch season report for the district umpire coordinator (season-report)
+
+2026-12-25, branch `implement/season-report`, base branch `main`, base commit `7fcf397ad57b413b2ac7d604ac3e4cf45250f8fa`.
+
+### Request
+
+> Add a season report for the district umpire coordinator: a Dutch print view for a chosen season (and optionally discipline or date range) that prints cleanly to A4 and "save as PDF" from the browser, using a print stylesheet and no new PDF library. Contents: period and coverage, number of matches by discipline, level and competition, tournaments and tournament days, average grade overall, per source and per item with the trend against the previous season, cards, development points and the feedback summary. Before printing I choose which sections to include and whether to include quoted feedback and names; names of colleagues, coaches and teams' comment authors are left out by default. Reuse the existing statistics functions so the numbers match the statistics pages, never count a missing grade or unknown cards as zero, exclude deleted matches, and state "based on X of Y matches" where data is incomplete. No KNHB logo or branding, a line saying the report is my own unofficial record, behind the login with no public or shareable link. Charts have a text table. Test the numbers against a hand-computed fixture and test the print layout with Playwright.
+
+### What was built
+
+`/seizoensverslag` (route `/report`) is a protected, read-only page that builds a season report with optional discipline and date range, a section choice, and quotes and names switched off by default. It prints to A4 through a print stylesheet and states that it is the owner's own unofficial record. The statistics overview links to it. No migration, dependency or data write.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 8.0): one route and one pure builder over the existing statistics and summary functions; quotes and names are stripped on the server.
+- Idiomatic (protected page with one pure assembly module), rejected: scored lower.
+- Server-redacted view model printed from one protected page, rejected: scored lower.
+
+### How it works
+
+Start at `docs/STATISTICS.md`, then `src/lib/server/stats/report.ts`.
+
+- `routes/(app)/report/+page.server.ts` checks the owner, reads the GET query and loads facts and typed entries.
+- `stats/report.ts` builds the sections and removes match ids, match names, teams, colleagues and, unless switched on, quotes and names.
+- `components/report/` has one component per section plus the form; `ReportTable.svelte` prints every row.
+- The trend compares with the whole previous season under the same discipline; a date range narrows only the current period. A change needs at least 3 matches on both sides.
+- Development point text from others reads "Tekst weggelaten" unless quotes are on. Free text is otherwise printed as written and may contain names.
+
+### Files
+
+From git, before this entry: 11 tracked files modified (191 insertions, 21 deletions) and 18 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `src/lib/server/stats/report.ts` | new | pure report builder |
+| `src/routes/(app)/report/{+page.server.ts,+page.svelte}` | new | protected page |
+| `src/lib/components/{ReportTable.svelte,report/*}` | new | tables, sections, form |
+| `src/lib/components/{feedback-text.ts,FeedbackSummary.svelte}` | new, modified | text helpers shared with `/feedback` |
+| `src/lib/{urls.ts,i18n/nl.ts}`, `src/app.css` | modified | Dutch names and strings, print styles |
+| `src/routes/(app)/stats/+page.svelte` | modified | link to the report |
+| `README.md`, `docs/{ARCHITECTURE,STATISTICS}.md`, `docs/decisions/0004-public-routes.md` | modified | behaviour, definitions, redirect row |
+| `tests/unit/stats-report.test.ts`, `tests/integration/report-page.test.ts`, `tests/e2e/report.spec.ts` | new | fixture numbers, rendered page, print layout |
+| `tests/integration/route-enumeration.test.ts`, `tests/unit/project-layout.test.ts` | modified | new route pinned |
+
+### How to run and test
+
+Test stage on the final tree:
+
+| Command | Result |
+| --- | --- |
+| `npx vitest run --maxWorkers=2 report-page` | first run **exit 1**: 12 passed, 1 failed on a wrong new assertion; test corrected, source unchanged |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 1411 files, 0 errors, 0 warnings |
+| `npm test -- --maxWorkers=2` | exit 0, 147 files, 2923 tests passed; default workers not run |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 84 passed (Chromium) |
+
+The build stage's baseline was 145 files, 2880 tests.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Words stay whole, coverage lines sit with their table, printing is blocked while choices are unapplied; 390px and 680px screenshots |
+| Backend | senior-backend | no | Fixed: a match id reached the page data through a quote key |
+| Security | security-review | no (inline; the skill's diff was empty, no sub-tasks, no independent false-positive filter) | No finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Feedback text helpers shared, small cleanups |
+
+### Verification
+
+- Verified: the commands above; report numbers against a hand-computed fixture; quotes and names absent by default; print media emulation at A4 width and an A4 PDF in Chromium. Test confidence: high (ledger).
+- NOT verified: a real printer or print dialog, the browser's own header and footer (can show the address, which contains "knhb"; a hint says to switch it off), page breaks by eye, non-Chromium browsers, a real phone, screen readers, real data, `npm run smoke` and Docker (not available), `npm audit` (no dependency change). The long competition name and many-row layout were not screenshotted after the last table CSS change.
+
+### Review
+
+One round (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 14 findings, none confirmed as blocking; no fix round. All remain open.
+
+- Minor: quoted form remarks are capped at the newest 5 without saying so; the statistics link without a chosen season opens only the current season; the report loader copies the feedback loader; the previous-season discipline filter has no test that can fail; the date range on typed feedback in the summary is untested; the print test does not prove the offline and update banners are hidden.
+- Nits: dates outside the season give an unexplained empty report; the tournaments section reads as contradictory for unnamed international matches; the text helpers are only partly adopted; an unreachable `previousSeason` fallback; `STATISTICS.md` says the report adds no definitions; `ReportTable` sits outside `components/report/`; an overlong line in `ARCHITECTURE.md`; Ctrl+P bypasses the unapplied-choices guard.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Tournaments are international only; a tournament day is a distinct match date within one tournament and season.
+- "Level" covers competition level and age or gender group. Matches in any role count. There is no scope filter.
+- Names are note authors, coach names and typed from-names. Quotes and names are off by default; all sections are on.
+- Development points are unfinished ones plus finished ones dated in the period; point text shows whenever the section is selected, apart from others' text with quotes off.
+- With a discipline filter, typed entries without a linked match are left out.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although one command exited non-zero (the first targeted run above).
+- `/report` has an ADR 0004 row for the old-address 308 redirect, which departs from the "no ADR 0004 entry" acceptance criterion; the route itself is protected.
+- Ledger and git differ: the build file list omits `components/feedback-text.ts` and `FeedbackSummary.svelte` (changed by the simplify pass). Git is trusted.
+
+### Reproduce
+
+```
+/implement Add a season report for the district umpire coordinator: a Dutch print view for a chosen season (and optionally discipline or date range) that prints cleanly to A4 and "save as PDF" from the browser, using a print stylesheet and no new PDF library. Contents: period and coverage, number of matches by discipline, level and competition, tournaments and tournament days, average grade overall, per source and per item with the trend against the previous season, cards, development points and the feedback summary. Before printing I choose which sections to include and whether to include quoted feedback and names; names of colleagues, coaches and teams' comment authors are left out by default. Reuse the existing statistics functions so the numbers match the statistics pages, never count a missing grade or unknown cards as zero, exclude deleted matches, and state "based on X of Y matches" where data is incomplete. No KNHB logo or branding, a line saying the report is my own unofficial record, behind the login with no public or shareable link. Charts have a text table. Test the numbers against a hand-computed fixture and test the print layout with Playwright.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/season-report` (gitignored). Base commit: `7fcf397ad57b413b2ac7d604ac3e4cf45250f8fa`.
+<!-- implement:run:season-report:end -->
+Note on the entry above: after merging `main` (#33) the report's Tournaments section lists the recorded tournaments (ADR 0016), national ones included, plus unlinked international competitions; tournament days are recorded days up to today or match dates. `docs/STATISTICS.md` is current.

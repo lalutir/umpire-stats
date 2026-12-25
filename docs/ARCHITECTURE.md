@@ -72,7 +72,8 @@ src/
   routes/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
-      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ tournaments/ stats/ settings/ feedback/ (summary and typed entries, new, [id])
+      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ tournaments/ stats/ settings/ feedback/ (summary and typed entries, new, [id]) report/ (printable season report,
+                     built by stats/report.ts; components/report/)
       export/ (page and POST download of the full export)
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs (outbox)

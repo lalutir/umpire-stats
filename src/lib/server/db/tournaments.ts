@@ -3,11 +3,21 @@
 // or day that live matches point at cannot be removed or moved away from under them.
 
 import { and, asc, eq, isNull, ne } from 'drizzle-orm';
+import type { Discipline } from '../../enums';
+import { normalizeName } from '../../names';
 import type { TournamentInput } from '../../tournament-form';
 import { seasonLabelForDate } from '../../time';
 import { AUDIT_ACTIONS } from '../auth/audit';
 import type { Database, DbTransaction } from './revisions';
-import { competition, season, tournament, tournamentDay, tournamentDayNote, venue } from './schema';
+import {
+	competition,
+	match,
+	season,
+	tournament,
+	tournamentDay,
+	tournamentDayNote,
+	venue
+} from './schema';
 import { auditChange, change, liveSeason, ManageError, type ManageContext } from './seasons';
 import { hasLiveMatches, liveDayOn, liveTournament } from './tournament-link';
 
@@ -250,6 +260,37 @@ export interface TournamentRow {
 }
 
 /** Live tournaments, newest season first and by their first day. */
+/**
+ * The tournaments with their days up to today and their live matches, for the season report. A day
+ * that is only planned is no tournament day yet.
+ */
+export function reportTournaments(db: Database, today: string) {
+	const names = new Map(
+		db
+			.select({ id: competition.id, name: competition.name })
+			.from(competition)
+			.all()
+			.map((row) => [row.id, row.name])
+	);
+	const links = db
+		.select({ id: match.id, tournamentId: match.tournamentId })
+		.from(match)
+		.where(isNull(match.deletedAt))
+		.all();
+	return listTournaments(db).map((row) => {
+		const linkedName = row.competitionId ? names.get(row.competitionId) : undefined;
+		return {
+			id: row.id,
+			name: row.name,
+			season: row.seasonLabel,
+			discipline: row.discipline as Discipline | null,
+			competitionKey: linkedName === undefined ? null : normalizeName(linkedName),
+			days: row.days.map((day) => day.date).filter((date) => date <= today),
+			matchIds: links.filter((link) => link.tournamentId === row.id).map((link) => link.id)
+		};
+	});
+}
+
 export function listTournaments(db: Database): TournamentRow[] {
 	const days = db
 		.select()

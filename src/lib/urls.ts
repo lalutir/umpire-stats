@@ -25,6 +25,7 @@ export const PAGES: ReadonlyArray<readonly [string, string]> = [
 	['/feedback', '/feedback'],
 	['/feedback/new', '/feedback/nieuw'],
 	['/feedback/:id', '/feedback/:id'],
+	['/report', '/seizoensverslag'],
 	['/stats', '/statistieken'],
 	['/stats/development', '/statistieken/ontwikkeling'],
 	['/stats/feedback', '/statistieken/feedback'],
@@ -185,6 +186,20 @@ export const PARAMS: Readonly<Record<string, { name: string; values?: Values }>>
 	failed: { name: 'mislukt' },
 	rolled: { name: 'overgenomen' },
 	redirectTo: { name: 'verder' },
+	section: {
+		name: 'sectie',
+		values: {
+			period: 'periode',
+			matches: 'wedstrijden',
+			tournaments: 'toernooien',
+			grades: 'cijfers',
+			cards: 'kaarten',
+			points: 'ontwikkelpunten',
+			summary: 'samenvatting'
+		}
+	},
+	quotes: { name: 'citaten' },
+	names: { name: 'namen' },
 	// merging teams or venues: `source` (above) and `target` are ids there
 	target: { name: 'doel' }
 };

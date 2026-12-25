@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { changeText, itemNames, measureText } from '$lib/components/feedback-text';
 	import FeedbackQuote from '$lib/components/FeedbackQuote.svelte';
 	import MatchLinks from '$lib/components/MatchLinks.svelte';
-	import { formatAverage, formatGap } from '$lib/format';
+	import { formatGap } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
-	import type { Measure, summarise } from '$lib/server/stats/summary';
+	import type { summarise } from '$lib/server/stats/summary';
 	import type { ComponentProps } from 'svelte';
 	import { toPublic } from '$lib/urls';
 
@@ -28,12 +29,6 @@
 
 	const text = nl.feedback;
 	const items = nl.matches.items;
-	const shown = (measure: Measure, format = formatAverage) =>
-		measure.value === null
-			? fill(text.tooLittleN, { n: measure.n })
-			: fill(text.value, { value: format(measure.value), n: measure.n });
-	const changed = (value: number | null) => (value === null ? text.tooLittle : formatGap(value));
-	const names = (keys: readonly (keyof typeof items)[]) => keys.map((key) => items[key]).join(', ');
 	const total = $derived(summary.matches.length);
 	const coverage = $derived([
 		{ template: text.coverageGrades, ids: summary.coverage.grades },
@@ -69,11 +64,11 @@
 	<h3>{text.overall}</h3>
 	<dl>
 		<dt>{text.now}</dt>
-		<dd>{shown(summary.overall.current)}</dd>
+		<dd>{measureText(summary.overall.current)}</dd>
 		<dt>{text.before}</dt>
-		<dd>{shown(summary.overall.previous)}</dd>
+		<dd>{measureText(summary.overall.previous)}</dd>
 		<dt>{text.change}</dt>
-		<dd>{changed(summary.overall.change)}</dd>
+		<dd>{changeText(summary.overall.change)}</dd>
 	</dl>
 	<MatchLinks ids={summary.overall.current.matchIds} {labels} label={text.matches} />
 	<MatchLinks ids={summary.overall.previous.matchIds} {labels} label={text.previousMatches} />
@@ -81,9 +76,9 @@
 	<h3>{text.itemsHeading}</h3>
 	<p class="hint">{text.itemsHint}</p>
 	{#if summary.extremes.state === 'named'}
-		<p>{fill(text.strongest, { items: names(summary.extremes.strongest) })}</p>
+		<p>{fill(text.strongest, { items: itemNames(summary.extremes.strongest) })}</p>
 		<MatchLinks ids={itemMatches(summary.extremes.strongest)} {labels} label={text.matches} />
-		<p>{fill(text.weakest, { items: names(summary.extremes.weakest) })}</p>
+		<p>{fill(text.weakest, { items: itemNames(summary.extremes.weakest) })}</p>
 		<MatchLinks ids={itemMatches(summary.extremes.weakest)} {labels} label={text.matches} />
 	{:else}
 		<p>{summary.extremes.state === 'equal' ? text.equal : text.extremesTooLittle}</p>
@@ -92,13 +87,13 @@
 		<h4>{items[row.item]}</h4>
 		<dl>
 			<dt>{text.now}</dt>
-			<dd>{shown(row.current)}</dd>
+			<dd>{measureText(row.current)}</dd>
 			<dt>{text.before}</dt>
-			<dd>{shown(row.previous)}</dd>
+			<dd>{measureText(row.previous)}</dd>
 			<dt>{text.change}</dt>
-			<dd>{changed(row.change)}</dd>
+			<dd>{changeText(row.change)}</dd>
 			<dt>{text.self}</dt>
-			<dd>{shown(row.self)}</dd>
+			<dd>{measureText(row.self)}</dd>
 		</dl>
 		<MatchLinks ids={row.current.matchIds} {labels} label={text.matches} />
 		<MatchLinks ids={row.previous.matchIds} {labels} label={text.previousMatches} />
@@ -109,7 +104,7 @@
 	{#each summary.selfMinus as row (row.source)}
 		<dl class="pair">
 			<dt>{nl.matches.sources[row.source]}</dt>
-			<dd>{shown(row, formatGap)}</dd>
+			<dd>{measureText(row, formatGap)}</dd>
 		</dl>
 		<MatchLinks ids={row.matchIds} {labels} label={text.matches} />
 	{/each}
