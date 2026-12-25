@@ -40,6 +40,8 @@ const TABLES = [
 	'attachment',
 	'audit_log',
 	'competition',
+	'feedback_entry',
+	'feedback_entry_revision',
 	'import_row',
 	'import_run',
 	'match',

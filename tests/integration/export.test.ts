@@ -23,7 +23,12 @@ import {
 	type ExportManifest
 } from '../../src/lib/server/export/export';
 import { sha256Hex, storedPathFor, storeOriginal } from '../../src/lib/server/import/storage';
+import {
+	createFeedbackEntry,
+	softDeleteFeedbackEntry
+} from '../../src/lib/server/db/feedback-entries';
 import { nl } from '../../src/lib/i18n/nl';
+import { uuidv7 } from '../../src/lib/uuid';
 import { openZip } from '../../src/lib/server/import/xlsx/zip';
 import { ZIP_MAX_ENTRIES } from '../../src/lib/server/export/zip';
 import { auditRows, fakeClock, seedUser, testConfig, type SeededUser } from '../helpers/auth';
@@ -143,6 +148,27 @@ describe('the export ZIP', () => {
 		expect(rows[0][header.indexOf('raw_json')]).toBe(data.tables.import_row[0].raw_json);
 		const matches = parseCsv(text('csv/match.csv'));
 		expect(matches.slice(1).filter((row) => row[matches[0].indexOf('deleted_at')])).toHaveLength(1);
+	});
+
+	it('includes typed feedback with deleted entries and its history', async () => {
+		const id = uuidv7();
+		createFeedbackEntry(t.db, id, {
+			entryDate: '2026-09-12',
+			fromKind: 'self',
+			fromName: null,
+			type: 'tip',
+			item: null,
+			matchId: null,
+			text: 'Test feedback'
+		});
+		softDeleteFeedbackEntry(t.db, id);
+		const { text, data, manifest } = await unzip();
+		expect(data.tables.feedback_entry).toHaveLength(1);
+		expect(data.tables.feedback_entry[0].deleted_at).not.toBeNull();
+		expect(manifest.tables.feedback_entry).toBe(1);
+		expect(manifest.tables.feedback_entry_revision).toBe(2);
+		expect(parseCsv(text('csv/feedback_entry.csv'))).toHaveLength(2);
+		expect(parseCsv(text('csv/feedback_entry_revision.csv'))).toHaveLength(3);
 	});
 
 	it('lists every other file with its size and SHA-256', async () => {

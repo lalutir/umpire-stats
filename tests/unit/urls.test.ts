@@ -74,6 +74,7 @@ describe('toPublic and back', () => {
 		['/', '/'],
 		['/login?redirectTo=%2Fsettings', '/inloggen?verder=%2Finstellingen'],
 		['/matches/new', '/wedstrijden/nieuw'],
+		['/feedback/new', '/feedback/nieuw'],
 		[`/matches/${ID}/edit?already=1`, `/wedstrijden/${ID}/bewerken?bestaat=1`],
 		[`/matches/${ID}?done=restored`, `/wedstrijden/${ID}?klaar=hersteld`],
 		[

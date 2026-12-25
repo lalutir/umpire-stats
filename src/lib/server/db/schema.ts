@@ -17,6 +17,8 @@ import {
 	ATTACHMENT_SOURCES,
 	COMPETITION_SCOPES,
 	DISCIPLINES,
+	FEEDBACK_FROM,
+	FEEDBACK_TYPES,
 	FORM_VERSIONS,
 	GRADE_SOURCES,
 	IMPORT_ROW_STATUSES,
@@ -26,16 +28,19 @@ import {
 	MATCH_SCOPES,
 	MATCH_SOURCES,
 	MATCH_STATUSES,
+	POINT_STATUSES,
 	REVISION_REASONS,
 	SESSION_STATES,
 	TOURNAMENT_GRADE_SOURCES
 } from '../../enums';
+import { FEEDBACK_ITEMS } from '../../feedback-items';
 import { uuidv7 } from '../../uuid';
 import {
 	checkOf,
 	hexDigest,
 	inList,
 	intAtLeast,
+	isoDate,
 	isoUtc,
 	jsonArrayOrObject,
 	jsonObject,
@@ -400,6 +405,69 @@ export const matchRevision = sqliteTable(
 		checkOf('match_revision_snapshot_valid', jsonObject('snapshot_json')),
 		checkOf('match_revision_reason_valid', inList('reason', REVISION_REASONS)),
 		uniqueIndex('match_revision_match_revision_no_unique').on(t.matchId, t.revisionNo)
+	]
+);
+
+/**
+ * Feedback the owner typed in by hand: a top, a tip or a remark, without a grade
+ * (docs/decisions/0014). A tip with a point_status is a development point.
+ */
+export const feedbackEntry = sqliteTable(
+	'feedback_entry',
+	{
+		...baseColumns(),
+		/** The date of the feedback, YYYY-MM-DD; it need not be the date of the match. */
+		entryDate: text('entry_date').notNull(),
+		fromKind: text('from_kind').notNull(),
+		fromName: text('from_name'),
+		type: text('type').notNull(),
+		/** One of the five items of the feedback forms, or NULL. */
+		item: text('item'),
+		matchId: text('match_id').references(() => match.id, restrict),
+		text: text('text').notNull(),
+		pointStatus: text('point_status')
+	},
+	(t) => [
+		timestampsCheck('feedback_entry'),
+		checkOf('feedback_entry_date_valid', isoDate('entry_date')),
+		checkOf('feedback_entry_from_valid', inList('from_kind', FEEDBACK_FROM)),
+		checkOf('feedback_entry_type_valid', inList('type', FEEDBACK_TYPES)),
+		checkOf('feedback_entry_item_valid', nullOrInList('item', FEEDBACK_ITEMS.coach)),
+		checkOf(
+			'feedback_entry_text_not_blank',
+			`(typeof("text") = 'text' AND length(trim("text", char(9, 10, 13, 32))) > 0)`
+		),
+		checkOf('feedback_entry_status_valid', nullOrInList('point_status', POINT_STATUSES)),
+		checkOf('feedback_entry_status_only_tip', `("point_status" IS NULL OR "type" = 'tip')`),
+		index('feedback_entry_entry_date_idx').on(t.entryDate),
+		index('feedback_entry_match_id_idx').on(t.matchId)
+	]
+);
+
+/**
+ * Full snapshot of a feedback entry after every change. Immutable: triggers reject UPDATE, DELETE
+ * and replacing INSERTs (migration 0008). created_at is the time of the change.
+ */
+export const feedbackEntryRevision = sqliteTable(
+	'feedback_entry_revision',
+	{
+		...baseColumns(),
+		entryId: text('entry_id')
+			.notNull()
+			.references(() => feedbackEntry.id, restrict),
+		/** 1, 2, 3... per entry. */
+		revisionNo: integer('revision_no').notNull(),
+		/** { version, entry } as JSON, see src/lib/server/db/revisions.ts. */
+		snapshotJson: text('snapshot_json').notNull(),
+		changedBy: text('changed_by'),
+		reason: text('reason').notNull()
+	},
+	(t) => [
+		timestampsCheck('feedback_entry_revision'),
+		checkOf('feedback_entry_revision_no_valid', intAtLeast('revision_no', 1)),
+		checkOf('feedback_entry_revision_snapshot_valid', jsonObject('snapshot_json')),
+		checkOf('feedback_entry_revision_reason_valid', inList('reason', REVISION_REASONS)),
+		uniqueIndex('feedback_entry_revision_entry_revision_no_unique').on(t.entryId, t.revisionNo)
 	]
 );
 

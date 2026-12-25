@@ -35,6 +35,7 @@ src/
       db/            schema.ts (drizzle-kit entry), checks.ts, client.ts (openDatabase, migrateDatabase),
                      matches.ts + match-queries.ts (repository), revisions.ts, soft-delete.ts, path.ts,
                      snapshot.ts (consistent copies, also before a migration),
+                     feedback-entries.ts (typed feedback and development points),
                      bulk-edit.ts (discipline and competition on many matches in one transaction),
                      match-list.ts (the filtered, sorted match overview),
                      seasons.ts, competitions.ts and merge.ts (management of seasons, competitions and
@@ -58,6 +59,7 @@ src/
       export/        the full export: export.ts (ZIP of every table), zip.ts, csv.ts (ADR 0012)
       manage.ts, merge-page.ts  what the management routes share
     competition-form.ts  zod schemas of the management forms
+    feedback-form.ts     zod schema of the typed feedback form
     stats-query.ts, stats-links.ts  the statistics query string and the links behind each number
     urls.ts          every Dutch address, query name and action name (ADR 0013)
     i18n/nl.ts
@@ -65,7 +67,7 @@ src/
   routes/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
-      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ stats/ settings/
+      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ stats/ settings/ feedback/ (summary and typed entries, new, [id])
       export/ (page and POST download of the full export)
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs (outbox)

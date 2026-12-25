@@ -29,19 +29,21 @@ const seasonLabel = z
 		return !!years && Number(years[2]) === Number(years[1]) + 1;
 	}, 'label');
 
+/** Whether the text is an existing day written as YYYY-MM-DD. */
+export function realDate(value: string): boolean {
+	const time = Date.parse(`${value}T00:00:00Z`);
+	return (
+		/^\d{4}-\d{2}-\d{2}$/.test(value) &&
+		!Number.isNaN(time) &&
+		new Date(time).toISOString().startsWith(value)
+	);
+}
+
 /** A date, or empty for the default of the season (1 August to 31 July). */
 const seasonDate = z
 	.string()
 	.trim()
-	.refine((value) => {
-		if (value === '') return true;
-		const time = Date.parse(`${value}T00:00:00Z`);
-		return (
-			/^\d{4}-\d{2}-\d{2}$/.test(value) &&
-			!Number.isNaN(time) &&
-			new Date(time).toISOString().startsWith(value)
-		);
-	}, 'date')
+	.refine((value) => value === '' || realDate(value), 'date')
 	.transform((value) => value || null)
 	.default(null);
 

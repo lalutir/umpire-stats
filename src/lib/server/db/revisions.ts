@@ -9,7 +9,7 @@ import { getTableColumns, max, eq } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { RevisionReason } from '../../enums';
 import type { AppDatabase } from './client';
-import { match, matchGrade, matchRevision } from './schema';
+import { feedbackEntry, feedbackEntryRevision, match, matchGrade, matchRevision } from './schema';
 
 /** The transaction handle drizzle passes to db.transaction(). */
 export type DbTransaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
@@ -89,4 +89,45 @@ export function recordRevision(
 		})
 		.run();
 	return revisionNo;
+}
+
+export interface FeedbackEntrySnapshot {
+	version: typeof SNAPSHOT_VERSION;
+	entry: Record<string, unknown>;
+}
+
+/** The number of the newest revision of a feedback entry, 0 when it has none. */
+export function latestFeedbackRevision(db: Database, entryId: string): number {
+	const last = db
+		.select({ latest: max(feedbackEntryRevision.revisionNo) })
+		.from(feedbackEntryRevision)
+		.where(eq(feedbackEntryRevision.entryId, entryId))
+		.get();
+	return last?.latest ?? 0;
+}
+
+/** Inserts the next revision of a feedback entry, inside the transaction of the change. */
+export function recordFeedbackRevision(
+	tx: DbTransaction,
+	entryId: string,
+	reason: RevisionReason,
+	context: RevisionContext
+): void {
+	const row = tx.select().from(feedbackEntry).where(eq(feedbackEntry.id, entryId)).get();
+	if (!row) throw new Error(`Cannot snapshot a feedback entry that does not exist: ${entryId}`);
+	const snapshot: FeedbackEntrySnapshot = {
+		version: SNAPSHOT_VERSION,
+		entry: columnKeyed(feedbackEntry, row)
+	};
+	tx.insert(feedbackEntryRevision)
+		.values({
+			entryId,
+			revisionNo: latestFeedbackRevision(tx, entryId) + 1,
+			snapshotJson: JSON.stringify(snapshot),
+			changedBy: context.changedBy,
+			reason,
+			createdAt: context.now,
+			updatedAt: context.now
+		})
+		.run();
 }

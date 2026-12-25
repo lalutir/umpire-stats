@@ -305,3 +305,10 @@ legend {
 .field input[aria-invalid='true'] {
 	border-color: #9b1c1c;
 }
+
+/* Text the owner or a form wrote: line breaks are kept, long words wrap. */
+.written {
+	display: block;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}

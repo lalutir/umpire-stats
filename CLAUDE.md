@@ -1819,3 +1819,113 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/fully-dutch-ui` (gitignored). Base commit: `af8ecb5952e7c60f674f7a6bd94cda576da58f03`.
 <!-- implement:run:fully-dutch-ui:end -->
+<!-- implement:run:manual-and-automated-feedback:start -->
+### Manual feedback entries, development points and a rule-based feedback summary (manual-and-automated-feedback)
+
+2026-12-25, branch `implement/manual-and-automated-feedback`, base branch `main`, base commit `6fa87b91dde9bd20ea83174c9bbe6983c0129b22`.
+
+### Request
+
+> Add automated and manual feedback. Manual: I can record a feedback entry that is not on a grade form (verbal feedback after a match, my own reflection, a remark from a coach or colleague), with a date, who it came from, a type (top, tip or remark), optionally a form item (Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken, Positionering) and optionally a match, without a grade. I can turn a tip into a development point with a status (open, working on it, done) and see the open points on the home page. Automated: a feedback summary per season and per chosen period, computed by deterministic rules in pure functions from grades, item scores and notes: strongest and weakest items, change against the previous period, differences between my own grade and the others, coverage (on how many forms it is based) and the recent tips and tops quoted with source and date. It never invents advice, says when there is too little data, and links every statement to the matches behind it. No external AI or network service, because feedback contains other people's names and comments; record that in an ADR. Manual and automated feedback are clearly labelled and shown together on one page. Entries are soft-deleted only, keep their history, and are part of the export and the restore check. Fixture tests with hand-computed expected results.
+
+### What was built
+
+`/feedback` shows typed feedback entries and a summary per season or period on one page, with separate labels. Entries (top, tip or remark, no grade) can be added, edited, deleted and restored and keep an append-only history; a tip can become a development point, and unfinished points show on the home page. The summary is pure rules over grades, item scores and notes, with the matches behind each statement. Migrations 0007 and 0008 are additive; there is no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.7): two new tables, one pure summary module and one feedback section, leaving statistics filters and drill-downs untouched.
+- Idiomatic (mirror the match stack, build on the statistics pipeline), rejected: more surface for the same criteria.
+- Robust (append-only tables with statistics drill-downs), rejected: larger, and changing filters risks regressions.
+
+### How it works
+
+Start at `docs/decisions/0014-feedback-summary-without-external-services.md`, then `src/lib/server/stats/summary.ts`.
+
+- `db/feedback-entries.ts` writes `feedback_entry` and a `feedback_entry_revision` row in one transaction; triggers reject changes to history.
+- `lib/feedback-form.ts` is the zod schema; `server/feedback-page.ts` and `routes/(app)/feedback/**` (list, new, detail) serve the pages under Dutch addresses from `lib/urls.ts`.
+- `stats/summary.ts` computes strongest and weakest items, change, self-minus-other differences, coverage and quotes. Fewer than 3 matches behind a number reads as too little data.
+- `FeedbackSummary.svelte` and `MatchLinks.svelte` show each statement with its matches; `(app)/+page.server.ts` loads the open points.
+
+### Files
+
+From git, before this entry: 24 tracked files modified (441 insertions, 22 deletions) and 24 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `drizzle/0007_*.sql`, `0008_*.sql`, `drizzle/meta/*`, `db/schema.ts` | new, modified | two tables, append-only triggers |
+| `src/lib/server/db/{feedback-entries,revisions}.ts`, `server/feedback-page.ts` | new, modified | writes, history, page helpers |
+| `src/lib/server/stats/summary.ts` | new | summary rules |
+| `src/routes/(app)/feedback/**`, `(app)/+page{.server.ts,.svelte}`, `+layout.svelte` | new, modified | pages, open points, nav link |
+| `src/lib/components/{FeedbackForm,FeedbackQuote,FeedbackSummary,MatchLinks}.svelte` | new | form and summary parts |
+| `src/lib/{feedback-form,competition-form,enums,urls}.ts`, `i18n/nl.ts`, `app.css` | new, modified | schema, shared date check, Dutch names and strings |
+| `README.md`, `docs/{ARCHITECTURE,DATA-MODEL,STATISTICS}.md`, `docs/decisions/{0004,0014}-*.md` | modified, new | behaviour and decisions |
+| `tests/unit/stats-summary.test.ts`, `tests/integration/feedback-{entries,routes}.test.ts`, `tests/e2e/feedback.spec.ts` | new | fixtures, history, routes, flow |
+| `tests/{unit,integration}/*` (9 files) | modified | export, restore check, home page, pins |
+
+### How to run and test
+
+Setup: `npm ci`. Test stage on Windows, Node 22:
+
+| Command | Result |
+| --- | --- |
+| `npx vitest run --maxWorkers=2` on the summary and feedback route tests | exit 0, 30 passed |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 1384 files, 0 errors, 0 warnings |
+| `npm test -- --maxWorkers=2` | exit 0, 141 files, 2841 tests passed; default workers not run |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 80 passed (Chromium) |
+| `npm run db:generate` | exit 0, no schema changes |
+| `npm audit --omit=dev --audit-level=high` | exit 0, 0 vulnerabilities |
+
+`npm run smoke` is not run: no Docker.
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Small fixes from 390px/320px screenshots; the last row-stacking CSS not viewed again |
+| Backend | senior-backend | no | A re-posted new entry with changed values now reports "unchanged", not saved |
+| Data and migrations | database-designer | no | No change |
+| Security | security-review | no (inline; loaded with an empty diff, no sub-tasks, no independent false-positive filter) | No HIGH or MEDIUM finding at confidence 8 or higher; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Small behaviour-preserving cleanups |
+
+### Verification
+
+- Verified: the commands above. Test confidence: high (ledger).
+- NOT verified: `npm test` with default workers, Docker image and `npm run smoke`, a real phone, screen readers, visual layout by eye at the test stage, non-Chromium browsers, a fresh `npm ci`, upgrade of a populated production database.
+
+### Review
+
+One round (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 14 findings, none confirmed as blocking; no fix round. All remain open.
+
+- Minor: saving again after a "stale" refusal overwrites the newer change (listed twice; history keeps both); a re-posted new entry still drops the changed values; the match-name rule is duplicated; range filtering of typed entries and the discipline and season query parameters are untested; development point text is now stored on the device with the start page.
+- Nits: the discipline filter hides unlinked entries without saying so; `.replace` instead of the helpers; `FeedbackEntry` names two things; `DATA-MODEL.md` lists fewer revision reasons than the CHECK; text starting with U+0000 gives a 500; extreme date ranges garble the previous-period label; a refused undelete returns to the normal list; match links repeat, so `/feedback` can get long.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Form notes are quoted whole as remarks; only typed entries are tops or tips.
+- Too little data means fewer than 3 matches, on both sides for a change or difference.
+- History is viewable; an older version of an entry cannot be restored.
+- "From whom" is a category plus an optional name. A development point is a status on a tip and can be removed again.
+- Typed entries never affect grades or item averages. The previous period is the previous season or the equally long range before.
+- Entries cannot be typed offline and `/feedback` is not stored for offline reading.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none, caveats none (ledger).
+- The new-entry action is `opslaan`, not `create`: an existing test forbids a `create` form action.
+- The baseline before changes was 2760 tests passing (build note).
+- Ledger and git differ: the build file list omits `src/lib/competition-form.ts` (changed by the simplify pass); the environment note names branch `worktree-feedback-entries-summary`, git shows `implement/manual-and-automated-feedback`. Git is trusted.
+- The invocation contains `--gate-plan` while `flags.gate_plan` is false; `gate.json` in the audit directory has status `awaiting_gate`, so the run paused at the plan gate.
+
+### Reproduce
+
+```
+/implement --gate-plan Add automated and manual feedback. Manual: I can record a feedback entry that is not on a grade form (verbal feedback after a match, my own reflection, a remark from a coach or colleague), with a date, who it came from, a type (top, tip or remark), optionally a form item (Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken, Positionering) and optionally a match, without a grade. I can turn a tip into a development point with a status (open, working on it, done) and see the open points on the home page. Automated: a feedback summary per season and per chosen period, computed by deterministic rules in pure functions from grades, item scores and notes: strongest and weakest items, change against the previous period, differences between my own grade and the others, coverage (on how many forms it is based) and the recent tips and tops quoted with source and date. It never invents advice, says when there is too little data, and links every statement to the matches behind it. No external AI or network service, because feedback contains other people's names and comments; record that in an ADR. Manual and automated feedback are clearly labelled and shown together on one page. Entries are soft-deleted only, keep their history, and are part of the export and the restore check. Fixture tests with hand-computed expected results.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/manual-and-automated-feedback` (gitignored). Base commit: `6fa87b91dde9bd20ea83174c9bbe6983c0129b22`.
+<!-- implement:run:manual-and-automated-feedback:end -->

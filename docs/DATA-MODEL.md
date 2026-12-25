@@ -17,7 +17,7 @@
 
 The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
-The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables in all. The RefAssist import (migration `0006_match_round`, ADR 0009) adds `match.round`.
+The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables in all. The RefAssist import (migration `0006_match_round`, ADR 0009) adds `match.round`. Typed feedback (migration `0007_feedback_entries`, triggers in `0008_feedback_entry_triggers`, ADR 0014) adds `feedback_entry` and `feedback_entry_revision`: 21 tables in all.
 
 Still to come with their own steps: `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
 
@@ -99,6 +99,12 @@ The importer detects an international tournament (same competition and season) w
 ### Manual entry (the match form)
 `/matches/new` and `/matches/<id>/edit` write through the match repository, one transaction per post. The browser makes the UUID v7 of a new match, so a repeated post writes nothing. New rows have source `manual`. The season follows the date (1 August to 31 July). Cards and score are NULL unless the match is `played`; on an edit, empty stays NULL, only changed fields are written, and columns the form does not show (kickoff, venue, poule, role) are left alone. A match with grades cannot go back to `scheduled`, and a date cannot disagree with a stored kickoff. An edit page posts the revision it was loaded with: a save that would change something after a newer revision is refused. An international match gets no per-match grade here, only the tournament grade: a changed value soft-deletes the old row and inserts a new one, and an untouched pre-fill writes nothing. Because linking a PDF fills the kickoff and with it the date, the PDF importer only offers a dated match to forms of that same date. A manual match is offered when date and both teams agree, even without partner or grade, and again to later forms with its kickoff after it was linked (it keeps its own team spellings); linking is always the owner's choice.
 
+### feedback_entry
+`id, entry_date, from_kind ('self'|'coach'|'colleague'|'team'|'other'), from_name (optional), type ('top'|'tip'|'remark'), item (one of the five form items, or null), match_id (optional), text (not blank), point_status ('open'|'in_progress'|'done'|null)`. Feedback the owner typed; it has no grade and never enters a grade or a statistic. `entry_date` is its own local date, not necessarily the match's. A `point_status` is allowed on a tip only (CHECK) and makes it a development point. The link to a match stays when that match is soft-deleted. Delete sets `deleted_at`.
+
+### feedback_entry_revision
+`id, entry_id, revision_no, snapshot_json, changed_by, reason ('create'|'edit'|'delete'|'restore')`. One row per change of an entry, in the same transaction; unique per `(entry_id, revision_no)`. `snapshot_json` is `{"version":1,"entry":{...}}`, keyed by SQL column name. Append-only like `match_revision`.
+
 ### attachment
 `id, sha256, filename, mime, size_bytes, stored_path, source ('refassist_pdf'|'excel'|'manual'|'other')`. `sha256` is unique among live rows. Original PDFs and spreadsheets are kept forever on the data volume (hash-addressed under `ATTACHMENTS_DIR`, `pdf/ab/cd/<sha256>.pdf` and `xlsx/ab/cd/<sha256>.xlsx`; not part of the database snapshots, so copy the folder off the server with them (`DEPLOYMENT.md`), included in the full export). The row is created when an import is confirmed; undoing the import soft deletes it. Content is personal data of the owner and others: never in git, never served without login.
 
@@ -131,7 +137,7 @@ For the PDF source the match is found by `(kickoff_at, home_team_id, away_team_i
 - **Numbers**: grades 1 to 10; cards, scores, cents, sizes at least 0 (cards `NULL` = unknown, `0` = none); every INTEGER or REAL check also checks `typeof`, so `1.5` or `'abc'` is not accepted as a card count.
 - **Dates**: `match_date` is a real `YYYY-MM-DD` date; every timestamp is `YYYY-MM-DDTHH:MM:SS[.fff]Z`. The repository derives `match_date` from `kickoff_at` in Europe/Amsterdam and rejects a mismatch.
 - **Foreign keys** are all `ON DELETE RESTRICT`. Nothing cascades, because nothing is ever physically deleted.
-- **Append-only**: `audit_log` and `match_revision` have BEFORE UPDATE, BEFORE DELETE and BEFORE INSERT (replace guard) triggers.
+- **Append-only**: `audit_log`, `match_revision` and `feedback_entry_revision` have BEFORE UPDATE, BEFORE DELETE and BEFORE INSERT (replace guard) triggers.
 - **Soft delete**: default reads and counts leave out rows with `deleted_at`; grades of a soft-deleted match are left out of statistics reads. The repository has no hard delete.
 
 ## Statistics
@@ -144,7 +150,7 @@ For international: average of tournament grades (one per tournament), not per ma
 
 ## What "stored forever" means technically
 
-1. No physical deletes (`deleted_at`), revisions for matches and grades, append-only audit log, raw import rows kept.
+1. No physical deletes (`deleted_at`), revisions for matches, grades and typed feedback, append-only audit log, raw import rows kept.
 2. Additive migrations only; destructive migrations need an explicit export and an ADR.
 3. Daily database snapshots written by the app (the newest 14 are kept; only snapshot files rotate, never data), a copy before every migration, droplet backups and a manual off-site copy (ADR 0011).
 4. Full export (CSV + JSON, including deleted rows, revisions, import rows and the original files) available in the UI: a ZIP from `/export` with a manifest of row counts and SHA-256 hashes. Password, TOTP, session and recovery-code secrets are left out. In the CSV files NULL is an empty unquoted field and an empty string is `""` (`decisions/0012-full-export.md`).
