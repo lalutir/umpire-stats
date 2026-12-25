@@ -15,6 +15,7 @@ import {
 	team,
 	teamAlias,
 	tournamentGrade,
+	tournamentNote,
 	venue,
 	venueAlias
 } from '../db/schema';
@@ -379,6 +380,42 @@ export function createTournamentGrade(
 		})
 		.returning({ id: tournamentGrade.id })
 		.get().id;
+}
+
+/** The live note of a tournament and season. */
+export function findTournamentNote(db: Database, competitionId: string, seasonId: string) {
+	return (
+		db
+			.select()
+			.from(tournamentNote)
+			.where(
+				and(
+					eq(tournamentNote.competitionId, competitionId),
+					eq(tournamentNote.seasonId, seasonId),
+					isNull(tournamentNote.deletedAt)
+				)
+			)
+			.get() ?? null
+	);
+}
+
+/** Replaces the note of a tournament and season: the old row is kept as deleted. '' clears it. */
+export function replaceTournamentNote(
+	db: Database,
+	input: { competitionId: string; seasonId: string; body: string },
+	now: string
+): void {
+	const existing = findTournamentNote(db, input.competitionId, input.seasonId);
+	if (existing) {
+		db.update(tournamentNote)
+			.set({ deletedAt: now, updatedAt: now })
+			.where(eq(tournamentNote.id, existing.id))
+			.run();
+	}
+	if (!input.body) return;
+	db.insert(tournamentNote)
+		.values({ ...input, createdAt: now, updatedAt: now })
+		.run();
 }
 
 /** Sets deleted_at on a tournament grade (an undo withdraws what the run wrote). */

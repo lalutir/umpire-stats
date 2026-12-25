@@ -19,6 +19,12 @@ export const graded = (
 	extra: Partial<MatchFact['grades'][number]> = {}
 ): MatchFact['grades'][number] => ({ source, score10, formVersion: null, ...extra });
 
+export const note = (source: GradeSource, body: string, author: string | null = null) => ({
+	source,
+	body,
+	author
+});
+
 export const cards = (green: number | null, yellow: number | null, red: number | null) => ({
 	green,
 	yellow,

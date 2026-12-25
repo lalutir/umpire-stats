@@ -17,7 +17,7 @@ import { rhythmStats } from '$lib/server/stats/rhythm';
 import { roundStats } from '$lib/server/stats/rounds';
 import { teamFeedbackStats } from '$lib/server/stats/team-feedback';
 import { trendStats } from '$lib/server/stats/trend';
-import type { MatchFact, TournamentFact } from '$lib/server/stats/types';
+import type { MatchFact, TournamentFact, TournamentNoteFact } from '$lib/server/stats/types';
 import { venueStats } from '$lib/server/stats/venues';
 import { internalQuery, toPublic } from '$lib/urls';
 import type { PageServerLoad } from './$types';
@@ -30,6 +30,7 @@ function statistics(
 	view: string,
 	selected: MatchFact[],
 	tournaments: TournamentFact[],
+	tournamentNotes: TournamentNoteFact[],
 	params: URLSearchParams
 ) {
 	switch (view) {
@@ -47,7 +48,11 @@ function statistics(
 				q: params.get('q')?.trim().slice(0, MAX_SEARCH) || undefined,
 				source: FEEDBACK_SOURCES.find((source) => source === params.get('source'))
 			};
-			return { view, search, feedback: feedbackStats(selected, search) } as const;
+			return {
+				view,
+				search,
+				feedback: feedbackStats(selected, search, tournamentNotes)
+			} as const;
 		}
 		case 'matches':
 			return {
@@ -74,11 +79,11 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	const query = internalQuery(url.searchParams);
-	const { filter, selected, tournaments, options } = loadStatsSelection(db, query);
+	const { filter, selected, tournaments, tournamentNotes, options } = loadStatsSelection(db, query);
 	return {
 		filter,
 		options,
 		total: selected.length,
-		stats: statistics(params.view, selected, tournaments, query)
+		stats: statistics(params.view, selected, tournaments, tournamentNotes, query)
 	};
 };

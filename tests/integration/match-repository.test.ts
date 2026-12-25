@@ -461,8 +461,7 @@ describe('grades', () => {
 				formVersion: 'v2_1to5',
 				itemScores: [4, 4, 4, 4],
 				rawTotal: 16,
-				rawMax: 20,
-				note: 'ok'
+				rawMax: 20
 			},
 			at(T2)
 		);
@@ -475,7 +474,7 @@ describe('grades', () => {
 			itemScoresJson: '[4,4,4,4]',
 			rawTotal: 16,
 			rawMax: 20,
-			note: 'ok',
+			note: null,
 			createdAt: T2,
 			deletedAt: null
 		});
@@ -506,16 +505,21 @@ describe('grades', () => {
 		const first = setGrade(
 			t.db,
 			created.id,
-			{ source: 'self', score10: 8, note: 'keep me' },
+			{ source: 'self', score10: 8, authorName: 'keep me' },
 			at(T2)
 		);
 		const changed = setGrade(t.db, created.id, { source: 'self', score10: 6.5 }, at(T3));
 
-		expect(changed).toMatchObject({ id: first.id, score10: 6.5, note: 'keep me', updatedAt: T3 });
+		expect(changed).toMatchObject({
+			id: first.id,
+			score10: 6.5,
+			authorName: 'keep me',
+			updatedAt: T3
+		});
 		expect(countRows('match_grade')).toBe(1);
 		const list = revisions(created.id);
 		expect(list).toHaveLength(3);
-		expect(list[2].snapshot.grades[0]).toMatchObject({ score_10: 6.5, note: 'keep me' });
+		expect(list[2].snapshot.grades[0]).toMatchObject({ score_10: 6.5, author_name: 'keep me' });
 		expect(list[1].snapshot.grades[0]).toMatchObject({ score_10: 8 });
 	});
 

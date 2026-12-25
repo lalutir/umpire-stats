@@ -1,16 +1,23 @@
 // Saving the match form: one immediate transaction per post, through the match repository, so the
-// match, its grades, new names and the revisions commit together or not at all. Nothing is deleted
-// (a replaced tournament grade gets deleted_at).
+// match, its grades and notes, new names and the revisions commit together or not at all. Nothing
+// is deleted (a replaced tournament grade or note gets deleted_at).
 
 import { eq } from 'drizzle-orm';
 import type { CompetitionScope } from '../../enums';
 import { FEEDBACK_SOURCES, ITEM_TOP_SCORE, type FeedbackSource } from '../../feedback-items';
-import type { GradeEntry, MatchFormData } from '../../match-form';
+import { normaliseNote, type GradeEntry, type MatchFormData } from '../../match-form';
 import { normalizeName, cleanName } from '../../names';
 import { amsterdamDate, seasonLabelForDate } from '../../time';
 import type { AppDatabase } from '../db/client';
-import { listGrades } from '../db/match-queries';
-import { createMatch, setGrade, updateMatch, type MatchPatch, type MatchRow } from '../db/matches';
+import { listGrades, listNotes } from '../db/match-queries';
+import {
+	createMatch,
+	setGrade,
+	setNote,
+	updateMatch,
+	type MatchPatch,
+	type MatchRow
+} from '../db/matches';
 import { latestRevision, type DbTransaction } from '../db/revisions';
 import { competition, match, person, team } from '../db/schema';
 import {
@@ -20,9 +27,11 @@ import {
 	findOrCreateCompetition,
 	findOrCreateSeason,
 	findTournamentGrade,
+	findTournamentNote,
 	loadPersonEntries,
 	loadTeamEntries,
 	NameIndex,
+	replaceTournamentNote,
 	softDeleteTournamentGrade
 } from '../import/entities';
 
@@ -110,6 +119,29 @@ function writeTournamentGrade(
 }
 
 /**
+ * The note of a tournament and season, with or without a grade. Writes nothing when not posted, for
+ * the pre-filled text left as it was, or for the stored text; returns whether it wrote.
+ */
+function writeTournamentNote(
+	tx: DbTransaction,
+	data: MatchFormData,
+	row: MatchRow,
+	now: string
+): boolean {
+	const body = data.tournamentNote;
+	if (row.scope !== 'international' || body === undefined || !row.competitionId) return false;
+	if (body === data.tournamentNoteShown) return false;
+	const existing = findTournamentNote(tx, row.competitionId, row.seasonId);
+	if (normaliseNote(existing?.body ?? '') === body) return false;
+	replaceTournamentNote(
+		tx,
+		{ competitionId: row.competitionId, seasonId: row.seasonId, body },
+		now
+	);
+	return true;
+}
+
+/**
  * Creates the match the form describes, with the client's id. A post with an id that already
  * exists writes nothing (`already`), so a retry never duplicates a match, grade or name.
  */
@@ -167,7 +199,12 @@ export function saveNewMatch(
 				const entry = data.grades[source];
 				if (entry) writeGrade(tx, id, source, entry, context);
 			}
+			for (const source of FEEDBACK_SOURCES) {
+				const body = data.sourceNotes[source];
+				if (body) setNote(tx, id, { source, body, editedAt: now }, writeOptions(context));
+			}
 			writeTournamentGrade(tx, data, row, now);
+			writeTournamentNote(tx, data, row, now);
 			return { id, already: false };
 		},
 		{ behavior: 'immediate' }
@@ -295,7 +332,9 @@ export function saveEdit(
 				throw new MatchFormError('date', 'date_kickoff');
 			}
 			const grades = listGrades(tx, id);
-			if (data.status !== current.status && data.status !== 'played' && grades.length > 0) {
+			const notes = listNotes(tx, id);
+			const written = grades.length > 0 || notes.some((note) => note.body !== '');
+			if (data.status !== current.status && data.status !== 'played' && written) {
 				throw new MatchFormError('status', 'grades_not_played');
 			}
 
@@ -309,8 +348,16 @@ export function saveEdit(
 				if (stored && !entry.items && Math.abs(stored.score10 - entry.score10) < SAME) continue;
 				writeGrade(tx, id, source, entry, context);
 			}
-			const wroteTournament = writeTournamentGrade(tx, data, row, now);
-			const changed = wroteTournament || latestRevision(tx, id) !== before;
+			// A changed note keeps its author and date; an unchanged one is not written at all.
+			for (const source of FEEDBACK_SOURCES) {
+				const body = data.sourceNotes[source];
+				const stored = notes.find((note) => note.source === source);
+				if (body === undefined || normaliseNote(stored?.body ?? '') === body) continue;
+				setNote(tx, id, { source, body, editedAt: now }, writeOptions(context));
+			}
+			const wroteGrade = writeTournamentGrade(tx, data, row, now);
+			const wroteNote = writeTournamentNote(tx, data, row, now);
+			const changed = wroteGrade || wroteNote || latestRevision(tx, id) !== before;
 			// Thrown inside the transaction: everything above is rolled back.
 			if (changed && data.revision !== before) throw new MatchFormError('_form', 'stale');
 			return true;

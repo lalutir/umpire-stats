@@ -13,6 +13,7 @@
 //      filled;
 //   3. each form becomes one match_grade (with its original as an attachment), unless the match
 //      already has a different grade from that source, which keeps unless the owner says replace.
+//      The form's note goes with it; a note changed by hand is only replaced when the owner says so.
 // A match is a savepoint: if anything in it fails, none of it is written and its files are
 // reported as failed.
 
@@ -20,11 +21,14 @@ import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNull, max, or } from 'drizzle-orm';
 import { describeError } from '../errors';
 import type { GradeSource } from '../../enums';
+import { normaliseNote } from '../../match-form';
 import { cleanName, nameSimilarity, normalizeName } from '../../names';
+import { listNotes } from '../db/match-queries';
 import {
 	createMatch,
 	restoreMatch,
 	setGrade,
+	setNote,
 	updateMatch,
 	type GradeRow,
 	type MatchRow,
@@ -352,6 +356,56 @@ function sameItems(existingJson: string | null, incoming: Record<string, number>
 	}
 }
 
+// --- Notes ----------------------------------------------------------------------------------------
+
+/**
+ * Writes the note of one form, when that loses nothing: there is no note yet or it is as an import
+ * wrote it (and the form's grade is not being refused), or the owner chose to replace the one
+ * changed by hand. A form without a note never touches anything. Returns whether it wrote.
+ */
+function writeNote(
+	run: Run,
+	matchId: string,
+	form: NormalisedForm,
+	authorName: string | null,
+	gradeKept: boolean,
+	outcome: GroupOutcome,
+	ops: Op[]
+): boolean {
+	const source = form.grade.source;
+	const incoming = normaliseNote(form.grade.note ?? '');
+	if (!incoming) return false;
+	const current = listNotes(run.tx, matchId).find((note) => note.source === source);
+	if (current && normaliseNote(current.body) === incoming) return false;
+	if (current?.editedAt) {
+		const ref = hash12(JSON.stringify([outcome.id, source, current.body, incoming]));
+		const decision = run.decisions.notes?.[ref] ?? 'keep';
+		outcome.noteConflicts.push({ ref, source, existing: current.body, incoming, decision });
+		if (decision !== 'replace') return false;
+	} else if (gradeKept) return false;
+
+	setNote(
+		run.tx,
+		matchId,
+		{ source, body: incoming, authorName, authoredAt: form.grade.submittedAt, editedAt: null },
+		writeOptions(run)
+	);
+	ops.push({
+		op: 'note_written',
+		matchId,
+		source,
+		before: current
+			? {
+					body: current.body,
+					authorName: current.authorName,
+					authoredAt: current.authoredAt,
+					editedAt: current.editedAt
+				}
+			: null
+	});
+	return true;
+}
+
 // --- A group of forms: one match ------------------------------------------------------------------
 
 function writeOptions(run: Run): WriteOptions {
@@ -578,9 +632,24 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 			action = decision === 'replace' ? 'replace' : 'keep';
 		}
 
+		// The form's author, spelled as the person is known (the partner and the coach).
+		let authorName = grade.authorName;
+		if (authorName && grade.source === 'partner' && partnerName) authorName = partnerName.displayName;
+		if (authorName && grade.source === 'coach' && coachName) authorName = coachName.displayName;
+		const noteWritten = writeNote(
+			run,
+			current.id,
+			form.n,
+			authorName,
+			action === 'keep',
+			outcome,
+			ops
+		);
+
 		if (action === 'unchanged' || action === 'keep') {
-			file.status = 'skipped';
-			file.reason = action === 'keep' ? 'grade_differs_kept' : 'grade_exists';
+			// The grade stays; a note that was written still makes the file an update.
+			file.status = noteWritten ? 'updated' : 'skipped';
+			file.reason = noteWritten ? null : action === 'keep' ? 'grade_differs_kept' : 'grade_exists';
 			continue;
 		}
 
@@ -602,11 +671,6 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 			.get().id;
 		ops.push({ op: 'attachment_created', attachmentId });
 
-		// The form's author, spelled as the person is known (the partner and the coach).
-		let authorName = grade.authorName;
-		if (authorName && grade.source === 'partner' && partnerName) authorName = partnerName.displayName;
-		if (authorName && grade.source === 'coach' && coachName) authorName = coachName.displayName;
-
 		const saved = setGrade(
 			tx,
 			current.id,
@@ -617,7 +681,6 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 				itemScores: grade.itemScores,
 				rawTotal: grade.rawTotal,
 				rawMax: grade.rawMax,
-				note: grade.note,
 				submittedAt: grade.submittedAt,
 				authorName,
 				attachmentId
@@ -634,7 +697,6 @@ function processGroup(run: Run, group: Prepared[], outcome: GroupOutcome, lead: 
 				itemScoresJson: present!.itemScoresJson,
 				rawTotal: present!.rawTotal,
 				rawMax: present!.rawMax,
-				note: present!.note,
 				submittedAt: present!.submittedAt,
 				authorName: present!.authorName,
 				attachmentId: present!.attachmentId
@@ -772,6 +834,7 @@ export function executeImport(
 			candidates: [],
 			chosenLink: null,
 			conflicts: [],
+			noteConflicts: [],
 			warnings: [
 				...new Set([...group.flatMap((p) => p.n.warnings), ...mismatchWarnings(group)])
 			],

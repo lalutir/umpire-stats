@@ -9,7 +9,9 @@ import { FEEDBACK_ITEMS, FEEDBACK_SOURCES } from '../../feedback-items';
 import {
 	FIELD_NAMES,
 	itemField,
+	MAX_NOTE_RAW,
 	MAX_NOTES,
+	NOTE_FIELDS,
 	parseMatchForm,
 	scoreField,
 	type FieldErrors,
@@ -28,11 +30,17 @@ export const outboxSchema = z
 		id: z.string().refine(isUuidV7),
 		userId: z.string().min(1).max(100),
 		mode: z.enum(['new', 'edit']),
-		fields: z.partialRecord(fieldName, z.string().max(MAX_NOTES * 2)),
+		fields: z.partialRecord(fieldName, z.string().max(MAX_NOTE_RAW)),
 		touched: z.array(fieldName).max(FIELD_NAMES.length)
 	})
 	// A touched field without a value would otherwise blank the stored one.
-	.refine((post) => post.touched.every((name) => post.fields[name] !== undefined));
+	.refine((post) => post.touched.every((name) => post.fields[name] !== undefined))
+	// Only a note may be long (the parser holds it to its own limit).
+	.refine((post) =>
+		Object.entries(post.fields).every(
+			([name, value]) => NOTE_FIELDS.includes(name) || (value ?? '').length <= MAX_NOTES * 2
+		)
+	);
 
 export type OutboxPost = z.output<typeof outboxSchema>;
 
@@ -65,13 +73,19 @@ function merge(stored: FormValues, post: OutboxPost): FormValues {
 	// Untouched, the tournament grade is left alone; touched, it counts even if it looks pre-filled.
 	if (!touched.has('tournamentGrade')) values.tournamentGrade = '';
 	values.tournamentGradeShown = '';
+	// A note that was not touched is not posted, so it is left as it is.
+	for (const name of NOTE_FIELDS) if (!touched.has(name)) delete values[name];
 	return values;
 }
 
-function parse(values: FormValues | OutboxPost['fields'], dateRequired: boolean) {
+function parse(
+	values: FormValues | OutboxPost['fields'],
+	dateRequired: boolean,
+	stored?: FormValues
+) {
 	const form = new FormData();
 	for (const [name, value] of Object.entries(values)) form.set(name, value ?? '');
-	return parseMatchForm(form, { dateRequired });
+	return parseMatchForm(form, { dateRequired, stored });
 }
 
 export function applyOutbox(db: AppDatabase, post: OutboxPost, context: SaveContext): SyncAnswer {
@@ -92,7 +106,7 @@ export function applyOutbox(db: AppDatabase, post: OutboxPost, context: SaveCont
 		if (row.deletedAt !== null) return conflict('deleted');
 		const stored = loadForEdit(db, post.id);
 		if (!stored) return conflict('missing');
-		const parsed = parse(merge(stored.values, post), stored.values.date !== '');
+		const parsed = parse(merge(stored.values, post), stored.values.date !== '', stored.values);
 		if (!parsed.ok) return { status: 400, body: { errors: parsed.errors } };
 		return saveEdit(db, post.id, parsed.data, context) ? OK : conflict('missing');
 	} catch (error) {

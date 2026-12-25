@@ -1819,3 +1819,113 @@ Each went with its default; none changes scope.
 
 Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/fully-dutch-ui` (gitignored). Base commit: `af8ecb5952e7c60f674f7a6bd94cda576da58f03`.
 <!-- implement:run:fully-dutch-ui:end -->
+<!-- implement:run:per-source-feedback-notes:start -->
+### Free-text feedback notes per grade source and on the tournament grade (per-source-feedback-notes)
+
+2026-12-25, branch `implement/per-source-feedback-notes`, base branch `main`, base commit `6fa87b91dde9bd20ea83174c9bbe6983c0129b22`.
+
+### Request
+
+> Add free-text feedback notes per grade source (self, partner, umpire coach, home team, away team). In the new and edit match form every grade source gets an optional multi-line note, usable after the game on a phone and also without a grade (decide in the plan how to store a note without a grade; a missing grade stays absent, never 0, and existing data is only added to). Notes imported from feedback PDFs are shown with their author and date and can be corrected by hand, with the original text kept in the revision history; a later re-import never overwrites a hand-edited note without showing the difference and asking. The international tournament grade gets the same optional note. Notes are part of match revisions, the diff and restore on the detail page, the offline outbox, the full export, the restore check and the searchable feedback log. Line breaks are preserved, text is always rendered escaped, and it is never written to logs.
+
+### What was built
+
+Each of the five grade sources has an optional multi-line note in the match form, with or without a grade, and the international tournament has one note. Notes live in new `match_note` and `tournament_note` tables and appear in revisions, diff, restore, outbox, export and the feedback log. A PDF re-import shows both texts before replacing a hand-edited note. Two additive migrations (0007, 0008); no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal: note columns on match" (mean score 8.0; despite the name it uses note tables): one home per note, covers hidden fields and note-only conflicts, no snapshot version bump.
+- Note columns on match (earlier candidate), rejected: loses author and date of corrected imported notes and keeps text in two places.
+- Note tables with `imported_text` and snapshot version 2, rejected: unneeded version bump and missed gaps.
+- Origin tracking with `imported_text`, rejected: most machinery, and its undo rule also caught new Excel runs.
+
+### How it works
+
+Start at `docs/decisions/0014-feedback-notes.md`, then `src/lib/server/db/matches.ts`.
+
+- `0008` copies non-blank notes of live grade rows into the new tables. The old `note` columns keep their content and are not used for new notes.
+- A match snapshot gains `notes[]`; older snapshots are read from `grades[].note`. Restore marks changed notes hand-edited, and restoring an older version clears none.
+- A tournament note has no revisions: a change soft-deletes the row and inserts a new one.
+- `edited_at` marks typed text. `import/execute.ts` asks before replacing such a note; a form without a note never blanks one.
+- Notes over 5000 characters are refused (a longer imported one is accepted unchanged); line endings are stored as `\n`.
+
+### Files
+
+From git, before this entry: 51 tracked files modified (1156 insertions, 154 deletions) and 12 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `drizzle/0007_*.sql`, `0008_*.sql`, `drizzle/meta/*`, `db/schema.ts` | new, modified | note tables and backfill |
+| `server/db/{matches,match-queries,revisions,competitions,stats-facts,stats-selection}.ts` | modified | writes, snapshots, reads |
+| `server/matches/{save,sync,form-data,history,note-meta}.ts` | new, modified | form saving, outbox, diff |
+| `server/import/**` | modified | note conflicts, undo |
+| `server/stats/{feedback,filters,types}.ts` | modified | feedback log |
+| `components/{NoteField,GradeSource,MatchForm}.svelte`, `match-form.ts`, `offline/outbox.ts` | new, modified | entry and schema |
+| `routes/(app)/{matches,import,stats}/**`, `FeedbackSection.svelte`, `nl.ts`, `urls.ts` | modified | pages and Dutch strings |
+| `docs/decisions/0014-feedback-notes.md`, `docs/{ARCHITECTURE,DATA-MODEL,IMPORT}.md`, `README.md` | new, modified | decision and behaviour |
+| `tests/**` (5 new, 10 modified) | new, modified | notes, migration, import, pages, e2e |
+
+### How to run and test
+
+Test stage (Windows):
+
+| Command | Result |
+| --- | --- |
+| `npx vitest run --maxWorkers=2 notes outbox` | first exit 1 (one new test passed wrong arguments; test corrected), then exit 0, 60 tests |
+| `npm run lint` | exit 0, clean |
+| `npm run check` | exit 0, 1365 files, 0 errors, 0 warnings |
+| `npm test -- --maxWorkers=2` | exit 0, 142 files, 2798 tests passed; default workers not run |
+| `npm run build` | exit 0 |
+| `npm run test:e2e` | exit 0, 80 passed (Chromium) |
+| `npm run db:generate` | exit 0, no schema changes |
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Two small styling fixes from 390px screenshots with fictional data |
+| Backend | senior-backend | no | No defect; no change |
+| Data and migrations | database-designer | no | No defect; no change |
+| Security | security-review | no (inline, no sub-tasks, no independent false-positive filter) | No HIGH or MEDIUM finding; no change |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Small cleanups, behaviour preserved |
+
+### Verification
+
+- Verified: the commands above; note-only saves, edit and clear revisions, restore, migration backfill, PDF keep/replace/link, outbox replay, export and restore check, feedback log, escaped display, no note text in the error log. Test confidence: high (ledger).
+- NOT verified: `npm test` with default workers, `npm run smoke` and Docker (unavailable), `npm audit` (no dependency change), a real phone, screen readers, non-Chromium browsers, real feedback PDFs, the migration on real data.
+- `restore:verify` is tested to count the new tables, not to fail on a missing note (a backup with fewer rows than live passes by design of the existing check).
+- The review finds the log assertion in the rollback test unable to fail.
+
+### Review
+
+One round (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer): 15 findings, none confirmed as blocking; no fix round. All remain open.
+
+- Minor: a PDF note is silently not stored when the grade is kept and no note exists; a typed or cleared tournament note carries over to another tournament; a tournament note can be replaced without the owner having seen the old text; a typed note is dropped silently when the form switches to Gepland or Internationaal before the first save; the feedback log definition in `docs/STATISTICS.md` is stale.
+- Nits: a tournament note revert after an earlier save from the same page is dropped; a note-only update creates no attachment; clearing notes and leaving Gespeeld in one save is refused; tournament notes always read "Bewerkt op", also when never edited; `tournament_grade.note` is not marked superseded; schema comment, import order, the rollback log assertion, untested risky paths.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- The tournament note has no diff or restore on the detail page; its history is soft-deleted rows.
+- International matches get only the tournament note.
+- A note never edited by hand follows the grade decision without an extra question.
+- A match with per-source notes cannot return to scheduled or cancelled.
+
+### Honesty flags
+
+- Restarts 0, debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although one command exited non-zero (the first targeted run above).
+- The build wrote scratch files `/tmp/r.js`, `/tmp/s.py` and `/tmp/check.log` outside the repository.
+- Ledger and git differ: the build file list omits `tests/integration/notes-pages.test.ts` and `tests/unit/outbox.test.ts` (test stage); the environment note names branch `worktree-feedback-notes`, git shows `implement/per-source-feedback-notes`. Git is trusted.
+- Deviations from plan: restore sets `edited_at`; the note decision key is one hash (`note.<hash>`); the `note_written` undo operation carries no note id.
+- Behaviour to know: undoing a PDF import from before this change leaves the note copied by 0008. Back up before deploying the migration.
+
+### Reproduce
+
+```
+/implement Add free-text feedback notes per grade source (self, partner, umpire coach, home team, away team). In the new and edit match form every grade source gets an optional multi-line note, usable after the game on a phone and also without a grade (decide in the plan how to store a note without a grade; a missing grade stays absent, never 0, and existing data is only added to). Notes imported from feedback PDFs are shown with their author and date and can be corrected by hand, with the original text kept in the revision history; a later re-import never overwrites a hand-edited note without showing the difference and asking. The international tournament grade gets the same optional note. Notes are part of match revisions, the diff and restore on the detail page, the offline outbox, the full export, the restore check and the searchable feedback log. Line breaks are preserved, text is always rendered escaped, and it is never written to logs.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/per-source-feedback-notes` (gitignored). Base commit: `6fa87b91dde9bd20ea83174c9bbe6983c0129b22`.
+<!-- implement:run:per-source-feedback-notes:end -->

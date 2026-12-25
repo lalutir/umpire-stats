@@ -4,7 +4,7 @@
 
 import type { Page } from '@playwright/test';
 import { openDatabase } from '../../src/lib/server/db/client';
-import { createMatch, setGrade } from '../../src/lib/server/db/matches';
+import { createMatch, setGrade, setNote } from '../../src/lib/server/db/matches';
 import { uuidv7 } from '../../src/lib/uuid';
 import { rawInsert } from '../helpers/test-db';
 import { createOwner, expect, logIn, test, watchForCspViolations } from './helpers';
@@ -157,8 +157,12 @@ function seedDetails() {
 				score10: 7,
 				formVersion: 'v2_1to5',
 				itemScores: { ...items, positionering: 3 },
-				authorName: `Coach Proef ${tag}`,
-				note: `Opmerking ${index} over de positie`
+				authorName: `Coach Proef ${tag}`
+			});
+			setNote(db, match.id, {
+				source: 'coach',
+				body: `Opmerking ${index} over de positie`,
+				authorName: `Coach Proef ${tag}`
 			});
 		}
 		return { seasonId, partner };

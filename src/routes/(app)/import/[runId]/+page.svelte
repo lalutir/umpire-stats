@@ -201,6 +201,40 @@
 							{/each}
 						{/if}
 
+						{#if group.noteConflicts.length > 0}
+							<h4>{nl.import.noteConflict.heading}</h4>
+							<p>{nl.import.noteConflict.intro}</p>
+							{#each group.noteConflicts as conflict (conflict.ref)}
+								<fieldset>
+									<legend>
+										{fill(nl.import.noteConflict.legend, { source: sourceText(conflict.source) })}
+									</legend>
+									<p class="hint">{nl.import.noteConflict.existing}</p>
+									<p class="note">{conflict.existing || nl.import.noteConflict.cleared}</p>
+									<p class="hint">{nl.import.noteConflict.incoming}</p>
+									<p class="note">{conflict.incoming}</p>
+									<label class="choice">
+										<input
+											type="radio"
+											name={`note.${conflict.ref}`}
+											value="keep"
+											checked={conflict.decision === 'keep'}
+										/>
+										<span>{nl.import.noteConflict.keep}</span>
+									</label>
+									<label class="choice">
+										<input
+											type="radio"
+											name={`note.${conflict.ref}`}
+											value="replace"
+											checked={conflict.decision === 'replace'}
+										/>
+										<span>{nl.import.noteConflict.replace}</span>
+									</label>
+								</fieldset>
+							{/each}
+						{/if}
+
 						{#if group.candidates.length > 0}
 							<h4>{nl.import.link.heading}</h4>
 							<p>{nl.import.link.intro}</p>
@@ -373,6 +407,10 @@
 
 	.title {
 		font-weight: 600;
+	}
+
+	.note {
+		white-space: pre-wrap;
 	}
 
 	.reason {

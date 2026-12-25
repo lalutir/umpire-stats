@@ -1,5 +1,5 @@
-// Loads what the statistics count: live played matches, their live grades and the live tournament
-// grades. One owner has a few hundred matches, so everything is read at once.
+// Loads what the statistics count: live played matches, their live grades and notes, and the live
+// tournament grades and notes. One owner has a few hundred matches, so everything is read at once.
 
 import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
@@ -13,7 +13,7 @@ import type {
 	TournamentGradeSource
 } from '../../enums';
 import { cleanName, normalizeName } from '../../names';
-import type { MatchFact, TeamRef, TournamentFact } from '../stats/types';
+import type { MatchFact, TeamRef, TournamentFact, TournamentNoteFact } from '../stats/types';
 import type { AppDatabase } from './client';
 import {
 	competition,
@@ -21,10 +21,12 @@ import {
 	importRun,
 	match,
 	matchGrade,
+	matchNote,
 	person,
 	season,
 	team,
 	tournamentGrade,
+	tournamentNote,
 	venue
 } from './schema';
 import { notDeleted } from './soft-delete';
@@ -87,6 +89,7 @@ function shootoutScores(db: AppDatabase): Map<string, Set<string>> {
 export function loadStatsFacts(db: AppDatabase): {
 	matches: MatchFact[];
 	tournaments: TournamentFact[];
+	tournamentNotes: TournamentNoteFact[];
 } {
 	const home = alias(team, 'home_team');
 	const away = alias(team, 'away_team');
@@ -100,7 +103,6 @@ export function loadStatsFacts(db: AppDatabase): {
 			score10: matchGrade.score10,
 			formVersion: matchGrade.formVersion,
 			itemScoresJson: matchGrade.itemScoresJson,
-			note: matchGrade.note,
 			author: matchGrade.authorName
 		})
 		.from(matchGrade)
@@ -114,9 +116,25 @@ export function loadStatsFacts(db: AppDatabase): {
 			score10: row.score10,
 			formVersion: row.formVersion as FormVersion | null,
 			itemScores: row.itemScoresJson === null ? null : JSON.parse(row.itemScoresJson),
-			note: row.note,
 			author: row.author
 		});
+	}
+
+	const notes = new Map<string, NonNullable<MatchFact['notes']>>();
+	for (const row of db
+		.select({
+			matchId: matchNote.matchId,
+			source: matchNote.source,
+			body: matchNote.body,
+			author: matchNote.authorName
+		})
+		.from(matchNote)
+		.innerJoin(match, eq(match.id, matchNote.matchId))
+		.where(and(notDeleted(matchNote), ne(matchNote.body, ''), counted()))
+		.all()) {
+		const list = notes.get(row.matchId) ?? [];
+		notes.set(row.matchId, list);
+		list.push({ source: row.source as GradeSource, body: row.body, author: row.author });
 	}
 
 	const matches = db
@@ -169,6 +187,7 @@ export function loadStatsFacts(db: AppDatabase): {
 				cards: { green: m.cardsGreen, yellow: m.cardsYellow, red: m.cardsRed },
 				partner: m.partnerId ? { id: m.partnerId, name: row.partner! } : null,
 				grades: grades.get(m.id) ?? [],
+				notes: notes.get(m.id) ?? [],
 				// A score corrected since the import is no longer the one the form showed.
 				shootout: shootouts.get(m.id)?.has(`${m.homeScore}-${m.awayScore}`) ?? false
 			};
@@ -190,5 +209,19 @@ export function loadStatsFacts(db: AppDatabase): {
 		.all()
 		.map((row) => ({ ...row, source: row.source as TournamentGradeSource }));
 
-	return { matches, tournaments };
+	const tournamentNotes = db
+		.select({
+			competitionName: competition.name,
+			seasonId: tournamentNote.seasonId,
+			season: season.label,
+			body: tournamentNote.body
+		})
+		.from(tournamentNote)
+		.innerJoin(competition, eq(competition.id, tournamentNote.competitionId))
+		.innerJoin(season, eq(season.id, tournamentNote.seasonId))
+		.where(notDeleted(tournamentNote))
+		.orderBy(asc(tournamentNote.createdAt), asc(tournamentNote.id))
+		.all();
+
+	return { matches, tournaments, tournamentNotes };
 }

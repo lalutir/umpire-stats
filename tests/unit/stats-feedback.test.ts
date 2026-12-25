@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { feedbackStats } from '../../src/lib/server/stats/feedback';
-import { fact, graded, grades } from '../helpers/stats-facts';
+import { fact, grades, note } from '../helpers/stats-facts';
 
 const facts = [
 	fact({
 		id: 'a',
 		date: '2025-09-01',
-		grades: [
-			graded('coach', 8, { note: 'Goede  Positie', author: 'Coach Proef' }),
-			graded('self', 8, { note: '   ' })
-		]
+		grades: grades({ coach: 8, self: 8 }),
+		notes: [note('coach', 'Goede  Positie', 'Coach Proef'), note('self', '   ')]
 	}),
-	fact({ id: 'b', date: '2025-10-01', grades: [graded('home_team', 8, { note: 'Rustig' })] }),
-	fact({ id: 'c', grades: [graded('self', 8, { note: 'positie beter' })] }),
+	fact({ id: 'b', date: '2025-10-01', notes: [note('home_team', 'Rustig')] }),
+	fact({ id: 'c', notes: [note('self', 'positie beter')] }),
 	fact({ id: 'd', grades: grades({ self: 7 }) })
 ];
 

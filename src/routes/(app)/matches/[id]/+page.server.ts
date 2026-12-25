@@ -6,7 +6,7 @@ import { overallGrade } from '$lib/overall-grade';
 import { isUuidV7 } from '$lib/uuid';
 import { getAuthContext } from '$lib/server/auth/context';
 import { parseForm, readForm } from '$lib/server/auth/schemas';
-import { getMatch, listGrades } from '$lib/server/db/match-queries';
+import { getMatch, listGrades, listNotes } from '$lib/server/db/match-queries';
 import {
 	InvalidMatchError,
 	MatchDeletedError,
@@ -19,9 +19,11 @@ import {
 	UnknownRevisionError,
 	type WriteOptions
 } from '$lib/server/db/matches';
+import { findTournamentNote } from '$lib/server/import/entities';
 import { isOwner } from '$lib/server/import/http';
 import { tournamentGrades } from '$lib/server/matches/form-data';
 import { buildHistory, fieldFormatter } from '$lib/server/matches/history';
+import { noteMeta } from '$lib/server/matches/note-meta';
 import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -55,6 +57,27 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 				]
 			: undefined;
 
+	const notes: { label: string; body: string; meta: string }[] = listNotes(db, row.id, {
+		includeDeleted: true
+	})
+		.filter((note) => note.deletedAt === null && note.body !== '')
+		.map((note) => ({
+			label: nl.history.sources[note.source as keyof typeof nl.history.sources],
+			body: note.body,
+			meta: noteMeta(note)
+		}));
+	const tournamentNote =
+		row.scope === 'international' && row.competitionId
+			? findTournamentNote(db, row.competitionId, row.seasonId)
+			: null;
+	if (tournamentNote) {
+		notes.push({
+			label: nl.detail.tournament,
+			body: tournamentNote.body,
+			meta: noteMeta({ authorName: null, authoredAt: null, editedAt: tournamentNote.createdAt })
+		});
+	}
+
 	const history = buildHistory(db, row.id);
 	const done = internalQuery(url.searchParams).get('done');
 	return {
@@ -68,6 +91,7 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 		})),
 		overall: overall === null ? null : gradeText(Math.round(overall * 100) / 100),
 		tournamentGrade: tournament === undefined ? null : gradeText(tournament),
+		notes,
 		latest: history[0]?.revisionNo ?? 0,
 		history,
 		done: done && Object.hasOwn(nl.detail.done, done) ? (done as keyof typeof nl.detail.done) : null

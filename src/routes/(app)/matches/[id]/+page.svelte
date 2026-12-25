@@ -67,6 +67,15 @@
 		</dl>
 	{/if}
 
+	{#if data.notes.length > 0}
+		<h2>{nl.matches.feedbackNotes}</h2>
+		{#each data.notes as note (note.label)}
+			<h3>{note.label}</h3>
+			{#if note.meta}<p class="hint">{note.meta}</p>{/if}
+			<p class="note">{note.body}</p>
+		{/each}
+	{/if}
+
 	{#if !data.deleted}
 		<details>
 			<summary>{text.delete}</summary>
@@ -148,7 +157,8 @@
 	h1,
 	dd,
 	th,
-	td {
+	td,
+	.note {
 		/* The history table has fixed columns, so this only breaks a word wider than its column. */
 		overflow-wrap: anywhere;
 	}
@@ -177,6 +187,12 @@
 	dd {
 		margin: 0;
 		white-space: pre-line;
+	}
+
+	/* Line breaks of a note are kept, on the page and in the history table. */
+	.note,
+	td {
+		white-space: pre-wrap;
 	}
 
 	summary {

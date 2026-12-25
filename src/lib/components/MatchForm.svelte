@@ -3,6 +3,7 @@
 	import CardCounter from '$lib/components/CardCounter.svelte';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import GradeSource from '$lib/components/GradeSource.svelte';
+	import NoteField from '$lib/components/NoteField.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { DISCIPLINES, MATCH_SCOPES } from '$lib/enums';
@@ -23,6 +24,7 @@
 	import {
 		FIELD_NAMES,
 		gradeText,
+		noteField,
 		parseMatchForm,
 		tournamentKey,
 		type FieldErrors,
@@ -45,6 +47,12 @@
 		suggestions: Suggestions;
 		/** Grades of tournaments by `tournamentKey`. */
 		tournamentGrades: Record<string, number>;
+		/** Notes of tournaments by `tournamentKey`. */
+		tournamentNotes: Record<string, string>;
+		/** The stored match as form values: a long stored note may be saved as it is. */
+		storedValues?: FormValues;
+		/** The sources with a stored note, with its author and date. */
+		storedNotes?: Partial<Record<FeedbackSource, string>>;
 		storedSeason?: string;
 		storedStatus?: string;
 		storedGrades?: Partial<Record<FeedbackSource, number>>;
@@ -57,6 +65,9 @@
 		serverErrors = {},
 		suggestions,
 		tournamentGrades,
+		tournamentNotes,
+		storedValues,
+		storedNotes = {},
 		storedSeason = '',
 		storedStatus = '',
 		storedGrades = {}
@@ -114,6 +125,19 @@
 		values.tournamentGradeShown = text;
 	});
 
+	// The tournament note does the same.
+	let typedNote = $state(
+		untrack(() => (initial.tournamentNote ?? '') !== (initial.tournamentNoteShown ?? ''))
+	);
+	$effect(() => {
+		if (typedNote || values.scope !== 'international') return;
+		const note = tournamentNotes[tournamentKey(season, values.tournament)] ?? '';
+		values.tournamentNote = note;
+		values.tournamentNoteShown = note;
+	});
+	// An international match has no grades per source, but a stored note stays correctable.
+	const oldNotes = $derived(FEEDBACK_SOURCES.filter((source) => storedNotes[source] !== undefined));
+
 	// Set while what is shown also waits on this device: said above the form.
 	let queued = $state(false);
 	let loginNeeded = $state(false);
@@ -142,6 +166,7 @@
 		for (const name of names) values[name] = record.fields[name] ?? '';
 		if (record.mode === 'new') values.id = record.id;
 		if (record.touched.includes('tournamentGrade')) typedGrade = true;
+		if (record.touched.includes('tournamentNote')) typedNote = true;
 		if (record.state === 'error') clientErrors = refusal(record);
 		queued = record.state === 'pending';
 		waitingId = record.id;
@@ -217,6 +242,7 @@
 			cardsRed: '0'
 		};
 		typedGrade = false;
+		typedNote = false;
 		open = {};
 		shown = { ...values };
 	}
@@ -226,7 +252,7 @@
 		event.preventDefault();
 		const form = event.currentTarget as HTMLFormElement;
 		const data = new FormData(form, event.submitter);
-		const parsed = parseMatchForm(data, { dateRequired });
+		const parsed = parseMatchForm(data, { dateRequired, stored: storedValues });
 		if (!parsed.ok) {
 			clientErrors = parsed.errors;
 			attempt += 1;
@@ -488,6 +514,26 @@
 		</div>
 		<p class="hint">{nl.matches.tournamentGradeHint}</p>
 		<input type="hidden" name="tournamentGradeShown" value={values.tournamentGradeShown} />
+		<NoteField
+			name="tournamentNote"
+			label={nl.matches.tournamentNote}
+			bind:value={values.tournamentNote}
+			error={errors.tournamentNote}
+			oninput={() => (typedNote = true)}
+		/>
+		<input type="hidden" name="tournamentNoteShown" value={values.tournamentNoteShown} />
+		{#if oldNotes.length > 0}
+			<h2>{nl.matches.feedbackNotes}</h2>
+			{#each oldNotes as source (source)}
+				<NoteField
+					name={noteField(source)}
+					label={fill(nl.matches.noteOf, { source: nl.matches.sources[source] })}
+					bind:value={values[noteField(source)]}
+					error={errors[noteField(source)]}
+					meta={storedNotes[source]}
+				/>
+			{/each}
+		{/if}
 	{:else if played}
 		<h2>{nl.matches.grades}</h2>
 		{#each FEEDBACK_SOURCES as source (source)}
@@ -496,6 +542,7 @@
 				{values}
 				{errors}
 				stored={storedGrades[source]}
+				noteMeta={storedNotes[source]}
 				bind:open={() => open[source] ?? false, (value) => (open[source] = value)}
 			/>
 		{/each}
