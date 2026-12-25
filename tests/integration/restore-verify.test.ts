@@ -76,6 +76,21 @@ describe('restore:verify', () => {
 		expect(result.out).toMatch(/resultaat: MISLUKT$/);
 	});
 
+	it('lists the tournament tables and fails a backup with more days than live', () => {
+		for (const table of ['tournament', 'tournament_day', 'tournament_day_note']) {
+			expect(verify().out).toMatch(new RegExp(`${table}\\s+0\\s+0\\s+ok`));
+		}
+		changeBackup((sqlite) =>
+			rawInsert(sqlite, 'tournament_day', {
+				tournament_id: 'missing',
+				day_date: '2026-09-12'
+			})
+		);
+		const result = verify();
+		expect(result.code).toBe(1);
+		expect(result.out).toMatch(/tournament_day\s+1\s+0\s+MEER RIJEN DAN LIVE/);
+	});
+
 	it('lists the feedback tables and fails a backup with more feedback than live', () => {
 		expect(verify().out).toMatch(/feedback_entry\s+0\s+0\s+ok/);
 		expect(verify().out).toMatch(/feedback_entry_revision\s+0\s+0\s+ok/);

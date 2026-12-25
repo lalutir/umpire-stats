@@ -19,6 +19,7 @@ import {
 	UndoBlockedError
 } from '$lib/server/import/runs';
 import { InvalidDecisionError, NO_DECISIONS } from '$lib/server/import/types';
+import { markNamed } from '$lib/server/tournaments/suggest';
 import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -75,6 +76,7 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 		outcome = previewRun(ctx.db, runId, decisions, ctx.now().toISOString()).outcome;
 	}
 
+	const events = markNamed(outcome.events ?? []);
 	return {
 		run: head,
 		files: outcome.files,
@@ -82,7 +84,8 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 			totals: outcome.totals,
 			groups: outcome.groups.map((group) => ({
 				...group,
-				whenText: formatLocalDateTime(group.kickoffAt)
+				whenText: formatLocalDateTime(group.kickoffAt),
+				event: events.find((entry) => entry.ref === group.id) ?? null
 			})),
 			// Only names with something to choose are asked about.
 			names: outcome.names

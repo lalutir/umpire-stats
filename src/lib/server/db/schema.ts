@@ -223,6 +223,69 @@ export const attachment = sqliteTable(
 	]
 );
 
+/**
+ * A tournament the owner officiated at; matches point at it (docs/decisions/0016). competition_id
+ * is set for an international tournament and is how its existing grade and note are found: they are
+ * read through this link, never copied.
+ */
+export const tournament = sqliteTable(
+	'tournament',
+	{
+		...baseColumns(),
+		name: text('name').notNull(),
+		seasonId: text('season_id')
+			.notNull()
+			.references(() => season.id, restrict),
+		discipline: text('discipline'),
+		scope: text('scope').notNull(),
+		venueId: text('venue_id').references(() => venue.id, restrict),
+		competitionId: text('competition_id').references(() => competition.id, restrict)
+	},
+	(t) => [
+		timestampsCheck('tournament'),
+		checkOf('tournament_name_present', `(length("name") > 0)`),
+		checkOf('tournament_discipline_valid', nullOrInList('discipline', DISCIPLINES)),
+		checkOf('tournament_scope_valid', inList('scope', COMPETITION_SCOPES)),
+		uniqueIndex('tournament_competition_season_live')
+			.on(t.competitionId, t.seasonId)
+			.where(whereLive),
+		index('tournament_season_id_idx').on(t.seasonId)
+	]
+);
+
+export const tournamentDay = sqliteTable(
+	'tournament_day',
+	{
+		...baseColumns(),
+		tournamentId: text('tournament_id')
+			.notNull()
+			.references(() => tournament.id, restrict),
+		dayDate: text('day_date').notNull()
+	},
+	(t) => [
+		timestampsCheck('tournament_day'),
+		checkOf('tournament_day_date_valid', isoDate('day_date')),
+		uniqueIndex('tournament_day_date_live').on(t.tournamentId, t.dayDate).where(whereLive)
+	]
+);
+
+/** The note of one day. A change keeps the old row as deleted, like tournament_note. */
+export const tournamentDayNote = sqliteTable(
+	'tournament_day_note',
+	{
+		...baseColumns(),
+		tournamentDayId: text('tournament_day_id')
+			.notNull()
+			.references(() => tournamentDay.id, restrict),
+		body: text('body').notNull()
+	},
+	(t) => [
+		timestampsCheck('tournament_day_note'),
+		checkOf('tournament_day_note_body_present', `(length("body") > 0)`),
+		uniqueIndex('tournament_day_note_day_live').on(t.tournamentDayId).where(whereLive)
+	]
+);
+
 export const match = sqliteTable(
 	'match',
 	{
@@ -268,7 +331,13 @@ export const match = sqliteTable(
 		/** The sheet's 'Cijfer' as imported, for verification only. */
 		legacyOverallGrade: real('legacy_overall_grade'),
 		/** Round of a cup or championship ('Ronde 4'); NULL for a league match or when unknown. */
-		round: text('round')
+		round: text('round'),
+		/**
+		 * The tournament and day the match was part of. The foreign keys only say the rows exist;
+		 * db/tournament-link.ts keeps the day, date and season consistent on every write.
+		 */
+		tournamentId: text('tournament_id').references(() => tournament.id, restrict),
+		tournamentDayId: text('tournament_day_id').references(() => tournamentDay.id, restrict)
 	},
 	(t) => [
 		timestampsCheck('match'),
@@ -308,7 +377,9 @@ export const match = sqliteTable(
 		index('match_season_id_idx').on(t.seasonId),
 		index('match_match_date_idx').on(t.matchDate),
 		index('match_competition_id_idx').on(t.competitionId),
-		index('match_partner_id_idx').on(t.partnerId)
+		index('match_partner_id_idx').on(t.partnerId),
+		index('match_tournament_id_idx').on(t.tournamentId),
+		index('match_tournament_day_id_idx').on(t.tournamentDayId)
 	]
 );
 

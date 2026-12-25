@@ -55,6 +55,9 @@ const TABLES = [
 	'session',
 	'team',
 	'team_alias',
+	'tournament',
+	'tournament_day',
+	'tournament_day_note',
 	'tournament_grade',
 	'tournament_note',
 	'user',
@@ -63,7 +66,7 @@ const TABLES = [
 ];
 
 describe('tables', () => {
-	it('are exactly the twenty-one tables of the database, auth, import and management layers', () => {
+	it('are exactly the twenty-four tables of the database, auth, import and management layers', () => {
 		const names = (
 			t.sqlite
 				.prepare(

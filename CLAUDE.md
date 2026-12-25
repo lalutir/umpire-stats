@@ -2042,3 +2042,124 @@ Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true,
 <!-- implement:run:manual-and-automated-feedback:end -->
 
 Note on the entry above: after merging `main` its migrations became `0009_feedback_entries` and `0010_feedback_entry_triggers`, and its ADR became 0015.
+
+<!-- implement:run:tournaments-and-days:start -->
+
+### Tournaments and tournament days (tournaments-and-days)
+
+2026-12-25, branch `implement/tournaments-and-days`, base branch `main`, base commit `7fcf397ad57b413b2ac7d604ac3e4cf45250f8fa`.
+
+### Request
+
+> Add tournaments and tournament days. A tournament is a named event (national championship weekend, pool phase, halve finals and finals, international tournament, youth tournament day) with a season, discipline, scope, venue and one or more days; a day groups the matches played on it and has its own optional notes. Extract them from the feedback PDFs as well: use the Klasse text (for example "Poulefase", "Halve Finales", "NK ..."), the extra officials on the people block (Bondgedelegeerde, Locatieleiding), and several matches on one date at one venue, and also use the RefAssist tournament cards that are now skipped for the tournament name and date range. Read docs/FORMS.md and docs/IMPORT.md ("Competition and round") and check what the existing parser already keeps. Extraction only proposes: the import preview shows the suggested tournament and day per match and I confirm or change it. Offer the same preview once for matches already imported, using the stored originals or import rows, with a match_revision for every match it changes. I can also create and edit a tournament by hand, add matches to it from the match form, and see a tournament page with its days, matches, rounds, cards, partners, grades and feedback. Keep the existing international tournament grade and round field working: link them, do not replace or rewrite them, and count a tournament grade once. Migrations are additive only, nothing is hard-deleted, imports stay idempotent and undoable, and tests use generated PDFs and pages with fictional names.
+
+### What was built
+
+Tournaments with days and day notes, created by hand under `/tournaments` (Dutch addresses), linked from the new and edit match form (offline outbox included) and shown on a tournament page. The PDF and RefAssist previews, and a backfill page for already imported matches, propose a tournament and day per match; nothing is linked without a posted decision. The international tournament grade and note are read through a competition and season link, and `match.round` is not written. Migration `0011_tournaments` is additive; there is no new dependency.
+
+### Why this approach
+
+- Chosen, "Minimal" (mean score 7.7): three tables, two nullable link columns on `match`, one link rule and one suggest-and-confirm step shared by both previews and the backfill.
+- Idiomatic (managed tournament entity), rejected: extra page and op kind, errors on date changes of linked matches, misses ADR 0004 and the competition season guard.
+- Robust (journalled writes), rejected: triggers, a second migration and unlink-on-delete are too much for a single owner.
+
+### How it works
+
+Start at `docs/decisions/0016-tournaments.md`, then `src/lib/server/db/tournament-link.ts` and `server/tournaments/suggest.ts`.
+
+- `db/tournaments.ts` writes tournaments, days and notes; `db/tournament-link.ts` checks day, date, season and deleted rows. A link change is one `match_revision`.
+- The match form posts the tournament only; the day follows the match date.
+- `suggest.ts` is pure. Phase or NK class text, Bondgedelegeerde or Locatieleiding, a RefAssist tournament card and an international competition are pre-selected; same date and venue alone is not.
+- `tournaments/apply.ts` writes confirmed links; `import/runs.ts` undoes them; `tournaments/backfill.ts` works from stored `import_row` data and is not an import run.
+- `tournaments/summary.ts` builds the tournament page.
+
+### Files
+
+From git, before this entry: 41 tracked files modified (671 insertions, 36 deletions) and 27 untracked files, excluding the ignored `.claude/runs/`. Nothing is staged or committed.
+
+| Path | Change | Purpose |
+| --- | --- | --- |
+| `drizzle/0011_tournaments.sql`, `drizzle/meta/*`, `db/schema.ts` | new, modified | three tables, two `match` columns with foreign keys |
+| `src/lib/server/db/{tournaments,tournament-link}.ts` | new | writes and link rules |
+| `src/lib/server/tournaments/*.ts` (5) | new | suggest, apply, backfill, summary, form choices |
+| `src/routes/(app)/tournaments/**` | new | list, tournament page, backfill page |
+| `src/lib/components/Tournament{Fields,Suggestion}.svelte`, `MatchForm.svelte`, `tournament-form.ts`, `match-form.ts` | new, modified | forms and preview control |
+| `server/import/**`, `routes/(app)/import/**` | modified | suggestions, decisions, undo |
+| `server/{db,matches}/*`, `manage.ts`, `auth/audit.ts`, `i18n/nl.ts`, `urls.ts`, two `(app)` route files | modified | link, history, venue merge, season guard, strings |
+| `docs/decisions/{0004,0016}-*.md`, `docs/*.md`, `README.md` | modified, new | behaviour and decisions |
+| `tests/**` (8 new, 5 modified) | new, modified | suggester, summary, repository, import, backfill, migration, pages, e2e |
+
+### How to run and test
+
+Last test run (run 2, after fix round 1; Windows, Node 22.23.1, existing `node_modules`), all exit 0:
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` | clean |
+| `npm run check` | 1421 files, 0 errors, 0 warnings |
+| `npm run build` | succeeds |
+| `npm test -- --maxWorkers=2` | 152 files, 2953 tests passed; default workers not run |
+| `npm run test:e2e` | 83 passed (Chromium) |
+| `npm run db:generate` | no schema changes |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+
+`npm run smoke` is not run (no Docker).
+
+### Specialist passes
+
+| Concern | Skill | Built-in rubric instead | Effect |
+| --- | --- | --- | --- |
+| UI and UX | frontend-design | no | Small accessibility and wording fixes from 390px screenshots with fictional data |
+| Backend | senior-backend | no | Fixed: a season change could strand days; undo could fail on a moved day (the changed-season branch is untested) |
+| Data and migrations | database-designer | no | Foreign keys added to the two `match` columns, without a table rebuild |
+| Security | security-review | no (inline; loaded with an empty diff, no sub-tasks, no independent false-positive filter) | No HIGH or MEDIUM finding at confidence 8 or higher; one comment corrected |
+| Simplicity | simplify | no (single inline pass, not the 4-agent fan-out) | Duplication removed, no intended behaviour change |
+
+### Verification
+
+- Verified: the commands above, including the tournament flows in e2e. Test confidence: high (ledger).
+- NOT verified: real feedback PDFs, real RefAssist pages, real data, a real phone, screen readers, non-Chromium browsers, `npm test` with default workers, Docker and `npm run smoke`, a fresh `npm ci`.
+- The fix for F1 is not tested for key-by-key year typing, the native post or the stay-on-page save. Export has no new dedicated test.
+- Review finds that the re-import tests cannot fail on tournament counts, so "re-import creates no tournament or day" is weakly covered.
+- At the build stage two e2e failures had no established cause (two a11y tests once; the new tournament test once) and passed on later runs: possibly flaky.
+
+### Review
+
+Two rounds (correctness, maintainability, risk; engineering-skills:code-reviewer, engineering-skills:adversarial-reviewer).
+
+- Round 1: 18 findings, 1 confirmed major, fixed (F1): editing the match date could silently unlink the match from its tournament.
+- Round 2: 17 findings, none confirmed. Open minor (some reported by two lenses):
+  - A hand-made tournament, such as an international one without a competition link, can be missed and a duplicate pre-selected.
+  - A single match without other signals on an existing tournament's date and venue gets no offer.
+  - A refused day note loses the typed text; deleting a day hides its note with no confirmation or restore.
+  - The backfill pre-selects again after "none" or an unlink; its link cannot be reverted through older revisions.
+  - The URL name `toernooidag` stands for the tournament decision; new lines under `server/import` are not Prettier formatted; the weak re-import tests.
+- Open nits: unchanged matches are not offered in previews, an unused string, `events` naming, repeated title and name logic, an unread field on an undo op, two untested undo guards.
+
+### Assumptions and open questions
+
+Each went with its default; none changes scope.
+
+- Strong signals are pre-selected; same date and venue alone is offered unselected. No Excel preview suggestions.
+- A match has at most one tournament; international Excel matches have no date, so no day.
+- The backfill has no batch undo. To undo one link, clear the tournament on the match form; restoring a revision from before this change keeps the link.
+- A RefAssist card without the owner's matches creates nothing. An unnumbered `Bondgedelegeerde` label is not read (parser unchanged).
+- Linking adds a revision, so an earlier import of that match can no longer be undone.
+
+### Honesty flags
+
+- Restarts 1 (fix round 1, two test runs). Debug attempts 0, degraded none.
+- Ledger caveat: the test stage reported a pass although `npm run check` had exited non-zero. That was on the new tests' own mistakes, fixed in the tests; the final run exits 0.
+- Ledger and git differ: the ledger file lists omit `tests/integration/tournament-pages.test.ts` and `restore-verify.test.ts` (test stage), and its build notes that the suggestion controls are never rendered and `restore:verify` has no test are outdated. Its environment note names branch `worktree-tournaments-and-days`; git shows `implement/tournaments-and-days`. Git is trusted.
+- The invocation contains `--gate-plan` while `flags.gate_plan` is false; whether a plan gate ran is not established here.
+- ADR 0016 says a backfill link is taken back through the match's revisions; review finds that older revisions do not do this (see above).
+- Needs owner awareness: the backfill writes to permanent data and has not run on real data; back up first.
+
+### Reproduce
+
+```
+/implement --gate-plan Add tournaments and tournament days. A tournament is a named event (national championship weekend, pool phase, halve finals and finals, international tournament, youth tournament day) with a season, discipline, scope, venue and one or more days; a day groups the matches played on it and has its own optional notes. Extract them from the feedback PDFs as well: use the Klasse text (for example "Poulefase", "Halve Finales", "NK ..."), the extra officials on the people block (Bondgedelegeerde, Locatieleiding), and several matches on one date at one venue, and also use the RefAssist tournament cards that are now skipped for the tournament name and date range. Read docs/FORMS.md and docs/IMPORT.md ("Competition and round") and check what the existing parser already keeps. Extraction only proposes: the import preview shows the suggested tournament and day per match and I confirm or change it. Offer the same preview once for matches already imported, using the stored originals or import rows, with a match_revision for every match it changes. I can also create and edit a tournament by hand, add matches to it from the match form, and see a tournament page with its days, matches, rounds, cards, partners, grades and feedback. Keep the existing international tournament grade and round field working: link them, do not replace or rewrite them, and count a tournament grade once. Migrations are additive only, nothing is hard-deleted, imports stay idempotent and undoable, and tests use generated PDFs and pages with fictional names.
+```
+
+Skill: implement skill 1.0.0. Flags: `stop_before_ship` false, `claude_md` true, `specialists` auto, `gate_plan` false. Limits: totalRestarts 6, build 3, debug 3, review 3, test 3, planRounds 3. Models: docs and git `sonnet`, all other stages `inherit`. Audit directory: `.claude/runs/tournaments-and-days` (gitignored). Base commit: `7fcf397ad57b413b2ac7d604ac3e4cf45250f8fa`.
+<!-- implement:run:tournaments-and-days:end -->

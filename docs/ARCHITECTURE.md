@@ -39,7 +39,8 @@ src/
                      bulk-edit.ts (discipline and competition on many matches in one transaction),
                      match-list.ts (the filtered, sorted match overview),
                      seasons.ts, competitions.ts and merge.ts (management of seasons, competitions and
-                     duplicate teams and venues)
+                     duplicate teams and venues),
+                     tournaments.ts and tournament-link.ts (tournaments, days and the link of a match)
       auth/          guard.ts (allow-list, classify) + handle.ts (the one default-deny hook), sessions, password
                      hashing, TOTP, recovery codes, rate limiting from audit_log, login/enrolment flows,
                      cli.ts (owner creation; relative imports only so the CLI runs outside Vite)
@@ -52,6 +53,8 @@ src/
       matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
                      (defaults, suggestions, values of a stored match), history.ts (readable revision diffs),
                      note-meta.ts (author and date line of a note)
+      tournaments/   suggest.ts (pure proposals), apply.ts (writes decided links), backfill.ts,
+                     summary.ts and form-choices.ts for the pages (ADR 0016)
       stats/         pure aggregations, one file per statistic, plus filters.ts (the predicates the
                      drill-down shares), class-level.ts, common.ts and types.ts; db/stats-facts.ts
                      loads the facts and db/stats-selection.ts applies the filters for the pages
@@ -61,6 +64,7 @@ src/
       manage.ts, merge-page.ts  what the management routes share
     competition-form.ts  zod schemas of the management forms
     feedback-form.ts     zod schema of the typed feedback form
+    tournament-form.ts   zod schemas of the tournament forms
     stats-query.ts, stats-links.ts  the statistics query string and the links behind each number
     urls.ts          every Dutch address, query name and action name (ADR 0013)
     i18n/nl.ts
@@ -68,7 +72,7 @@ src/
   routes/
     login/ logout/ setup/totp/
     (app)/           everything behind auth
-      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ stats/ settings/ feedback/ (summary and typed entries, new, [id])
+      matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ tournaments/ stats/ settings/ feedback/ (summary and typed entries, new, [id])
       export/ (page and POST download of the full export)
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs (outbox)

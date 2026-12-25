@@ -78,6 +78,13 @@
       "when": 1798193251866,
       "tag": "0010_feedback_entry_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798216004255,
+      "tag": "0011_tournaments",
+      "breakpoints": true
     }
   ]
 }

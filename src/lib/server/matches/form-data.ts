@@ -25,6 +25,7 @@ import {
 	tournamentNote
 } from '../db/schema';
 import { notDeleted } from '../db/soft-delete';
+import { listTournaments } from '../db/tournaments';
 import { latestRevision } from '../db/revisions';
 import { noteMeta } from './note-meta';
 
@@ -35,6 +36,8 @@ export interface Suggestions {
 	tournaments: string[];
 	countries: string[];
 	categories: string[];
+	/** The owner's tournaments a match can be linked to, with the label of their season. */
+	events: { id: string; name: string; season: string }[];
 }
 
 /** Grades of tournaments by `tournamentKey`. */
@@ -135,7 +138,12 @@ export function suggestions(db: AppDatabase): Suggestions {
 		competitions: named(false),
 		tournaments: named(true),
 		countries: distinct(matches.flatMap((row) => [row.home, row.away])),
-		categories: distinct(matches.map((row) => row.category))
+		categories: distinct(matches.map((row) => row.category)),
+		events: listTournaments(db).map(({ id, name, seasonLabel }) => ({
+			id,
+			name,
+			season: seasonLabel
+		}))
 	};
 }
 
@@ -238,7 +246,8 @@ export function loadForEdit(db: AppDatabase, id: string): EditData | null {
 		tournamentGrade: shown,
 		tournamentGradeShown: shown,
 		tournamentNote: note,
-		tournamentNoteShown: note
+		tournamentNoteShown: note,
+		tournamentLink: text(row.tournamentId)
 	};
 	// The grade inputs start empty: empty means unchanged.
 	for (const source of FEEDBACK_SOURCES) {
