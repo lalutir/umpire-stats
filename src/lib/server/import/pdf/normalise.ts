@@ -61,6 +61,8 @@ export interface NormalisedForm {
 	/** The two umpires of the match as printed in the people block (null: not published). */
 	umpires: Array<string | null>;
 	coachName: string | null;
+	/** Role labels of the people block besides the umpires and the coach, as printed. */
+	officials: string[];
 	warnings: string[];
 }
 
@@ -165,6 +167,9 @@ export function normaliseForm(form: ParsedForm): NormalisedForm {
 		subjectName: form.subjectName ? cleanName(form.subjectName) : null,
 		umpires,
 		coachName: coach?.name ? cleanName(coach.name) : null,
+		officials: form.people
+			.map((person) => cleanName(person.role))
+			.filter((role) => !ROLE_UMPIRE.test(role) && !/coach/i.test(role)),
 		warnings
 	};
 }

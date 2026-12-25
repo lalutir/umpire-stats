@@ -4,7 +4,7 @@
 
 import type { Discipline, ImportRowStatus, MatchStatus, CompetitionScope } from '../../../enums';
 import type { NameKind, Candidate } from '../entities';
-import type { Op } from '../types';
+import type { Op, EventSuggestion } from '../types';
 
 export interface MatchCard {
 	kind: 'match';
@@ -197,6 +197,8 @@ export interface RefassistOutcome {
 	names: RefassistNameOutcome[];
 	tournaments: TournamentNote[];
 	totals: RefassistTotals;
+	/** Proposed tournaments for the matches the run writes; absent on runs stored before them. */
+	events?: EventSuggestion[];
 	/** Undo journal per import_row id. */
 	journals: Map<string, Op[]>;
 }

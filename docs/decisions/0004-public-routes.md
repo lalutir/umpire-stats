@@ -56,6 +56,9 @@ The auth guard (`createHandle` in `src/lib/server/auth/handle.ts`, wired up in `
 | `/competitions` | Old address: 308 to `/competities`. |
 | `/competitions/split` | Old address: 308 to `/competities/splitsen`. |
 | `/competitions/:id` | Old address: 308 to `/competities/:id`. |
+| `/tournaments` | Old address: 308 to `/toernooien`. |
+| `/tournaments/suggestions` | Old address: 308 to `/toernooien/voorstellen`. |
+| `/tournaments/:id` | Old address: 308 to `/toernooien/:id`. |
 | `/venues` | Old address: 308 to `/locaties`. |
 
 ### Old English addresses (amendment, ADR 0013)

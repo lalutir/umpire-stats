@@ -18,6 +18,7 @@ import {
 } from '$lib/server/import/refassist/lifecycle';
 import { RunNotFoundError, RunStateError, UndoBlockedError } from '$lib/server/import/runs';
 import { InvalidDecisionError, NO_DECISIONS, type Decisions } from '$lib/server/import/types';
+import { markNamed } from '$lib/server/tournaments/suggest';
 import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -70,6 +71,7 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 		previewing,
 		staleChoice,
 		totals: summary?.totals ?? null,
+		events: markNamed(outcome?.events ?? []),
 		splits: outcome?.splits ?? [],
 		competitions: outcome?.competitions ?? [],
 		missing: (summary?.missing ?? []).map((entry) => ({ ...entry, date: day(entry.date) })),

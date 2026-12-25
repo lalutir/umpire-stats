@@ -34,6 +34,7 @@ import {
 	type MatchRow,
 	type WriteOptions
 } from '../db/matches';
+import { applyEvents, journalLinks, type EventInput } from '../tournaments/apply';
 import { splitCompetition } from './competition-split';
 import { loadRefassistLedger } from './refassist/ledger';
 import type { DbTransaction } from '../db/revisions';
@@ -882,12 +883,45 @@ export function executeImport(
 		outcome.journals.set(group[0].row.id, [...lead, ...leadRow, ...mark]);
 	}
 
+	linkEvents(run, groups, outcome);
+
 	outcome.names = [...run.names.values()].map(({ index: _index, ...name }) => {
 		void _index;
 		return name;
 	});
 	outcome.totals = totalsOf(outcome);
 	return outcome;
+}
+
+// --- Tournaments ---------------------------------------------------------------------------------
+
+/**
+ * Proposes a tournament for every match the run writes and links the ones decided on. What was
+ * linked goes on the journal of the match's first file, with a new revision mark.
+ */
+function linkEvents(run: Run, groups: Map<string, Prepared[]>, outcome: Outcome): void {
+	const written = new Map<string, Prepared[]>();
+	const inputs: EventInput[] = [];
+	for (const group of groups.values()) {
+		const found = outcome.groups.find((entry) => entry.id === groupIdFor(group[0].n.match.externalId));
+		if (!found?.matchId || found.failed) continue;
+		const writes = group.some((item) => (outcome.journals.get(item.row.id) ?? []).length > 0);
+		if (!writes) continue;
+		written.set(found.matchId, group);
+		inputs.push({
+			ref: found.id,
+			matchId: found.matchId,
+			classText: group[0].n.match.classLabel,
+			officials: group.flatMap((item) => item.n.officials)
+		});
+	}
+	const { suggestions, ops } = applyEvents(run.tx, inputs, run.decisions, {
+		now: run.now,
+		userId: run.userId,
+		reason: 'import'
+	});
+	outcome.events = suggestions;
+	journalLinks(run.tx, outcome.journals, ops, (matchId) => written.get(matchId)![0].row.id);
 }
 
 function lastRevision(tx: DbTransaction, matchId: string): number {

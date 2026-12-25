@@ -12,6 +12,7 @@ import {
 	MAX_NOTE_RAW,
 	MAX_NOTES,
 	NOTE_FIELDS,
+	OPTIONAL_FIELDS,
 	parseMatchForm,
 	scoreField,
 	type FieldErrors,
@@ -73,8 +74,8 @@ function merge(stored: FormValues, post: OutboxPost): FormValues {
 	// Untouched, the tournament grade is left alone; touched, it counts even if it looks pre-filled.
 	if (!touched.has('tournamentGrade')) values.tournamentGrade = '';
 	values.tournamentGradeShown = '';
-	// A note that was not touched is not posted, so it is left as it is.
-	for (const name of NOTE_FIELDS) if (!touched.has(name)) delete values[name];
+	// A note or tournament link that was not touched is not posted, so it is left as it is.
+	for (const name of OPTIONAL_FIELDS) if (!touched.has(name)) delete values[name];
 	return values;
 }
 

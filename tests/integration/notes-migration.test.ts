@@ -80,7 +80,8 @@ describe('upgrading to the note tables', () => {
 		const untouched = rows();
 		migrateDatabase(t.db, MIGRATIONS_FOLDER);
 
-		expect(rows()).toEqual(untouched);
+		// later migrations may add columns to these tables; what was there stays as it was
+		expect(rows()).toMatchObject(untouched);
 		expect(
 			t.sqlite
 				.prepare('SELECT id, body, author_name, authored_at, edited_at FROM match_note ORDER BY id')

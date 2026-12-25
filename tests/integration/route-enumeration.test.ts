@@ -110,6 +110,9 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/competitions/dummy-value',
 			'/teams',
 			'/venues',
+			'/tournaments',
+			'/tournaments/dummy-value',
+			'/tournaments/suggestions',
 			'/export',
 			'/export/download'
 		]) {

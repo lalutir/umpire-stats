@@ -14,7 +14,7 @@ import {
 	type RestorableMatchField
 } from '../db/matches';
 import { snapshotNotes, type MatchSnapshot } from '../db/revisions';
-import { competition, person, season, team, venue } from '../db/schema';
+import { competition, person, season, team, tournament, tournamentDay, venue } from '../db/schema';
 
 export interface Change {
 	label: string;
@@ -40,6 +40,12 @@ export function fieldFormatter(
 ): (field: RestorableMatchField, value: unknown) => string {
 	const names = new Map<string, string>(
 		[
+			...db.select({ id: tournament.id, name: tournament.name }).from(tournament).all(),
+			...db
+				.select({ id: tournamentDay.id, name: tournamentDay.dayDate })
+				.from(tournamentDay)
+				.all()
+				.map((row) => ({ id: row.id, name: formatDate(row.name) })),
 			...db.select({ id: season.id, name: season.label }).from(season).all(),
 			...db.select({ id: competition.id, name: competition.name }).from(competition).all(),
 			...db.select({ id: team.id, name: team.name }).from(team).all(),

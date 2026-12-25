@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import NameReview from '$lib/components/NameReview.svelte';
+	import TournamentSuggestion from '$lib/components/TournamentSuggestion.svelte';
 	import { formatGrade } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
@@ -168,6 +169,14 @@
 						{#each group.warnings as warning (warning)}
 							<p class="reason">{warningText(warning)}</p>
 						{/each}
+
+						{#if group.event}
+							<TournamentSuggestion
+								suggestion={group.event}
+								match={`${group.home} – ${group.away}, ${group.whenText}`}
+								named={group.event.named}
+							/>
+						{/if}
 
 						{#if group.conflicts.length > 0}
 							<h4>{nl.import.conflict.heading}</h4>

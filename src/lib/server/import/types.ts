@@ -3,6 +3,7 @@
 
 import type { CompetitionScope, GradeSource, ImportRowStatus } from '../../enums';
 import type { SnapshotNote } from '../db/revisions';
+import type { Signal } from '../tournaments/suggest';
 import type { Candidate, NameKind } from './entities';
 import type { FormKind, TemplateId } from './pdf/forms';
 import type { ParsedForm } from './pdf/parse';
@@ -33,6 +34,25 @@ export interface Decisions {
 	comp?: Record<string, string>;
 	/** Split reference -> the corrected round; '' is no round. */
 	round?: Record<string, string>;
+	/** PDF and RefAssist runs: match reference -> 'none', 'new' or a tournament id. */
+	events?: Record<string, string>;
+	/** Proposal reference -> the name of a tournament the run creates. */
+	eventNames?: Record<string, string>;
+}
+
+/** A proposed tournament for one match, as the preview shows it. */
+export interface EventSuggestion {
+	ref: string;
+	matchId: string;
+	proposalRef: string;
+	/** The name a new tournament would get. */
+	name: string;
+	signals: Signal[];
+	date: string | null;
+	/** What the form shows selected: 'none', 'new' or a tournament id. */
+	value: string;
+	/** The tournaments of the season of the match. */
+	choices: { id: string; name: string }[];
 }
 
 export const NO_DECISIONS: Decisions = { names: {}, links: {}, grades: {} };
@@ -161,6 +181,8 @@ export interface Outcome {
 	groups: GroupOutcome[];
 	names: NameOutcome[];
 	totals: Totals;
+	/** Proposed tournaments for the matches the run writes. */
+	events?: EventSuggestion[];
 	/** Undo journal per import_row id. */
 	journals: Map<string, Op[]>;
 }
@@ -204,4 +226,7 @@ export type Op =
 	| { op: 'attachment_created'; attachmentId: string }
 	/** A tournament grade (Excel import) written by the run; an undo soft deletes it. */
 	| { op: 'tournament_grade_added'; id: string }
-	| { op: 'alias_created'; table: 'person_alias' | 'team_alias'; id: string };
+	| { op: 'alias_created'; table: 'person_alias' | 'team_alias'; id: string }
+	/** A tournament or day the run created; an undo soft deletes it when nothing else uses it. */
+	| { op: 'tournament_created'; id: string; values: Record<string, string | null> }
+	| { op: 'day_created'; id: string; tournamentId: string };

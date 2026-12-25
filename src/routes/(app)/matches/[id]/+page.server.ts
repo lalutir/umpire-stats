@@ -20,6 +20,7 @@ import {
 	type WriteOptions
 } from '$lib/server/db/matches';
 import { findTournamentNote } from '$lib/server/import/entities';
+import { liveTournament } from '$lib/server/db/tournament-link';
 import { isOwner } from '$lib/server/import/http';
 import { tournamentGrades } from '$lib/server/matches/form-data';
 import { buildHistory, fieldFormatter } from '$lib/server/matches/history';
@@ -80,8 +81,10 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 
 	const history = buildHistory(db, row.id);
 	const done = internalQuery(url.searchParams).get('done');
+	const linked = row.tournamentId ? liveTournament(db, row.tournamentId) : undefined;
 	return {
 		id: row.id,
+		linked: linked ? { id: linked.id, name: linked.name } : null,
 		deleted: row.deletedAt !== null,
 		title: home || away ? `${home ?? '?'} – ${away ?? '?'}` : nl.matches.unknownTeams,
 		fields,

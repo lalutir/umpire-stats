@@ -39,6 +39,15 @@
 		</p>
 	{/if}
 
+	{#if data.linked}
+		<p>
+			{nl.matches.tournament}:
+			<a class="back" href={resolve(toPublic(`/tournaments/${data.linked.id}`) as '/')}>
+				{data.linked.name}
+			</a>
+		</p>
+	{/if}
+
 	<h2>{text.data}</h2>
 	<dl>
 		{#each data.fields as field (field.label)}

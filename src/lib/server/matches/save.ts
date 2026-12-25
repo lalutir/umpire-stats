@@ -20,6 +20,7 @@ import {
 } from '../db/matches';
 import { latestRevision, type DbTransaction } from '../db/revisions';
 import { competition, match, person, team } from '../db/schema';
+import { ensureDay, liveTournament } from '../db/tournament-link';
 import {
 	createPerson,
 	createTeam,
@@ -142,6 +143,26 @@ function writeTournamentNote(
 }
 
 /**
+ * The tournament the form chose and its day on the match date, which is created when the tournament
+ * has none yet. A tournament outside the season of the match is refused.
+ */
+function tournamentFor(
+	tx: DbTransaction,
+	tournamentId: string,
+	seasonId: string,
+	date: string | null,
+	now: string
+): { tournamentId: string; tournamentDayId: string | null } {
+	if (liveTournament(tx, tournamentId)?.seasonId !== seasonId) {
+		throw new MatchFormError('tournamentLink', 'tournament');
+	}
+	return {
+		tournamentId,
+		tournamentDayId: date ? ensureDay(tx, tournamentId, date, now).id : null
+	};
+}
+
+/**
  * Creates the match the form describes, with the client's id. A post with an id that already
  * exists writes nothing (`already`), so a retry never duplicates a match, grade or name.
  */
@@ -191,7 +212,10 @@ export function saveNewMatch(
 					cardsRed: played ? (data.cardsRed ?? 0) : null,
 					homeScore: played ? data.homeScore : null,
 					awayScore: played ? data.awayScore : null,
-					notes: data.notes
+					notes: data.notes,
+					...(data.tournamentLink
+						? tournamentFor(tx, data.tournamentLink, seasonId, date, now)
+						: {})
 				},
 				writeOptions(context)
 			);
@@ -303,6 +327,18 @@ function editPatch(
 				: null
 		);
 		if (national && changed) set('classLabel', typed);
+	}
+
+	// The day follows the date: it is chosen again when the tournament or the date changes. A date
+	// that leaves the season of an unchanged tournament is left to the repository, which clears it.
+	const linked = data.tournamentLink === undefined ? current.tournamentId : data.tournamentLink;
+	if (linked !== current.tournamentId) {
+		if (linked) {
+			const date = data.date ?? current.matchDate;
+			Object.assign(patch, tournamentFor(tx, linked, seasonId, date, now));
+		} else patch.tournamentId = null;
+	} else if (linked && patch.matchDate && liveTournament(tx, linked)?.seasonId === seasonId) {
+		Object.assign(patch, tournamentFor(tx, linked, seasonId, data.date, now));
 	}
 	return patch as MatchPatch;
 }
