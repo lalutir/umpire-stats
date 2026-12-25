@@ -18,13 +18,13 @@ const sidewaysScroll = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test('the login page has no violations', async ({ page }) => {
-	await page.goto('/login');
+	await page.goto('/inloggen');
 	await expectNoViolations(page);
 });
 
 test('the settings and export pages are accessible', async ({ page }) => {
 	await logIn(page, await createOwner());
-	for (const path of ['/settings', '/export']) {
+	for (const path of ['/instellingen', '/exporteren']) {
 		await page.goto(path);
 		await expectNoViolations(page);
 		expect(await sidewaysScroll(page), path).toBeLessThanOrEqual(0);
@@ -35,7 +35,7 @@ test('the pages with something waiting to sync are accessible', async ({ page })
 	await logIn(page, await createOwner());
 	await expectNoViolations(page);
 	await page.route('**/api/outbox', (route) => route.abort());
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	const save = page.getByRole('button', { name: 'Opslaan', exact: true });
 	await expect(save).toBeEnabled();
 	await expectNoViolations(page);
@@ -44,7 +44,7 @@ test('the pages with something waiting to sync are accessible', async ({ page })
 	await page.getByLabel('Thuisteam').fill('HC Toegankelijk H1');
 	await save.click();
 
-	const announcement = page.locator('#main p[aria-live="polite"]');
+	const announcement = page.locator('#inhoud p[aria-live="polite"]');
 	await expect(announcement).toContainText('1 wedstrijd wacht op synchronisatie.');
 	await expectNoViolations(page);
 	expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
@@ -92,7 +92,7 @@ test('the password step and the second step are accessible, also with an error',
 test('TOTP setup, its error and the recovery codes are accessible', async ({ page }) => {
 	const owner = await createOwner({ totp: false });
 	await submitPassword(page, owner);
-	await expect(page).toHaveURL(/\/setup\/totp$/);
+	await expect(page).toHaveURL(/\/instellen\/totp$/);
 	await expectAccessible(page);
 	const key = (await page.locator('.key code').innerText()).replace(/\s/g, '');
 	const code = page.getByLabel('Code uit de app');
@@ -108,7 +108,7 @@ test('TOTP setup, its error and the recovery codes are accessible', async ({ pag
 
 test('the settings page is accessible with a refused recovery-code request', async ({ page }) => {
 	await logIn(page, await createOwner());
-	await page.goto('/settings');
+	await page.goto('/instellingen');
 	const code = page.getByLabel('Code uit de app');
 	await code.fill('000000');
 	await page.getByRole('button', { name: 'Nieuwe herstelcodes maken' }).click();
@@ -118,7 +118,7 @@ test('the settings page is accessible with a refused recovery-code request', asy
 
 test('the match list, form, detail, edit and not-found pages are accessible', async ({ page }) => {
 	await logIn(page, await createOwner());
-	await page.goto('/matches/new');
+	await page.goto('/wedstrijden/nieuw');
 	const another = page.getByRole('button', { name: 'Opslaan en nog een' });
 	await expect(page.getByRole('button', { name: 'Opslaan', exact: true })).toBeEnabled();
 
@@ -133,9 +133,14 @@ test('the match list, form, detail, edit and not-found pages are accessible', as
 	await page.getByLabel('Thuisteam').fill('HC Axecontrole H1');
 	const id = await page.locator('input[name="id"]').inputValue();
 	await another.click();
-	await expect(page).toHaveURL(`/matches/new?saved=${id}`);
+	await expect(page).toHaveURL(`/wedstrijden/nieuw?opgeslagen=${id}`);
 
-	for (const path of ['/matches', `/matches/${id}`, `/matches/${id}/edit`, '/bestaat-niet']) {
+	for (const path of [
+		'/wedstrijden',
+		`/wedstrijden/${id}`,
+		`/wedstrijden/${id}/bewerken`,
+		'/bestaat-niet'
+	]) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await expectAccessible(page);

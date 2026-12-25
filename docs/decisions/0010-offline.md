@@ -17,13 +17,15 @@ Sports halls have bad reception. A match must be enterable and recent pages read
 Hand-written (`src/service-worker.ts`, logic in `src/lib/pwa/worker.ts`), no workbox. Two caches per build:
 
 - `assets-<version>`: the built files and icons, all public, stored at install. Built files are served from any cache first, so a page stored from a newer build still works.
-- `pages-<version>`: HTML of `/`, `/matches` (with its filters), `/matches/new`, `/matches/<id>` and `/matches/<id>/edit`, at most 50 (the first three, without filters, are never trimmed). Only a complete 200 HTML response is stored; never a redirect, an error, a page with a one-off notice, or anything under `/api`.
+- `pages-<version>`: HTML of `/`, `/wedstrijden` (with its filters), `/wedstrijden/nieuw`, `/wedstrijden/<id>` and `/wedstrijden/<id>/bewerken`, at most 50 (the first three, without filters, are never trimmed). Only a complete 200 HTML response is stored; never a redirect, an error, a page with a one-off notice, or anything under `/api`.
 
 A navigation asks the network first and falls back to the stored page without a connection, on a server error or after 3 seconds. A page that is not stored gets a Dutch "no connection" page, built in the worker without inline script or style. The server sends `Cache-Control: no-store` on authenticated responses; storing these pages deliberately overrides that.
 
-The stored pages hold personal data. They are deleted by the logout button and whenever the server answers for `/login` (also after an expired or revoked session), never when the server cannot be reached.
+The stored pages hold personal data. They are deleted by the logout button and whenever the server answers for `/inloggen` (also after an expired or revoked session), never when the server cannot be reached.
 
 The app asks the worker to store the start page, the match list, the new-match form and the page in view (`warm` message), and stores a match again after it was synced.
+
+Pages are stored under their Dutch addresses (ADR 0013); at install a page stored under an old English one is fetched again under the Dutch one, and an old bookmark finds it offline. Outbox records hold field names, not addresses, so they need no change.
 
 A new version waits. The update prompt activates it on the owner's click (never while offline); at install it fetches the stored pages again, so they survive the update.
 
@@ -52,4 +54,4 @@ The app sends at start, when the connection returns, when it becomes visible, on
 - The browser may evict IndexedDB when space runs out; the app asks for persistent storage once.
 - Pages viewed between the install and the activation of a new version are not carried over.
 - Records of another account on the same device are neither shown nor sent.
-- Lighthouse no longer has a PWA category. Installability is checked in Playwright (Chromium), accessibility with axe there and Lighthouse on `/login` in CI. Screen readers, real phones and other browsers are not covered by tests.
+- Lighthouse no longer has a PWA category. Installability is checked in Playwright (Chromium), accessibility with axe there and Lighthouse on `/inloggen` in CI. Screen readers, real phones and other browsers are not covered by tests.

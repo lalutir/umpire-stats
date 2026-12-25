@@ -7,6 +7,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof roundStats>; filter: StatsFilter } = $props();
 
@@ -15,7 +16,7 @@
 		groupName(row.competitionKey, row.competition ?? undefined);
 </script>
 
-<section id="rounds" aria-labelledby="rounds-heading">
+<section id={ANCHOR.rounds} aria-labelledby="rounds-heading">
 	<h2 id="rounds-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="round" />
 	{#if stats.rounds.length === 0}

@@ -7,6 +7,7 @@ import { parseFields, type FieldCodes } from '../competition-form';
 import { readForm } from './auth/schemas';
 import { ManageError, type ManageContext } from './db/seasons';
 import { isOwner, runContext } from './import/http';
+import { toPublic } from '../urls';
 
 export interface Refusal {
 	/** Which form of the page was posted. */
@@ -46,5 +47,5 @@ export async function submit<S extends z.ZodType>(
 		if (cause instanceof ManageError) return refuse(400, values, { [cause.field]: cause.code });
 		throw cause;
 	}
-	redirect(303, to);
+	redirect(303, toPublic(to));
 }

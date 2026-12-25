@@ -8,6 +8,7 @@
 	import { problemsOf } from '$lib/competition-form';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { publicName, toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -33,7 +34,7 @@
 <main>
 	<h1>{text.title}</h1>
 	<ManageNav />
-	<p><a href={resolve('/competitions/split')}>{nl.cupSplit.link}</a></p>
+	<p><a href={resolve(toPublic('/competitions/split') as '/')}>{nl.cupSplit.link}</a></p>
 
 	{#if form}
 		{#key form}<ErrorSummary {problems} />{/key}
@@ -44,7 +45,7 @@
 	<form method="GET">
 		<SelectField
 			id="filter-season"
-			name="season"
+			name={publicName('season')}
 			label={text.filter}
 			choices={data.seasons.map((season) => ({ value: season.id, label: season.label }))}
 			value={data.season}
@@ -60,7 +61,7 @@
 		<ul>
 			{#each data.competitions as item (item.id)}
 				<li>
-					<a href={resolve(`/competitions/${item.id}`)}>{item.name}</a>
+					<a href={resolve(toPublic(`/competitions/${item.id}`) as '/')}>{item.name}</a>
 					<span class="line">{details(item)}</span>
 					<span class="line">
 						{fill(text.matches, { count: item.matches })}
@@ -73,9 +74,9 @@
 
 	<h2>{text.createHeading}</h2>
 	{#if data.seasons.length === 0}
-		<p><a href={resolve('/seasons')}>{text.needSeason}</a></p>
+		<p><a href={resolve(toPublic('/seasons') as '/')}>{text.needSeason}</a></p>
 	{:else}
-		<form method="POST" action="?/create">
+		<form method="POST" action={toPublic('?/create')}>
 			<CompetitionFields
 				values={form?.values ?? { season: data.season || data.seasons[0].id, scope: 'national' }}
 				errors={form?.errors}

@@ -1,6 +1,7 @@
 // The RefAssist import and cup split pages, called the way SvelteKit calls them. Names are
 // fictional.
 
+import { ACTION } from '../../src/lib/urls';
 import { isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,7 +96,7 @@ async function call(
 }
 
 const upload = (content: string, name = 'page.htm', headers?: Record<string, string>) =>
-	call(uploadActions.upload, {
+	call(uploadActions[ACTION.upload], {
 		path: '/import/refassist',
 		fields: [['file', new File([content], name)]],
 		headers
@@ -125,7 +126,7 @@ describe('upload', () => {
 	});
 
 	it('refuses someone who is not logged in', async () => {
-		const result = await call(uploadActions.upload, {
+		const result = await call(uploadActions[ACTION.upload], {
 			path: '/import/refassist',
 			locals: ANONYMOUS,
 			fields: [['file', new File([page()], 'a.htm')]]
@@ -133,7 +134,7 @@ describe('upload', () => {
 		expect(result.status).toBe(403);
 		await expect(
 			call(uploadLoad, { path: '/import/refassist', locals: ANONYMOUS })
-		).resolves.toMatchObject({ redirect: '/login' });
+		).resolves.toMatchObject({ redirect: '/inloggen' });
 	});
 });
 
@@ -147,14 +148,16 @@ describe('run page', () => {
 		expect(preview.data).toMatchObject({ previewing: true, totals: { created: 1 } });
 		expect(env.count('match')).toBe(0);
 
-		const first = await call(runActions.confirm, { ...route, fields: [] });
+		const first = await call(runActions[ACTION.confirm], { ...route, fields: [] });
 		expect(first.redirect).toBe(target);
 		expect(env.count('match')).toBe(1);
-		expect((await call(runActions.confirm, { ...route, fields: [] })).status).toBe(409);
+		expect((await call(runActions[ACTION.confirm], { ...route, fields: [] })).status).toBe(409);
 
 		const done = await call(runLoad, route);
 		expect(done.data).toMatchObject({ previewing: false, rows: [{ status: 'created' }] });
-		expect((await call(runActions.undo, { ...route, fields: [] })).data).toEqual({ undone: 1 });
+		expect((await call(runActions[ACTION.undo], { ...route, fields: [] })).data).toEqual({
+			undone: 1
+		});
 	});
 });
 
@@ -183,10 +186,10 @@ describe('cup split page', () => {
 	it('needs the owner and refuses an empty choice', async () => {
 		const path = '/competitions/split';
 		await expect(call(splitLoad, { path, locals: ANONYMOUS })).resolves.toMatchObject({
-			redirect: '/login'
+			redirect: '/inloggen'
 		});
 		expect((await call(splitLoad, { path })).data).toEqual({ groups: [], done: null });
-		const empty = await call(splitActions.apply, { path, fields: [] });
+		const empty = await call(splitActions[ACTION.apply], { path, fields: [] });
 		expect(empty).toMatchObject({ status: 400, data: { error: 'nothing' } });
 	});
 });
@@ -210,12 +213,12 @@ describe('cup split page, a move', () => {
 			[`count.${competitionId}`, count]
 		];
 
-		const stale = await call(splitActions.apply, { path, fields: fields('2') });
+		const stale = await call(splitActions[ACTION.apply], { path, fields: fields('2') });
 		expect(stale).toMatchObject({ status: 409, data: { error: 'countChanged' } });
 		expect(env.count('match_revision')).toBe(1);
 
-		const moved = await call(splitActions.apply, { path, fields: fields('1') });
-		expect(moved.redirect).toBe('/competitions/split?done=1');
+		const moved = await call(splitActions[ACTION.apply], { path, fields: fields('1') });
+		expect(moved.redirect).toBe('/competities/splitsen?klaar=1');
 		expect(env.rows('SELECT round FROM match')).toEqual([{ round: 'Ronde 4' }]);
 	});
 });

@@ -6,6 +6,7 @@
 	import { problemsOf } from '$lib/competition-form';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -52,7 +53,7 @@
 					<span class="line">{fill(text.competitions, { count: season.competitions })}</span>
 					<details open={isDates(season.id)}>
 						<summary>{fill(text.editDates, { season: season.label })}</summary>
-						<form method="POST" action="?/dates">
+						<form method="POST" action={toPublic('?/dates')}>
 							<input type="hidden" name="id" value={season.id} />
 							<TextField
 								id={`start-${season.id}`}
@@ -79,7 +80,7 @@
 
 		<h2>{text.rolloverHeading}</h2>
 		<p>{text.rolloverIntro}</p>
-		<form method="POST" action="?/rollover">
+		<form method="POST" action={toPublic('?/rollover')}>
 			<SelectField
 				id="from"
 				label={text.from}
@@ -100,7 +101,7 @@
 	{/if}
 
 	<h2>{text.createHeading}</h2>
-	<form method="POST" action="?/create">
+	<form method="POST" action={toPublic('?/create')}>
 		<TextField
 			id="label"
 			label={text.labelField}

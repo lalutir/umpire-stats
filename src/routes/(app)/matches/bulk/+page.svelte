@@ -1,7 +1,9 @@
 <script lang="ts">
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
+	import { formatDate } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { ANCHOR, publicName, publicValue, toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -46,7 +48,7 @@
 		})
 	);
 
-	const formAction = $derived(data.query ? `?/apply&${data.query}` : '?/apply');
+	const formAction = $derived(toPublic(data.query ? `?/apply&${data.query}` : '?/apply'));
 </script>
 
 <svelte:head>
@@ -71,7 +73,7 @@
 		<h2 id="filter-heading">{text.filter.heading}</h2>
 		<div class="field">
 			<label for="season">{text.filter.season}</label>
-			<select id="season" name="season">
+			<select id="season" name={publicName('season')}>
 				<option value="" selected={data.filter.season === ''}>{text.filter.allSeasons}</option>
 				{#each data.seasons as season (season.id)}
 					<option value={season.id} selected={data.filter.season === season.id}>
@@ -82,35 +84,43 @@
 		</div>
 		<div class="field">
 			<label for="scope">{text.filter.scope}</label>
-			<select id="scope" name="scope">
+			<select id="scope" name={publicName('scope')}>
 				<option value="" selected={data.filter.scope === ''}>{text.filter.allScopes}</option>
-				<option value="national" selected={data.filter.scope === 'national'}>
+				<option
+					value={publicValue('scope', 'national')}
+					selected={data.filter.scope === 'national'}
+				>
 					{text.scope.national}
 				</option>
-				<option value="international" selected={data.filter.scope === 'international'}>
+				<option
+					value={publicValue('scope', 'international')}
+					selected={data.filter.scope === 'international'}
+				>
 					{text.scope.international}
 				</option>
 			</select>
 		</div>
 		<div class="field">
 			<label for="source">{text.filter.source}</label>
-			<select id="source" name="source">
+			<select id="source" name={publicName('source')}>
 				<option value="" selected={data.filter.source === ''}>{text.filter.allSources}</option>
 				{#each Object.entries(text.source) as [value, label] (value)}
-					<option {value} selected={data.filter.source === value}>{label}</option>
+					<option value={publicValue('source', value)} selected={data.filter.source === value}>
+						{label}
+					</option>
 				{/each}
 			</select>
 		</div>
 		<label class="choice">
-			<input type="checkbox" name="empty" value="1" checked={data.filter.empty} />
+			<input type="checkbox" name={publicName('empty')} value="1" checked={data.filter.empty} />
 			<span>{text.filter.noDiscipline}</span>
 		</label>
 		<button class="button secondary block" type="submit">{text.filter.submit}</button>
 	</form>
 
 	<form method="POST" action={formAction}>
-		<section aria-labelledby="list-heading">
-			<h2 id="list-heading">{text.list.heading}</h2>
+		<section aria-labelledby={ANCHOR.list}>
+			<h2 id={ANCHOR.list}>{text.list.heading}</h2>
 			<p>{summaryText}</p>
 			{#if data.list.items.length === 0}
 				<p>{text.list.none}</p>
@@ -152,9 +162,10 @@
 												: text.item.noPartner}
 										</span>
 										<span class="line">
-											{teamsText(item)} · {item.matchDate ?? text.item.date} · {sourceText(
-												item.source
-											)}
+											{teamsText(item)} · {item.matchDate
+												? formatDate(item.matchDate)
+												: text.item.date}
+											· {sourceText(item.source)}
 										</span>
 									</span>
 								</label>
@@ -196,17 +207,35 @@
 
 	{#if data.list.pages > 1}
 		<form class="pages" method="GET" aria-label={text.pages.label}>
-			<input type="hidden" name="season" value={data.filter.season} />
-			<input type="hidden" name="scope" value={data.filter.scope} />
-			<input type="hidden" name="source" value={data.filter.source} />
-			{#if data.filter.empty}<input type="hidden" name="empty" value="1" />{/if}
+			<input type="hidden" name={publicName('season')} value={data.filter.season} />
+			<input
+				type="hidden"
+				name={publicName('scope')}
+				value={publicValue('scope', data.filter.scope)}
+			/>
+			<input
+				type="hidden"
+				name={publicName('source')}
+				value={publicValue('source', data.filter.source)}
+			/>
+			{#if data.filter.empty}<input type="hidden" name={publicName('empty')} value="1" />{/if}
 			{#if data.list.page > 1}
-				<button class="button secondary" type="submit" name="page" value={data.list.page - 1}>
+				<button
+					class="button secondary"
+					type="submit"
+					name={publicName('page')}
+					value={data.list.page - 1}
+				>
 					{text.pages.previous}
 				</button>
 			{/if}
 			{#if data.list.page < data.list.pages}
-				<button class="button secondary next" type="submit" name="page" value={data.list.page + 1}>
+				<button
+					class="button secondary next"
+					type="submit"
+					name={publicName('page')}
+					value={data.list.page + 1}
+				>
 					{text.pages.next}
 				</button>
 			{/if}

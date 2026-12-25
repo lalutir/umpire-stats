@@ -8,6 +8,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof teamFeedbackStats>; filter: StatsFilter } =
 		$props();
@@ -16,7 +17,7 @@
 	const list = (drill: Drill) => statLink(filter, drill);
 </script>
 
-<section id="team-feedback" aria-labelledby="team-feedback-heading">
+<section id={ANCHOR.teamFeedback} aria-labelledby="team-feedback-heading">
 	<h2 id="team-feedback-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="teamresult" />
 	{#if stats.rows.every((row) => row.average.n === 0)}

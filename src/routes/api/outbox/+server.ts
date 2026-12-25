@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { nl } from '$lib/i18n/nl';
 import { getAuthContext } from '$lib/server/auth/context';
-import { refusal } from '$lib/server/auth/handle';
+import { methodNotAllowed, refusal } from '$lib/server/auth/handle';
 import { isOwner } from '$lib/server/import/http';
 import { applyOutbox, outboxSchema } from '$lib/server/matches/sync';
 import type { RequestHandler } from './$types';
@@ -19,3 +19,5 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	});
 	return json(answer.body, { status: answer.status });
 };
+
+export const fallback: RequestHandler = () => methodNotAllowed('POST');

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { formatDate } from '$lib/format';
 	import { nl } from '$lib/i18n/nl';
+	import { ANCHOR, internalQuery, publicName, publicValue, toPublic } from '$lib/urls';
 
 	let { data } = $props();
 
@@ -10,7 +11,7 @@
 	const query = $derived(data.query);
 	// Without a direction in the address, each column has its own (newest first, A to Z). The form
 	// must not send the one in use along, or it would carry over to the next column chosen.
-	const chosenDirection = $derived(page.url.searchParams.get('dir'));
+	const chosenDirection = $derived(internalQuery(page.url.searchParams).get('dir'));
 	const options = (labels: Record<string, string>) =>
 		Object.entries(labels).map(([value, label]) => ({ value, label }));
 
@@ -49,9 +50,9 @@
 {#snippet sorting()}
 	<div class="field">
 		<label for="sort">{text.sort}</label>
-		<select id="sort" name="sort">
+		<select id="sort" name={publicName('sort')}>
 			{#each options(text.sorts) as choice (choice.value)}
-				<option value={choice.value} selected={choice.value === query.sort}>
+				<option value={publicValue('sort', choice.value)} selected={choice.value === query.sort}>
 					{choice.label}
 				</option>
 			{/each}
@@ -59,10 +60,13 @@
 	</div>
 	<div class="field">
 		<label for="dir">{text.direction}</label>
-		<select id="dir" name="dir">
+		<select id="dir" name={publicName('dir')}>
 			<option value="">{text.directionDefault}</option>
 			{#each options(text.directions) as choice (choice.value)}
-				<option value={choice.value} selected={choice.value === chosenDirection}>
+				<option
+					value={publicValue('dir', choice.value)}
+					selected={choice.value === chosenDirection}
+				>
 					{choice.label}
 				</option>
 			{/each}
@@ -76,24 +80,26 @@
 	{#if data.saved}
 		<p class="notice" role="status">
 			{nl.matches.saved}
-			<a href={resolve(`/matches/${data.saved}/edit`)}>{nl.matches.savedLink}</a>
+			<a href={resolve(toPublic(`/matches/${data.saved}/edit`) as '/')}>{nl.matches.savedLink}</a>
 		</p>
 	{/if}
 
-	<p><a class="button block" href={resolve('/matches/new')}>{nl.matches.newLink}</a></p>
+	<p>
+		<a class="button block" href={resolve(toPublic('/matches/new') as '/')}>{nl.matches.newLink}</a>
+	</p>
 
 	{#if data.statsQuery !== null}
 		<p class="notice">
 			{nl.stats.selection.notice}
-			<a href={resolve(`/stats?${data.statsQuery}`)}>{nl.stats.selection.back}</a>
+			<a href={resolve(toPublic(`/stats?${data.statsQuery}`) as '/')}>{nl.stats.selection.back}</a>
 			·
-			<a href={resolve('/matches')}>{nl.stats.selection.all}</a>
+			<a href={resolve(toPublic('/matches') as '/')}>{nl.stats.selection.all}</a>
 		</p>
 		<!-- Only sorting here: the selection itself travels along in hidden fields. -->
 		{#key page.url.search}
-			<form method="GET" action="#results">
+			<form method="GET" action="#{ANCHOR.results}">
 				{#each [...page.url.searchParams] as [name, value] (name)}
-					{#if name !== 'sort' && name !== 'dir'}
+					{#if name !== publicName('sort') && name !== publicName('dir')}
 						<input type="hidden" {name} {value} />
 					{/if}
 				{/each}
@@ -111,15 +117,18 @@
 		{#key page.url.search}
 			<details open={filtered}>
 				<summary>{text.filters}</summary>
-				<form method="GET" action="#results">
+				<form method="GET" action="#{ANCHOR.results}">
 					<div class="grid">
 						{#each selects as select (select.name)}
 							<div class="field">
 								<label for={select.name}>{select.label}</label>
-								<select id={select.name} name={select.name}>
+								<select id={select.name} name={publicName(select.name)}>
 									<option value="">{text.all}</option>
 									{#each select.choices as choice (choice.value)}
-										<option value={choice.value} selected={choice.value === query[select.name]}>
+										<option
+											value={publicValue(select.name, choice.value)}
+											selected={choice.value === query[select.name]}
+										>
 											{choice.label}
 										</option>
 									{/each}
@@ -129,12 +138,12 @@
 						{@render sorting()}
 					</div>
 					<label class="choice">
-						<input type="checkbox" name="deleted" value="1" checked={query.deleted} />
+						<input type="checkbox" name={publicName('deleted')} value="1" checked={query.deleted} />
 						{text.deleted}
 					</label>
 					<p class="actions">
 						<button class="button" type="submit">{text.apply}</button>
-						<a class="button secondary" href={resolve('/matches')}>{text.clear}</a>
+						<a class="button secondary" href={resolve(toPublic('/matches') as '/')}>{text.clear}</a>
 					</p>
 				</form>
 			</details>
@@ -142,7 +151,7 @@
 	{/if}
 
 	<!-- The filter form jumps here: on a phone the results are below the open form. -->
-	<p id="results" role="status">
+	<p id={ANCHOR.results} role="status">
 		{data.matches.length === 1
 			? text.countOne
 			: text.countMany.replace('{count}', String(data.matches.length))}
@@ -173,7 +182,7 @@
 				{#each data.matches as item (item.id)}
 					<tr>
 						<th scope="row" class="name">
-							<a href={resolve(`/matches/${item.id}`)}>{title(item)}</a>
+							<a href={resolve(toPublic(`/matches/${item.id}`) as '/')}>{title(item)}</a>
 							<!-- On a phone the season and partner columns are hidden. -->
 							<span class="narrow">
 								{item.season}{item.partner ? ` · ${item.partner}` : ''}

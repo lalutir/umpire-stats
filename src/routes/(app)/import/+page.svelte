@@ -3,6 +3,7 @@
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -28,7 +29,7 @@
 		<ErrorSummary problems={[{ field: 'files', text: form.message }]} />
 	{/if}
 
-	<form method="POST" action="?/upload" enctype="multipart/form-data">
+	<form method="POST" action={toPublic('?/upload')} enctype="multipart/form-data">
 		<div class="field">
 			<label for="files">{nl.import.upload.label}</label>
 			<input
@@ -46,13 +47,13 @@
 	</form>
 
 	<p>
-		<a href={resolve('/matches/cards-missing')}>{cardsLinkText(data.cardsMissing)}</a>
+		<a href={resolve(toPublic('/matches/cards-missing') as '/')}>{cardsLinkText(data.cardsMissing)}</a>
 	</p>
 	<p>
-		<a href={resolve('/import/excel')}>{nl.importExcel.linkFromImport}</a>
+		<a href={resolve(toPublic('/import/excel') as '/')}>{nl.importExcel.linkFromImport}</a>
 	</p>
 	<p>
-		<a href={resolve('/import/refassist')}>{nl.importRefassist.linkFromImport}</a>
+		<a href={resolve(toPublic('/import/refassist') as '/')}>{nl.importRefassist.linkFromImport}</a>
 	</p>
 
 	<section aria-labelledby="recent-heading">
@@ -68,7 +69,7 @@
 						</p>
 						<p>{nl.import.status[run.status as keyof typeof nl.import.status]}</p>
 						<p>{filesText(run.files)}</p>
-						<a href={resolve(`/import/${run.id}`)}>
+						<a href={resolve(toPublic(`/import/${run.id}`) as '/')}>
 							{nl.import.recent.open}
 							<span class="visually-hidden">({run.startedText})</span>
 						</a>

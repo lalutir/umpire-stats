@@ -7,6 +7,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof bestsStats>; filter: StatsFilter } = $props();
 
@@ -53,7 +54,7 @@
 	);
 </script>
 
-<section id="bests" aria-labelledby="bests-heading">
+<section id={ANCHOR.bests} aria-labelledby="bests-heading">
 	<h2 id="bests-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="date" />
 	{#if records.length === 0}

@@ -6,10 +6,11 @@ import { nl } from '$lib/i18n/nl';
 import { AUDIT_ACTIONS, hashIp, writeAudit } from '$lib/server/auth/audit';
 import { clientInfo } from '$lib/server/auth/client-info';
 import { getAuthContext } from '$lib/server/auth/context';
-import { refusal } from '$lib/server/auth/handle';
+import { methodNotAllowed, refusal } from '$lib/server/auth/handle';
 import { describeError } from '$lib/server/errors';
 import { createExport, type Export } from '$lib/server/export/export';
 import { attachmentsDir } from '$lib/server/import/storage';
+import { toPublic } from '$lib/urls';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = (event) => {
@@ -29,7 +30,7 @@ export const POST: RequestHandler = (event) => {
 	} catch (error) {
 		// a native form post: back to the page, which says it in Dutch
 		console.error('Export failed', describeError(error));
-		redirect(303, '/export?failed=1');
+		redirect(303, toPublic('/export?failed=1'));
 	}
 	const { filename, stream } = prepared;
 	return new Response(stream, {
@@ -40,3 +41,5 @@ export const POST: RequestHandler = (event) => {
 		}
 	});
 };
+
+export const fallback: RequestHandler = () => methodNotAllowed('POST');

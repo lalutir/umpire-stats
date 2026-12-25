@@ -4,6 +4,7 @@
 	import type { Coverage } from '$lib/server/stats/types';
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, Has, StatsFilter } from '$lib/stats-query';
+	import { toPublic } from '$lib/urls';
 
 	// Shown only when a statistic could use fewer matches than the filters select, so a half
 	// filled database never looks complete.
@@ -24,9 +25,11 @@
 {#if coverage.covered < coverage.total}
 	<p class="notice">
 		{nl.stats.coverageBefore}
-		<a href={resolve(`/matches?${statLink(filter, { ...base, has })}`)}>{coverage.covered}</a>
+		<a href={resolve(toPublic(`/matches?${statLink(filter, { ...base, has })}`) as '/')}>
+			{coverage.covered}
+		</a>
 		{nl.stats.coverageBetween}
-		<a href={resolve(`/matches?${statLink(filter, base)}`)}>{coverage.total}</a>
+		<a href={resolve(toPublic(`/matches?${statLink(filter, base)}`) as '/')}>{coverage.total}</a>
 		{nl.stats.coverageAfter}
 	</p>
 {/if}

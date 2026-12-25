@@ -21,6 +21,7 @@ import { isOwner, runContext } from '$lib/server/import/http';
 import { RunNotFoundError, RunStateError, UndoBlockedError } from '$lib/server/import/runs';
 import { attachmentsDir } from '$lib/server/import/storage';
 import { InvalidDecisionError, NO_DECISIONS, type Decisions } from '$lib/server/import/types';
+import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 function runIdOf(params: { runId: string }): string {
@@ -85,7 +86,7 @@ function viewOf(rows: ExcelRowOutcome[], summary: Omit<StoredSummary, 'names'> |
 }
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const runId = runIdOf(params);
 	const ctx = getAuthContext();
 
@@ -132,7 +133,7 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 	let staleChoice = false;
 	let outcome;
 	try {
-		outcome = previewWith(decisionsFrom(url.searchParams.entries()));
+		outcome = previewWith(decisionsFrom(internalQuery(url.searchParams).entries()));
 	} catch (cause) {
 		if (!(cause instanceof InvalidDecisionError)) throw cause;
 		staleChoice = true;
@@ -163,7 +164,7 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 };
 
 export const actions: Actions = {
-	confirm: async (event) => {
+	[ACTION.confirm]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.import.run.unauthorised });
 		const runId = runIdOf(event.params);
 		const decisions = decisionsFrom((await readForm(event.request)).entries());
@@ -178,19 +179,19 @@ export const actions: Actions = {
 			}
 			throw cause;
 		}
-		redirect(303, `/import/excel/${runId}`);
+		redirect(303, toPublic(`/import/excel/${runId}`));
 	},
 
 	// Shows the preview again with the choices made so far (they travel in the URL).
-	refresh: async (event) => {
+	[ACTION.refresh]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.import.run.unauthorised });
 		const runId = runIdOf(event.params);
 		const search = decisionsToSearch(decisionsFrom((await readForm(event.request)).entries()));
 		const query = search.toString();
-		redirect(303, query ? `/import/excel/${runId}?${query}` : `/import/excel/${runId}`);
+		redirect(303, toPublic(query ? `/import/excel/${runId}?${query}` : `/import/excel/${runId}`));
 	},
 
-	discard: async (event) => {
+	[ACTION.discard]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.import.run.unauthorised });
 		const runId = runIdOf(event.params);
 		try {
@@ -201,10 +202,10 @@ export const actions: Actions = {
 			}
 			throw cause;
 		}
-		redirect(303, `/import/excel/${runId}`);
+		redirect(303, toPublic(`/import/excel/${runId}`));
 	},
 
-	undo: async (event) => {
+	[ACTION.undo]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.import.run.unauthorised });
 		const runId = runIdOf(event.params);
 		try {

@@ -1,7 +1,7 @@
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
-import { createHandle } from '$lib/server/auth/handle';
+import { bodySizeLimit, createHandle } from '$lib/server/auth/handle';
 import { getAuthContext, setAuthContext, startApp } from '$lib/server/auth/context';
 import { startBackups } from '$lib/server/backup';
 import { handleServerError } from '$lib/server/errors';
@@ -20,7 +20,10 @@ export const init: ServerInit = async () => {
 
 // Default deny for every request; see src/lib/server/auth/handle.ts and
 // docs/decisions/0004-public-routes.md.
-export const handle: Handle = createHandle(getAuthContext);
+export const handle: Handle = createHandle(getAuthContext, {
+	dev,
+	bodyLimit: dev ? undefined : bodySizeLimit(env.BODY_SIZE_LIMIT)
+});
 
 // Unexpected errors: a Dutch message for the browser, no message or query data in the log.
 export const handleError: HandleServerError = handleServerError;

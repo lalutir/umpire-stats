@@ -228,7 +228,7 @@ describe('the copy made before a migration', () => {
 		const { db, sqlite, backups } = outdated();
 		writeFileSync(backups, 'a file where the folder belongs');
 
-		expect(() => migrateDatabase(db, MIGRATIONS_FOLDER)).toThrow(/database was not changed/);
+		expect(() => migrateDatabase(db, MIGRATIONS_FOLDER)).toThrow(/database is niet gewijzigd/);
 
 		expect(applied(sqlite)).toBe(1);
 		expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);

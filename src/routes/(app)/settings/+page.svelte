@@ -3,6 +3,7 @@
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import RecoveryCodes from '$lib/components/RecoveryCodes.svelte';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -49,7 +50,7 @@
 							</div>
 						</dl>
 						{#if !item.current}
-							<form method="POST" action="?/revoke">
+							<form method="POST" action={toPublic('?/revoke')}>
 								<input type="hidden" name="sessionId" value={item.id} />
 								<button class="button secondary" type="submit">
 									{nl.settings.sessions.revoke}
@@ -61,7 +62,7 @@
 				{/each}
 			</ul>
 			{#if data.sessions.length > 1}
-				<form method="POST" action="?/revokeOthers">
+				<form method="POST" action={toPublic('?/revokeOthers')}>
 					<button class="button secondary block" type="submit">
 						{nl.settings.sessions.revokeOthers}
 					</button>
@@ -80,7 +81,7 @@
 			<RecoveryCodes codes={recoveryCodes} />
 		{:else}
 			<p>{nl.settings.recovery.intro}</p>
-			<form method="POST" action="?/regenerate">
+			<form method="POST" action={toPublic('?/regenerate')}>
 				<div class="field">
 					<label for="recovery-code">{nl.settings.recovery.code}</label>
 					<input
@@ -114,7 +115,9 @@
 		{:else}
 			<p class="notice">{nl.settings.backup.none}</p>
 		{/if}
-		<a class="button secondary block" href={resolve('/export')}>{nl.settings.backup.export}</a>
+		<a class="button secondary block" href={resolve(toPublic('/export') as '/')}>
+			{nl.settings.backup.export}
+		</a>
 	</section>
 </main>
 

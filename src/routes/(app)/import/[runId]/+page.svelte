@@ -5,6 +5,7 @@
 	import { formatGrade } from '$lib/format';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -68,7 +69,7 @@
 </svelte:head>
 
 <main>
-	<p><a href={resolve('/import')}>{nl.import.run.back}</a></p>
+	<p><a href={resolve(toPublic('/import') as '/')}>{nl.import.run.back}</a></p>
 	<h1>{fill(nl.import.run.heading, { when: data.run.startedText })}</h1>
 	<p class="status" role="status">
 		<strong>{nl.import.status[data.run.status as keyof typeof nl.import.status]}</strong>
@@ -123,7 +124,7 @@
 
 	{#if previewing && data.preview}
 		{@const preview = data.preview}
-		<form method="POST" action="?/confirm">
+		<form method="POST" action={toPublic('?/confirm')}>
 			<section aria-labelledby="totals-heading">
 				<h2 id="totals-heading">{nl.import.run.totals}</h2>
 				<dl class="totals">
@@ -272,12 +273,12 @@
 
 			<div class="actions">
 				<button class="button block" type="submit">{nl.import.run.confirm}</button>
-				<button class="button secondary block" type="submit" formaction="?/refresh">
+				<button class="button secondary block" type="submit" formaction={toPublic('?/refresh')}>
 					{nl.import.run.refresh}
 				</button>
 			</div>
 		</form>
-		<form method="POST" action="?/discard">
+		<form method="POST" action={toPublic('?/discard')}>
 			<button class="button secondary block" type="submit">{nl.import.run.discard}</button>
 		</form>
 	{:else}
@@ -307,7 +308,7 @@
 
 		{#if data.cardsMissing !== null}
 			<p>
-				<a href={resolve('/matches/cards-missing')}>{cardsLinkText(data.cardsMissing)}</a>
+				<a href={resolve(toPublic('/matches/cards-missing') as '/')}>{cardsLinkText(data.cardsMissing)}</a>
 			</p>
 		{/if}
 
@@ -315,7 +316,7 @@
 			<section aria-labelledby="undo-heading">
 				<h2 id="undo-heading">{nl.import.run.undo}</h2>
 				<p>{nl.import.run.undoIntro}</p>
-				<form method="POST" action="?/undo">
+				<form method="POST" action={toPublic('?/undo')}>
 					<button class="button secondary block" type="submit">{nl.import.run.undo}</button>
 				</form>
 			</section>

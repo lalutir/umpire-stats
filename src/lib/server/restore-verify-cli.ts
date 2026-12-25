@@ -7,11 +7,13 @@
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Database from 'better-sqlite3';
+import { fill } from '../i18n/format';
+import { nl } from '../i18n/nl';
 import { databasePath } from './db/path';
 import { quoteIdentifier, tableNames } from './db/tables';
 
-export const RESTORE_VERIFY_USAGE = `Usage:
-  restore:verify <backup-file>   check a backup against the live database (DATABASE_PATH)`;
+const text = nl.cli.verify;
+export const RESTORE_VERIFY_USAGE = text.usage;
 
 export interface RestoreVerifyOptions {
 	argv: string[];
@@ -35,10 +37,10 @@ function rowCounts(sqlite: Database.Database): Map<string, number> {
 }
 
 function status(backup: number | undefined, live: number | undefined): [string, boolean] {
-	if (backup === undefined) return ['MISSING IN BACKUP', false];
-	if (live === undefined) return ['MISSING IN LIVE', false];
-	if (backup > live) return ['MORE ROWS THAN LIVE', false];
-	return [backup < live ? `ok, ${live - backup} newer in live` : 'ok', true];
+	if (backup === undefined) return [text.missingInBackup, false];
+	if (live === undefined) return [text.missingInLive, false];
+	if (backup > live) return [text.moreRows, false];
+	return [backup < live ? fill(text.newer, { count: live - backup }) : text.ok, true];
 }
 
 function sameFile(a: string, b: string): boolean {
@@ -59,20 +61,20 @@ export function runRestoreVerifyCli(options: RestoreVerifyOptions): number {
 	let backup: Database.Database | undefined;
 	let live: Database.Database | undefined;
 	try {
-		if (!existsSync(backupFile)) throw new Error(`Backup file not found: ${backupFile}`);
-		if (!existsSync(liveFile)) throw new Error(`No database at ${liveFile}`);
-		if (sameFile(backupFile, liveFile)) throw new Error('That file is the database itself');
+		if (!existsSync(backupFile)) throw new Error(fill(nl.cli.backupNotFound, { path: backupFile }));
+		if (!existsSync(liveFile)) throw new Error(fill(nl.cli.noDatabase, { path: liveFile }));
+		if (sameFile(backupFile, liveFile)) throw new Error(nl.cli.sameFile);
 		if (statSync(`${backupFile}-wal`, { throwIfNoEntry: false })?.size) {
-			throw new Error(`${backupFile} has a -wal file, so it is not a complete copy`);
+			throw new Error(fill(nl.cli.hasWal, { path: backupFile }));
 		}
 
 		backup = open(backupFile);
 		const integrity = backup.pragma('integrity_check', { simple: true });
-		out(`backup: ${backupFile}`);
-		out(`live:   ${liveFile}`);
-		out(`integrity_check: ${integrity}`);
+		out(fill(text.backup, { path: backupFile }));
+		out(fill(text.live, { path: liveFile }));
+		out(fill(text.integrity, { result: String(integrity) }));
 		if (integrity !== 'ok') {
-			out('result: FAILED');
+			out(text.failed);
 			return 1;
 		}
 		const inBackup = rowCounts(backup);
@@ -83,17 +85,17 @@ export function runRestoreVerifyCli(options: RestoreVerifyOptions): number {
 		const width = Math.max(5, ...tables.map((table) => table.length));
 		const line = (table: string, a: string | number, b: string | number, note: string) =>
 			out(`${table.padEnd(width)}  ${String(a).padStart(8)}  ${String(b).padStart(8)}  ${note}`);
-		line('table', 'backup', 'live', 'status');
+		line(text.table, text.backupColumn, text.liveColumn, text.status);
 		let passed = tables.length > 0;
 		for (const table of tables) {
 			const [note, ok] = status(inBackup.get(table), inLive.get(table));
 			passed &&= ok;
 			line(table, inBackup.get(table) ?? '-', inLive.get(table) ?? '-', note);
 		}
-		out(`result: ${passed ? 'ok' : 'FAILED'}`);
+		out(passed ? text.passed : text.failed);
 		return passed ? 0 : 1;
 	} catch (error) {
-		err(`error: ${error instanceof Error ? error.message : String(error)}`);
+		err(fill(nl.cli.failed, { reason: error instanceof Error ? error.message : String(error) }));
 		return 1;
 	} finally {
 		backup?.close();

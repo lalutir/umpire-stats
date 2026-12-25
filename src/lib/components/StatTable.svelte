@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { nl } from '$lib/i18n/nl';
 	import type { Cell, Row } from './stats/cells';
+	import { toPublic } from '$lib/urls';
 
 	let {
 		caption,
@@ -87,13 +88,19 @@
 							scope={column === header ? 'row' : undefined}
 						>
 							{#if cell.colleague !== undefined}
-								<a href={resolve(`/stats/colleagues/${cell.colleague.id}?${cell.colleague.query}`)}>
+								<a
+									href={resolve(
+										toPublic(
+											`/stats/colleagues/${cell.colleague.id}?${cell.colleague.query}`
+										) as '/'
+									)}
+								>
 									{cell.text}
 								</a>
 							{:else if cell.query !== undefined}
-								<a href={resolve(`/matches?${cell.query}`)}>{cell.text}</a>
+								<a href={resolve(toPublic(`/matches?${cell.query}`) as '/')}>{cell.text}</a>
 							{:else if cell.matchId !== undefined}
-								<a href={resolve(`/matches/${cell.matchId}`)}>{cell.text}</a>
+								<a href={resolve(toPublic(`/matches/${cell.matchId}`) as '/')}>{cell.text}</a>
 							{:else}
 								{cell.text}
 							{/if}

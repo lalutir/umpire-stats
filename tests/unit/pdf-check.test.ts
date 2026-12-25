@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { checkPdf, formatTable, summarise } from '../../src/lib/server/import/pdf/check';
+import {
+	checkPdf,
+	formatSummary,
+	formatTable,
+	summarise
+} from '../../src/lib/server/import/pdf/check';
 import { buildFormPdf } from '../helpers/refassist-pdf';
 
 describe('the pdf:check summary', () => {
@@ -30,8 +35,12 @@ describe('the pdf:check summary', () => {
 			discipline: { indoor: 1, outdoor: 1 }
 		});
 		const table = formatTable(results);
-		expect(table).toContain('FAILED not_a_pdf');
+		expect(table).toContain('MISLUKT: Dit is geen PDF-bestand.');
 		expect(table).not.toContain('Test HC');
+
+		const lines = formatSummary(summarise(results));
+		expect(lines).toMatch(/^Bestanden: \d+\nGelezen: \d+\nMislukt: Dit is geen PDF-bestand\.: 1\n/);
+		expect(lines).not.toMatch(/[{}]|not_a_pdf|home_team|outdoor/);
 		expect(results[0]).not.toHaveProperty('home');
 		expect(
 			await checkPdf('a.pdf', buildFormPdf({ kind: 'self', template: 'T1' }), true)

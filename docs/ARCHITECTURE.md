@@ -59,6 +59,7 @@ src/
       manage.ts, merge-page.ts  what the management routes share
     competition-form.ts  zod schemas of the management forms
     stats-query.ts, stats-links.ts  the statistics query string and the links behind each number
+    urls.ts          every Dutch address, query name and action name (ADR 0013)
     i18n/nl.ts
     components/
   routes/
@@ -68,6 +69,7 @@ src/
       export/ (page and POST download of the full export)
       import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
     api/             only what the PWA sync needs (outbox)
+  hooks.ts           reroute: a Dutch address to its English route folder
   hooks.server.ts    init (config, migrations) and the default-deny handle
 static/              icons (generated from static/icons/icon.svg) and robots.txt; the manifest source is src/lib/pwa/manifest.ts
 scripts/             create-user, backup, restore-verify, build-cli, check-pdfs and smoke.mjs (`npm run smoke`, see DEPLOYMENT.md)
@@ -81,7 +83,7 @@ Reading: the service worker stores the app files and a few recently viewed pages
 
 ## Cross-cutting rules
 
-- Auth check in `hooks.server.ts` for every request, default-deny; exact allow-list for `/login`, `/logout` (POST), `/healthz`, `/robots.txt`, manifest, icons, service worker and the built assets (see `docs/decisions/0004-public-routes.md`). A route-enumeration test fails when a new route is neither allow-listed nor rejected.
+- Auth check in `hooks.server.ts` for every request, default-deny; exact allow-list for `/inloggen`, `/uitloggen` (POST), `/healthz`, `/robots.txt`, manifest, icons, service worker and the built assets (see `docs/decisions/0004-public-routes.md`). A route-enumeration test fails when a new route is neither allow-listed nor rejected.
 - All input validated with a schema (zod) at the boundary; output encoded by the framework; the strict CSP is set by the app (`kit.csp`, nonce mode), not by Caddy.
 - Pending migrations are applied once when the server starts (the `init` hook, and the owner CLI); a failing migration stops the server.
 - Time: store UTC instants plus the Europe/Amsterdam local date; display in Amsterdam time.

@@ -8,6 +8,7 @@
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import { countCell, groupName, textCell, type Cell } from './cells';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof cardStats>; filter: StatsFilter } = $props();
 
@@ -59,7 +60,7 @@
 		});
 </script>
 
-<section id="cards" aria-labelledby="cards-heading">
+<section id={ANCHOR.cards} aria-labelledby="cards-heading">
 	<h2 id="cards-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="cards" />
 	{#if stats.overall.known === 0}

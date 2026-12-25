@@ -9,6 +9,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof rhythmStats>; filter: StatsFilter } = $props();
 
@@ -20,7 +21,7 @@
 	const hour = (value: number) => text.hourValue.replace('{hour}', String(value).padStart(2, '0'));
 </script>
 
-<section id="rhythm" aria-labelledby="rhythm-heading">
+<section id={ANCHOR.rhythm} aria-labelledby="rhythm-heading">
 	<h2 id="rhythm-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="date" />
 	<StatTable
@@ -75,7 +76,9 @@
 		<p>
 			{text.multi}
 			{stats.multi.days}, {text.multiMatches}
-			<a href={resolve(`/matches?${list({ days: 'multi' })}`)}>{stats.multi.matches}</a>
+			<a href={resolve(toPublic(`/matches?${list({ days: 'multi' })}`) as '/')}>
+				{stats.multi.matches}
+			</a>
 		</p>
 		<h3>{text.weekdays}</h3>
 		<BarChart
@@ -128,9 +131,13 @@
 		<p>
 			{text.longestGap}
 			{longest.days}
-			(<a href={resolve(`/matches/${longest.from.matchId}`)}>{formatDate(longest.from.date)}</a>
+			(<a href={resolve(toPublic(`/matches/${longest.from.matchId}`) as '/')}>
+				{formatDate(longest.from.date)}
+			</a>
 			-
-			<a href={resolve(`/matches/${longest.to.matchId}`)}>{formatDate(longest.to.date)}</a>)
+			<a href={resolve(toPublic(`/matches/${longest.to.matchId}`) as '/')}>
+				{formatDate(longest.to.date)}
+			</a>)
 		</p>
 	{/if}
 </section>

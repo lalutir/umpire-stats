@@ -3,6 +3,7 @@
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -16,7 +17,7 @@
 </svelte:head>
 
 <main>
-	<p><a href={resolve('/import')}>{nl.import.run.back}</a></p>
+	<p><a href={resolve(toPublic('/import') as '/')}>{nl.import.run.back}</a></p>
 	<h1>{nl.importExcel.heading}</h1>
 	<p>{nl.importExcel.intro}</p>
 
@@ -24,7 +25,7 @@
 		<ErrorSummary problems={[{ field: 'file', text: form.message }]} />
 	{/if}
 
-	<form method="POST" action="?/upload" enctype="multipart/form-data">
+	<form method="POST" action={toPublic('?/upload')} enctype="multipart/form-data">
 		<div class="field">
 			<label for="file">{nl.importExcel.upload.label}</label>
 			<input
@@ -41,7 +42,7 @@
 	</form>
 
 	<p>
-		<a href={resolve('/matches/bulk')}>{nl.importExcel.bulkLink}</a>
+		<a href={resolve(toPublic('/matches/bulk') as '/')}>{nl.importExcel.bulkLink}</a>
 	</p>
 
 	<section aria-labelledby="recent-heading">
@@ -58,7 +59,7 @@
 						{#if run.filename}<p class="name">{run.filename}</p>{/if}
 						<p>{nl.import.status[run.status as keyof typeof nl.import.status]}</p>
 						<p>{rowsText(run.rows)}</p>
-						<a href={resolve(`/import/excel/${run.id}`)}>
+						<a href={resolve(toPublic(`/import/excel/${run.id}`) as '/')}>
 							{nl.importExcel.recent.open}
 							<span class="visually-hidden">({run.startedText})</span>
 						</a>

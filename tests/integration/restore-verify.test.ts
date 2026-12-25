@@ -52,11 +52,11 @@ describe('restore:verify', () => {
 
 		const result = verify();
 		expect(result.code, result.err).toBe(0);
-		expect(result.out).toContain('integrity_check: ok');
-		expect(result.out).toMatch(/person\s+3\s+4\s+ok, 1 newer in live/);
+		expect(result.out).toContain('integriteitscontrole (integrity_check): ok');
+		expect(result.out).toMatch(/person\s+3\s+4\s+ok, 1 nieuwer in live/);
 		expect(result.out).toMatch(/match\s+7\s+7\s+ok\n/);
 		expect(result.out).toContain('__drizzle_migrations');
-		expect(result.out).toMatch(/result: ok$/);
+		expect(result.out).toMatch(/resultaat: ok$/);
 		expect(readFileSync(backup).equals(before)).toBe(true);
 		expect(readFileSync(t.file).equals(liveBefore)).toBe(true);
 	});
@@ -72,20 +72,20 @@ describe('restore:verify', () => {
 		);
 		const result = verify();
 		expect(result.code).toBe(1);
-		expect(result.out).toMatch(/person\s+4\s+3\s+MORE ROWS THAN LIVE/);
-		expect(result.out).toMatch(/result: FAILED$/);
+		expect(result.out).toMatch(/person\s+4\s+3\s+MEER RIJEN DAN LIVE/);
+		expect(result.out).toMatch(/resultaat: MISLUKT$/);
 	});
 
 	it('fails a missing table, on either side', () => {
 		changeBackup((sqlite) => sqlite.exec('DROP TABLE venue_alias'));
-		expect(verify().out).toMatch(/venue_alias\s+-\s+0\s+MISSING IN BACKUP/);
+		expect(verify().out).toMatch(/venue_alias\s+-\s+0\s+ONTBREEKT IN BACK-UP/);
 		expect(verify().code).toBe(1);
 
 		t.sqlite.exec('CREATE TABLE only_live (x)');
 		snapshotInto(t.sqlite, backup);
 		t.sqlite.exec('DROP TABLE only_live');
 		const result = verify();
-		expect(result.out).toMatch(/only_live\s+0\s+-\s+MISSING IN LIVE/);
+		expect(result.out).toMatch(/only_live\s+0\s+-\s+ONTBREEKT IN LIVE/);
 		expect(result.code).toBe(1);
 	});
 
@@ -103,9 +103,9 @@ describe('restore:verify', () => {
 		});
 		const result = verify();
 		expect(result.code).toBe(1);
-		expect(result.out).toMatch(/integrity_check: (?!ok)/);
+		expect(result.out).toMatch(/\(integrity_check\): (?!ok)/);
 		expect(result.out).not.toContain('status');
-		expect(result.out).toMatch(/result: FAILED$/);
+		expect(result.out).toMatch(/resultaat: MISLUKT$/);
 	});
 
 	it('fails a file that is not a database, and a damaged one', () => {
@@ -113,7 +113,7 @@ describe('restore:verify', () => {
 		writeFileSync(garbage, 'this is not a database'.repeat(100));
 		const unreadable = verify([garbage]);
 		expect(unreadable.code).toBe(1);
-		expect(unreadable.err).toContain('error:');
+		expect(unreadable.err).toContain('fout:');
 
 		const damaged = join(dirname(t.file), 'damaged.db');
 		const bytes = readFileSync(backup);
@@ -124,8 +124,8 @@ describe('restore:verify', () => {
 
 	it('refuses a missing file, the live database itself and a copy with a -wal file', () => {
 		expect(verify([join(dirname(t.file), 'none.db')])).toMatchObject({ code: 1 });
-		expect(verify([backup], join(dirname(t.file), 'none.db')).err).toContain('No database at');
-		expect(verify([t.file]).err).toContain('the database itself');
+		expect(verify([backup], join(dirname(t.file), 'none.db')).err).toContain('Geen database op');
+		expect(verify([t.file]).err).toContain('de database zelf');
 
 		const copy = join(dirname(t.file), 'copy.db');
 		copyFileSync(backup, copy);
@@ -138,6 +138,6 @@ describe('restore:verify', () => {
 	it.each([[[]], [['a.db', 'b.db']], [['']]])('exits 2 on wrong usage: %j', (argv) => {
 		const result = verify(argv);
 		expect(result.code).toBe(2);
-		expect(result.err).toContain('Usage');
+		expect(result.err).toContain('Gebruik');
 	});
 });

@@ -60,7 +60,7 @@ test('filters, follows a number to its matches, sorts and groups by club', async
 	await page.locator('summary', { hasText: 'Filters' }).click();
 	await page.getByLabel('Seizoen', { exact: true }).selectOption(seeded.seasonId);
 	await page.getByRole('button', { name: 'Toepassen' }).click();
-	await expect(page).toHaveURL(new RegExp(`season=${seeded.seasonId}`));
+	await expect(page).toHaveURL(new RegExp(`seizoen=${seeded.seasonId}`));
 	await page.reload();
 	await expect(page.getByLabel('Seizoen', { exact: true })).toHaveValue(seeded.seasonId);
 	await expect(page.getByRole('status')).toContainText('12');
@@ -90,16 +90,16 @@ test('filters, follows a number to its matches, sorts and groups by club', async
 	await expect(row).toBeVisible();
 
 	await row.getByRole('link', { name: '12' }).first().click();
-	await expect(page).toHaveURL(/\/matches\?stat=1/);
+	await expect(page).toHaveURL(/\/wedstrijden\?selectie=1/);
 	await expect(page.getByText('Selectie uit de statistieken.')).toBeVisible();
 	await expect(page.locator('tbody tr')).toHaveCount(12);
-	await page.getByLabel('Sorteren op').selectOption('competition');
+	await page.getByLabel('Sorteren op').selectOption('competitie');
 	await page.getByRole('button', { name: 'Toepassen' }).click();
-	await expect(page).toHaveURL(/sort=competition/);
+	await expect(page).toHaveURL(/sorteer=competitie/);
 	await expect(page.locator('tbody tr')).toHaveCount(12);
 	await expectNoSidewaysScroll(page);
 	await page.getByRole('link', { name: 'Terug naar de statistieken' }).click();
-	await expect(page).toHaveURL(new RegExp(`/stats\\?season=${seeded.seasonId}`));
+	await expect(page).toHaveURL(new RegExp(`/statistieken\\?seizoen=${seeded.seasonId}`));
 	await expectNoSidewaysScroll(page);
 	expect(violations).toEqual([]);
 });
@@ -174,7 +174,7 @@ test('walks the other statistics pages, searches feedback and opens a colleague'
 	const seeded = seedDetails();
 	await logIn(page, await createOwner());
 
-	await page.goto(`/stats?season=${seeded.seasonId}`);
+	await page.goto(`/statistieken?seizoen=${seeded.seasonId}`);
 	const views = page.getByRole('navigation', { name: 'Onderdelen van de statistieken' });
 	for (const [link, heading] of [
 		['Ontwikkeling', 'Onderdelen van het formulier'],
@@ -186,7 +186,7 @@ test('walks the other statistics pages, searches feedback and opens a colleague'
 	]) {
 		await views.getByRole('link', { name: link }).click();
 		await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
-		await expect(page).toHaveURL(new RegExp(`season=${seeded.seasonId}`));
+		await expect(page).toHaveURL(new RegExp(`seizoen=${seeded.seasonId}`));
 		await expectNoSidewaysScroll(page);
 	}
 
@@ -197,14 +197,14 @@ test('walks the other statistics pages, searches feedback and opens a colleague'
 	await expect(notes.locator('li:visible')).toHaveCount(12);
 	await page.getByLabel('Zoek in de tekst').fill('opmerking 12');
 	await page.getByRole('button', { name: 'Zoeken' }).click();
-	await expect(page).toHaveURL(/q=opmerking\+12/);
-	await expect(page).toHaveURL(new RegExp(`season=${seeded.seasonId}`));
+	await expect(page).toHaveURL(/zoek=opmerking\+12/);
+	await expect(page).toHaveURL(new RegExp(`seizoen=${seeded.seasonId}`));
 	await expect(notes.locator('li')).toHaveCount(1);
 	await page.getByRole('main').getByRole('link', { name: '1', exact: true }).click();
-	await expect(page).toHaveURL(/\/matches\?stat=1.*nq=/);
+	await expect(page).toHaveURL(/\/wedstrijden\?selectie=1.*notitiezoek=/);
 	await expect(page.locator('tbody tr')).toHaveCount(1);
 
-	await page.goto(`/stats?season=${seeded.seasonId}`);
+	await page.goto(`/statistieken?seizoen=${seeded.seasonId}`);
 	await page
 		.getByRole('table', { name: 'Wedstrijden per collega' })
 		.getByRole('link', { name: seeded.partner })

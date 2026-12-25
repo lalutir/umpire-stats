@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { ACTION } from '../../src/lib/urls';
 import { dirname, join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { render } from 'svelte/server';
@@ -56,7 +57,7 @@ function localsOf(sessionLogin: {
 function actionEvent(sessionLogin: ReturnType<typeof login>, form: Record<string, string> = {}) {
 	return fakeEvent({
 		method: 'POST',
-		path: '/settings',
+		path: '/instellingen',
 		form,
 		headers: { 'user-agent': ANDROID_CHROME },
 		sessionCookie: sessionLogin.issued.token,
@@ -64,8 +65,10 @@ function actionEvent(sessionLogin: ReturnType<typeof login>, form: Record<string
 	});
 }
 
-const run = (name: keyof typeof actions, event: ReturnType<typeof fakeEvent>['event']) =>
-	(actions[name] as (e: typeof event) => Promise<unknown>)(event);
+const run = (
+	name: 'revoke' | 'revokeOthers' | 'regenerate',
+	event: ReturnType<typeof fakeEvent>['event']
+) => (actions[ACTION[name]] as (e: typeof event) => Promise<unknown>)(event);
 
 describe('settings load: the session list', () => {
 	it("lists only the caller's own live active sessions, newest first, with the current one marked", async () => {
@@ -151,7 +154,7 @@ describe('settings load: the session list', () => {
 	it('redirects to /login without a full session', async () => {
 		await expect((async () => load(fakeEvent().event as never))()).rejects.toMatchObject({
 			status: 303,
-			location: '/login'
+			location: '/inloggen'
 		});
 	});
 });
@@ -210,7 +213,7 @@ describe('settings load: the last local snapshot', () => {
 			expect(body.includes(text), text).toBe(text === warning);
 		}
 		expect(body.includes('12-12-2026')).toBe(snapshot.date !== null);
-		expect(body).toMatch(/href="[^"]*export"/);
+		expect(body).toMatch(/href="[^"]*exporteren"/);
 	});
 
 	it('is what the settings page gets, with a Dutch date', async () => {
@@ -288,7 +291,10 @@ describe('revoke', () => {
 		const owner = await seedUser(a.ctx, { totp: true });
 		const mine = login(owner.user.id);
 		const { event, cookies } = actionEvent(mine, { sessionId: mine.issued.sessionId });
-		await expect(run('revoke', event)).rejects.toMatchObject({ status: 303, location: '/login' });
+		await expect(run('revoke', event)).rejects.toMatchObject({
+			status: 303,
+			location: '/inloggen'
+		});
 		expect(cookies.set).toHaveBeenCalledWith(
 			'__Host-session',
 			'',

@@ -12,6 +12,8 @@
 
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { fill } from '../../i18n/format';
+import { nl } from '../../i18n/nl';
 import { PRODUCTION_ARGON2, type Argon2Params } from './config';
 import { DEFAULT_MIGRATIONS_FOLDER, migrateDatabase, openDatabase } from '../db/client';
 import { databasePath } from '../db/path';
@@ -44,16 +46,15 @@ export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 2;
 
-const USAGE =
-	'Usage: npm run user:create -- <email>\n  (in the image: node build/scripts/create-user.js <email>)';
+const text = nl.cli.createUser;
 
 const PROBLEMS: Record<CreateUserError, string> = {
-	too_short: `The password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
-	too_long: `The password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
-	common: 'That password is too common or too simple. Use a longer passphrase.',
-	same_as_email: 'The password must not be the email address.',
-	duplicate_email: 'A user with that email address already exists.',
-	invalid_email: 'That does not look like an email address.'
+	too_short: fill(text.tooShort, { min: PASSWORD_MIN_LENGTH }),
+	too_long: fill(text.tooLong, { max: PASSWORD_MAX_LENGTH }),
+	common: text.common,
+	same_as_email: text.sameAsEmail,
+	duplicate_email: text.duplicate,
+	invalid_email: text.invalidEmail
 };
 
 export async function runCreateUser(options: CliOptions): Promise<number> {
@@ -62,7 +63,7 @@ export async function runCreateUser(options: CliOptions): Promise<number> {
 	// Exactly one argument: the email. Anything else (including --password=...) is refused, so a
 	// password can never travel on the command line.
 	if (argv.length !== 1 || argv[0].startsWith('-')) {
-		io.writeError(USAGE);
+		io.writeError(text.usage);
 		return EXIT_USAGE;
 	}
 	const parsed = cliEmailSchema.safeParse(argv[0]);
@@ -73,15 +74,24 @@ export async function runCreateUser(options: CliOptions): Promise<number> {
 	const email = parsed.data;
 
 	if (!io.isTTY) {
-		io.writeError(
-			'The password is read from an interactive terminal only. In Docker run it with `docker compose exec` (which allocates a terminal; do not pass -T); see docs/DEPLOYMENT.md.'
-		);
+		io.writeError(text.noTerminal);
 		return EXIT_FAILED;
 	}
 
-	const file = databasePath(env);
-	if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
-	const db = openDatabase(file);
+	const fail = (error: unknown) => {
+		// Never print the error object: it can carry SQL parameters. The message suffices.
+		const reason = error instanceof Error ? error.message : nl.cli.unknownError;
+		io.writeError(fill(text.failed, { reason }));
+		return EXIT_FAILED;
+	};
+	let db: ReturnType<typeof openDatabase>;
+	try {
+		const file = databasePath(env);
+		if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+		db = openDatabase(file);
+	} catch (error) {
+		return fail(error);
+	}
 	try {
 		// First apply what is pending, so a fresh database works and an old one is brought up to date.
 		migrateDatabase(db, options.migrationsFolder ?? DEFAULT_MIGRATIONS_FOLDER);
@@ -92,9 +102,9 @@ export async function runCreateUser(options: CliOptions): Promise<number> {
 			return EXIT_FAILED;
 		}
 
-		const password = await io.readHidden('Password: ');
+		const password = await io.readHidden(text.password);
 		if (password === null) {
-			io.writeError('Aborted.');
+			io.writeError(text.aborted);
 			return EXIT_FAILED;
 		}
 		const problem = checkPasswordPolicy(password, email);
@@ -102,13 +112,13 @@ export async function runCreateUser(options: CliOptions): Promise<number> {
 			io.writeError(PROBLEMS[problem]);
 			return EXIT_FAILED;
 		}
-		const again = await io.readHidden('Repeat password: ');
+		const again = await io.readHidden(text.repeat);
 		if (again === null) {
-			io.writeError('Aborted.');
+			io.writeError(text.aborted);
 			return EXIT_FAILED;
 		}
 		if (again !== password) {
-			io.writeError('The two passwords are not the same.');
+			io.writeError(text.mismatch);
 			return EXIT_FAILED;
 		}
 
@@ -120,19 +130,11 @@ export async function runCreateUser(options: CliOptions): Promise<number> {
 			},
 			{ email, password }
 		);
-		io.write(
-			`Created the user ${email}. Log in on the site; you will be asked to set up an authenticator app (TOTP) first.`
-		);
+		io.write(fill(text.created, { email }));
 		return EXIT_OK;
 	} catch (error) {
-		if (error instanceof CreateUserFailure) {
-			io.writeError(PROBLEMS[error.code]);
-		} else {
-			// Never print the error object: it can carry SQL parameters. The name and message suffice.
-			io.writeError(
-				`Could not create the user: ${error instanceof Error ? error.message : 'unknown error'}`
-			);
-		}
+		if (!(error instanceof CreateUserFailure)) return fail(error);
+		io.writeError(PROBLEMS[error.code]);
 		return EXIT_FAILED;
 	} finally {
 		db.$client.close();

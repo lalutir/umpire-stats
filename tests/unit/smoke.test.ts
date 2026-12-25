@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeArgs, smokeEnv } from '../../scripts/smoke.mjs';
+import { nl } from '../../src/lib/i18n/nl';
 
 // Static guards for the local production smoke test and its workflow. The behaviour itself needs
 // Docker and is proven by .github/workflows/image.yml.
@@ -37,6 +38,12 @@ describe('scripts/smoke.mjs', () => {
 		expect(first.DOMAIN).toBe('localhost');
 		expect(first.APP_SECRET!.length).toBeGreaterThanOrEqual(32);
 		expect(smokeEnv().APP_SECRET).not.toBe(first.APP_SECRET);
+	});
+
+	it('looks for the Dutch refusal that restore prints while the app runs', () => {
+		const phrase = 'stop eerst de app';
+		expect(nl.cli.restore.inUse).toContain(phrase);
+		expect(script).toContain(`/${phrase}/.test(refused.stderr)`);
 	});
 
 	it('is what npm run smoke runs', () => {

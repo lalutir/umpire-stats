@@ -7,6 +7,8 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
+import { fill } from '../i18n/format';
+import { nl } from '../i18n/nl';
 import { amsterdamDate } from '../time';
 import { backupDir, snapshotInto } from './db/snapshot';
 
@@ -22,7 +24,7 @@ export function backupKeepDays(env: Record<string, string | undefined>): number 
 	if (!value) return DEFAULT_KEEP_DAYS;
 	const days = Number(value);
 	if (!/^\d+$/.test(value) || days < 1) {
-		throw new Error(`BACKUP_KEEP_DAYS must be a whole number of at least 1, not "${value}"`);
+		throw new Error(fill(nl.cli.backup.keepDays, { value }));
 	}
 	return days;
 }

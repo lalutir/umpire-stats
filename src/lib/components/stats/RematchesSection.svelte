@@ -7,6 +7,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof rematchStats>; filter: StatsFilter } = $props();
 
@@ -14,7 +15,7 @@
 	const list = (drill: Drill) => statLink(filter, drill);
 </script>
 
-<section id="rematches" aria-labelledby="rematches-heading">
+<section id={ANCHOR.rematches} aria-labelledby="rematches-heading">
 	<h2 id="rematches-heading">{text.heading}</h2>
 	<Coverage coverage={stats.teamCoverage} {filter} has="teams" />
 	{#if stats.teams.length === 0}

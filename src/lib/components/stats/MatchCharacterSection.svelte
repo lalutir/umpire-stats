@@ -16,6 +16,7 @@
 	import { statLink } from '$lib/stats-links';
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof matchCharacterStats>; filter: StatsFilter } =
 		$props();
@@ -24,7 +25,7 @@
 	const list = (drill: Drill) => statLink(filter, drill);
 </script>
 
-<section id="character" aria-labelledby="character-heading">
+<section id={ANCHOR.character} aria-labelledby="character-heading">
 	<h2 id="character-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="score" />
 	{#if stats.goals.n === 0}
@@ -32,7 +33,9 @@
 	{:else}
 		<p>
 			{text.goals}
-			<a href={resolve(`/matches?${list({ has: 'score' })}`)}>{meanText(stats.goals)}</a>
+			<a href={resolve(toPublic(`/matches?${list({ has: 'score' })}`) as '/')}>
+				{meanText(stats.goals)}
+			</a>
 		</p>
 		<h3>{text.outcomeCaption}</h3>
 		<BarChart

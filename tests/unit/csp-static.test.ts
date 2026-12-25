@@ -56,9 +56,12 @@ describe('kit.csp (the one place the policy is set)', () => {
 		expect(read('svelte.config.js').replace(/\/\/[^\n]*/g, '')).not.toMatch(/unsafe-(inline|eval)/);
 	});
 
-	it('leaves kit.csrf at its default (SvelteKit refuses cross-origin form posts)', () => {
-		expect(config.kit && 'csrf' in config.kit).toBe(false);
-		expect(read('svelte.config.js')).not.toMatch(/checkOrigin|trustedOrigins/);
+	it("turns SvelteKit's origin check off only because the hook applies the same rule", () => {
+		expect(config.kit?.csrf).toEqual({ trustedOrigins: ['*'] });
+		expect(read('src/lib/server/auth/handle.ts')).toContain(
+			'if (!dev && isForm(request) && origin !== url.origin)'
+		);
+		expect(read('src/hooks.server.ts')).toMatch(/createHandle\(getAuthContext, \{\s*dev,/);
 	});
 });
 

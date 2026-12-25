@@ -3,6 +3,7 @@
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import RecoveryCodes from '$lib/components/RecoveryCodes.svelte';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -35,7 +36,7 @@
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 		<p><a class="button secondary block" href={data.offer.uri}>{nl.setup.openApp}</a></p>
 
-		<form method="POST" action="?/confirm">
+		<form method="POST" action={toPublic('?/confirm')}>
 			<p>{nl.setup.step2}</p>
 			<div class="field">
 				<label for="setup-code">{nl.setup.code}</label>

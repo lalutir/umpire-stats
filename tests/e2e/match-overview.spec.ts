@@ -52,7 +52,7 @@ test('filters by address, then restores, deletes and puts back a match', async (
 	const seeded = seed();
 	await logIn(page, await createOwner());
 
-	await page.goto('/matches');
+	await page.goto('/wedstrijden');
 	await page.locator('summary', { hasText: 'Filteren en sorteren' }).click();
 	await page.getByLabel('Team (thuis of uit)').selectOption(seeded.teamId);
 	await page.getByRole('button', { name: 'Toepassen' }).click();
@@ -64,17 +64,17 @@ test('filters by address, then restores, deletes and puts back a match', async (
 	await expectNoSidewaysScroll(page);
 
 	// Picking a sort without a direction gives that sort its own: names run from A to Z.
-	await page.getByLabel('Sorteren op').selectOption('partner');
+	await page.getByLabel('Sorteren op').selectOption('collega');
 	await page.getByRole('button', { name: 'Toepassen' }).click();
-	await expect(page).toHaveURL(/sort=partner&dir=(&|#|$)/);
+	await expect(page).toHaveURL(/sorteer=collega&richting=(&|#|$)/);
 	await expect(page.locator('tbody tr')).toHaveCount(1);
 
 	await page.getByRole('link', { name: 'Filters wissen' }).click();
-	await expect(page).toHaveURL('/matches');
+	await expect(page).toHaveURL('/wedstrijden');
 	await page.locator('summary', { hasText: 'Filteren en sorteren' }).click();
 	await expect(page.getByLabel('Team (thuis of uit)')).toHaveValue('');
 
-	await page.goto(`/matches/${seeded.id}`);
+	await page.goto(`/wedstrijden/${seeded.id}`);
 	await expect(page.getByRole('heading', { level: 1 })).toContainText(seeded.home);
 	const second = page.getByRole('table', { name: 'Wijzigingen in versie 2' });
 	await expect(second).toContainText('Eerste notitie');
@@ -88,9 +88,9 @@ test('filters by address, then restores, deletes and puts back a match', async (
 	await page.locator('summary', { hasText: 'Verwijderen' }).click();
 	await page.getByRole('button', { name: 'Wedstrijd verwijderen' }).click();
 	await expect(page.getByRole('status')).toContainText('De wedstrijd is verwijderd.');
-	await page.goto(`/matches?team=${seeded.teamId}`);
+	await page.goto(`/wedstrijden?team=${seeded.teamId}`);
 	await expect(page.getByRole('link', { name: new RegExp(seeded.home) })).toHaveCount(0);
-	await page.goto(`/matches?team=${seeded.teamId}&deleted=1`);
+	await page.goto(`/wedstrijden?team=${seeded.teamId}&verwijderd=1`);
 	await page.getByRole('link', { name: new RegExp(seeded.home) }).click();
 	await page.getByRole('button', { name: 'Wedstrijd terugzetten' }).click();
 	await expect(page.getByRole('status')).toContainText('De wedstrijd is teruggezet.');
@@ -101,7 +101,7 @@ test('shows more columns on a wide screen', async ({ page }) => {
 	const seeded = seed();
 	await logIn(page, await createOwner());
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto(`/matches?team=${seeded.teamId}`);
+	await page.goto(`/wedstrijden?team=${seeded.teamId}`);
 	await expect(page.getByRole('columnheader', { name: 'Niveau' })).toBeVisible();
 	await expect(page.getByRole('columnheader', { name: 'Collega' })).toBeVisible();
 	await expectNoSidewaysScroll(page);

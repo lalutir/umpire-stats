@@ -4,6 +4,8 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { fill } from '../../i18n/format';
+import { nl } from '../../i18n/nl';
 import { databasePath } from './path';
 import * as schema from './schema';
 import { copyBeforeMigrating } from './snapshot';
@@ -58,9 +60,8 @@ export function migrateDatabase(db: AppDatabase, folder: string = DEFAULT_MIGRAT
 		migrate(db, { migrationsFolder: folder });
 		const violations = sqlite.pragma('foreign_key_check') as unknown[];
 		if (violations.length > 0) {
-			throw new Error(
-				`Migration left ${violations.length} foreign key violation(s): ${JSON.stringify(violations.slice(0, 5))}`
-			);
+			const sample = JSON.stringify(violations.slice(0, 5));
+			throw new Error(fill(nl.cli.foreignKeys, { count: violations.length, sample }));
 		}
 	} finally {
 		sqlite.pragma('foreign_keys = ON');

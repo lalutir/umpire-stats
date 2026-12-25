@@ -7,6 +7,7 @@
 	import { statsSearch, type StatsFilter } from '$lib/stats-query';
 	import { countCell, dateCell, meanCell, rankCell, textCell } from './cells';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof colleagueStats>; filter: StatsFilter } =
 		$props();
@@ -33,7 +34,7 @@
 	);
 </script>
 
-<section id="colleagues" aria-labelledby="colleagues-heading">
+<section id={ANCHOR.colleagues} aria-labelledby="colleagues-heading">
 	<h2 id="colleagues-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="partner" />
 	{#if rows.length === 0}

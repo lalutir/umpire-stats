@@ -2,6 +2,7 @@
 // one store, one run at a time across tabs, and a window event after every change.
 
 import { deletePageCaches } from '../pwa/cache-rules';
+import { toPublic } from '../urls';
 import { indexedDbStore, type Store } from './outbox';
 import { syncOutbox, type SyncResult } from './sync';
 
@@ -52,7 +53,7 @@ export async function syncNow(userId: string, force = false): Promise<SyncResult
 	const result = navigator.locks ? await navigator.locks.request(OUTBOX_EVENT, run) : await run();
 	if (result.synced.length > 0) {
 		const pages = result.synced.flatMap((id) => [`/matches/${id}`, `/matches/${id}/edit`]);
-		await warmPages(['/matches', ...pages], true);
+		await warmPages(['/matches', ...pages].map(toPublic), true);
 	}
 	announceOutbox(result);
 	return result;

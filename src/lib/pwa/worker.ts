@@ -7,6 +7,7 @@
 // header is deliberately overridden here, for these pages only, so they can be read offline.
 
 import { nl } from '../i18n/nl';
+import { toPublic } from '../urls';
 import {
 	deletePageCaches,
 	mayStore,
@@ -84,13 +85,17 @@ export function createWorker(env: WorkerEnvironment) {
 		const assets = await env.caches.open(assetsName);
 		await assets.addAll([...env.precache]);
 		// Carry the pages over, fresh from the server, so they stay readable after the update even
-		// when the new version first starts without a connection.
+		// when the new version first starts without a connection. Pages stored under an old address
+		// are fetched and kept under the new one.
+		const carried = new Set<string>();
 		for (const name of await env.caches.keys()) {
 			if (!name.startsWith(PAGES_PREFIX) || name === pagesName) continue;
 			for (const request of await (await env.caches.open(name)).keys()) {
-				await fetchAndStore(request.url);
+				const key = pageKey(new URL(request.url));
+				if (key) carried.add(key);
 			}
 		}
+		for (const key of carried) await fetchAndStore(key);
 	}
 
 	async function activate(): Promise<void> {
@@ -132,8 +137,8 @@ export function createWorker(env: WorkerEnvironment) {
 			'<meta name="robots" content="noindex, nofollow">' +
 			`<title>${text.title} - ${nl.app.name}</title>${styles}</head><body><main>` +
 			`<h1>${text.title}</h1><p>${text.body}</p>` +
-			`<p><a class="button" href="/matches/new">${nl.nav.newMatch}</a></p>` +
-			`<p><a class="button secondary" href="/matches">${nl.nav.matches}</a></p>` +
+			`<p><a class="button" href="${toPublic('/matches/new')}">${nl.nav.newMatch}</a></p>` +
+			`<p><a class="button secondary" href="${toPublic('/matches')}">${nl.nav.matches}</a></p>` +
 			'</main></body></html>';
 		return new Response(html, {
 			status: 503,
@@ -204,7 +209,10 @@ export function createWorker(env: WorkerEnvironment) {
 			return fromCaches(request);
 		}
 		if (request.mode !== 'navigate') return null;
-		if (url.pathname === '/login') return loginPage(request);
+		// '/login' too: an old bookmark, which the server redirects
+		if (url.pathname === toPublic('/login') || url.pathname === '/login') {
+			return loginPage(request);
+		}
 		return page(request, url, waitUntil);
 	}
 

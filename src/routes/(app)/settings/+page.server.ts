@@ -19,10 +19,11 @@ import {
 	revokeSessionFor
 } from '$lib/server/auth/session';
 import { latestSnapshot } from '$lib/server/backup';
+import { ACTION, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (locals.level !== 'full' || !locals.user || !locals.session) redirect(303, '/login');
+	if (locals.level !== 'full' || !locals.user || !locals.session) redirect(303, toPublic('/login'));
 	const ctx = getAuthContext();
 	const currentId = locals.session.id;
 	const snapshot = latestSnapshot(ctx.db.$client.name, ctx.now());
@@ -44,7 +45,7 @@ export const load: PageServerLoad = ({ locals }) => {
 
 export const actions: Actions = {
 	// Every action checks the session level and acts on the caller's own sessions only.
-	revoke: async (event) => {
+	[ACTION.revoke]: async (event) => {
 		const { locals, request, cookies } = event;
 		if (locals.level !== 'full' || !locals.user || !locals.session) {
 			return fail(403, { kind: 'revoke' as const, message: nl.settings.unauthorised });
@@ -62,7 +63,7 @@ export const actions: Actions = {
 		if (revoked && input.sessionId === locals.session.id) {
 			// Revoked the device in use: it is logged out now.
 			clearSessionCookie(cookies);
-			redirect(303, '/login');
+			redirect(303, toPublic('/login'));
 		}
 		return {
 			kind: 'revoke' as const,
@@ -70,7 +71,7 @@ export const actions: Actions = {
 		};
 	},
 
-	revokeOthers: async (event) => {
+	[ACTION.revokeOthers]: async (event) => {
 		const { locals } = event;
 		if (locals.level !== 'full' || !locals.user || !locals.session) {
 			return fail(403, { kind: 'revokeOthers' as const, message: nl.settings.unauthorised });
@@ -87,7 +88,7 @@ export const actions: Actions = {
 		};
 	},
 
-	regenerate: async (event) => {
+	[ACTION.regenerate]: async (event) => {
 		const { locals, request } = event;
 		if (locals.level !== 'full' || !locals.user || !locals.session) {
 			return fail(403, { kind: 'regenerate' as const, message: nl.settings.unauthorised });

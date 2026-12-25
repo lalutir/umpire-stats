@@ -9,6 +9,7 @@
 	import { statLink } from '$lib/stats-links';
 	import { statsSearch, type StatsFilter } from '$lib/stats-query';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, publicName, publicValue, toPublic } from '$lib/urls';
 
 	let {
 		stats,
@@ -36,28 +37,28 @@
 	);
 </script>
 
-<section id="feedback" aria-labelledby="feedback-heading">
+<section id={ANCHOR.feedback} aria-labelledby="feedback-heading">
 	<h2 id="feedback-heading">{text.heading}</h2>
 	<!-- A plain GET form that keeps the filters. Rebuilt for every address. -->
 	{#key page.url.search}
 		<form method="GET" role="search">
 			<div class="field">
 				<label for="q">{text.search}</label>
-				<input type="search" id="q" name="q" maxlength="200" value={search.q ?? ''} />
+				<input type="search" id="q" name={publicName('q')} maxlength="200" value={search.q ?? ''} />
 			</div>
 			<div class="field">
 				<label for="source">{text.source}</label>
-				<select id="source" name="source">
+				<select id="source" name={publicName('source')}>
 					<option value="">{nl.stats.all}</option>
 					{#each FEEDBACK_SOURCES as source (source)}
-						<option value={source} selected={source === search.source}>
+						<option value={publicValue('source', source)} selected={source === search.source}>
 							{nl.history.sources[source]}
 						</option>
 					{/each}
 				</select>
 			</div>
 			{#each Object.entries(filter) as [name, value] (name)}
-				<input type="hidden" {name} {value} />
+				<input type="hidden" name={publicName(name)} value={publicValue(name, String(value))} />
 			{/each}
 			<button class="button" type="submit">{text.submit}</button>
 		</form>
@@ -67,19 +68,21 @@
 		<p>{text.none}</p>
 		{#if search.q || search.source}
 			<p>
-				<a href={resolve(`/stats/feedback?${statsSearch(filter)}`)}>{text.clearSearch}</a>
+				<a href={resolve(toPublic(`/stats/feedback?${statsSearch(filter)}`) as '/')}>
+					{text.clearSearch}
+				</a>
 			</p>
 		{/if}
 	{:else}
 		<p>{text.count} {stats.entries.length}</p>
 		<p>
 			{text.inMatches}
-			<a href={resolve(`/matches?${matched}`)}>{stats.matches}</a>
+			<a href={resolve(toPublic(`/matches?${matched}`) as '/')}>{stats.matches}</a>
 		</p>
 		<ul aria-label={text.list}>
 			{#each stats.entries as entry, index (`${entry.matchId} ${entry.source}`)}
 				<li class:extra={ready && !expanded && index >= SHOWN}>
-					<a href={resolve(`/matches/${entry.matchId}`)}>
+					<a href={resolve(toPublic(`/matches/${entry.matchId}`) as '/')}>
 						{entry.date ? formatDate(entry.date) : text.undated}
 						{entry.match ?? nl.stats.unnamed}
 					</a>

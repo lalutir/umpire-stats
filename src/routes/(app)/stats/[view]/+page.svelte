@@ -20,6 +20,7 @@
 	import VenuesSection from '$lib/components/stats/VenuesSection.svelte';
 	import { nl } from '$lib/i18n/nl';
 	import { statLink } from '$lib/stats-links';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { data } = $props();
 
@@ -35,21 +36,21 @@
 	const menu = $derived.by(() => {
 		if (stats.view === 'development') {
 			return [
-				{ id: 'items', label: text.items.heading },
-				{ id: 'trend', label: text.trend.heading },
-				{ id: 'calibration', label: text.calibration.heading },
-				{ id: 'progression', label: text.progression.heading },
-				{ id: 'bests', label: text.bests.heading }
+				{ id: ANCHOR.items, label: text.items.heading },
+				{ id: ANCHOR.trend, label: text.trend.heading },
+				{ id: ANCHOR.calibration, label: text.calibration.heading },
+				{ id: ANCHOR.progression, label: text.progression.heading },
+				{ id: ANCHOR.bests, label: text.bests.heading }
 			];
 		}
 		if (stats.view === 'matches') {
 			return [
-				{ id: 'team-feedback', label: text.teamFeedback.heading },
-				{ id: 'character', label: text.character.heading },
-				{ id: 'venues', label: text.venues.heading },
-				{ id: 'rhythm', label: text.rhythm.heading },
-				{ id: 'rematches', label: text.rematches.heading },
-				{ id: 'rounds', label: text.rounds.heading }
+				{ id: ANCHOR.teamFeedback, label: text.teamFeedback.heading },
+				{ id: ANCHOR.character, label: text.character.heading },
+				{ id: ANCHOR.venues, label: text.venues.heading },
+				{ id: ANCHOR.rhythm, label: text.rhythm.heading },
+				{ id: ANCHOR.rematches, label: text.rematches.heading },
+				{ id: ANCHOR.rounds, label: text.rounds.heading }
 			];
 		}
 		return [];
@@ -67,7 +68,9 @@
 
 	<p role="status">
 		{text.totalLabel}
-		<a class="total" href={resolve(`/matches?${statLink(filter)}`)}>{data.total}</a>
+		<a class="total" href={resolve(toPublic(`/matches?${statLink(filter)}`) as '/')}>
+			{data.total}
+		</a>
 	</p>
 
 	{#if data.total > 0 && menu.length > 0}

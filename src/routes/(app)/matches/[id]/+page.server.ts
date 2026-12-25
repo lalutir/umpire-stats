@@ -22,10 +22,11 @@ import {
 import { isOwner } from '$lib/server/import/http';
 import { tournamentGrades } from '$lib/server/matches/form-data';
 import { buildHistory, fieldFormatter } from '$lib/server/matches/history';
+import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	const row = isUuidV7(params.id) ? getMatch(db, params.id, { includeDeleted: true }) : null;
 	if (!row) error(404);
@@ -55,7 +56,7 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 			: undefined;
 
 	const history = buildHistory(db, row.id);
-	const done = url.searchParams.get('done');
+	const done = internalQuery(url.searchParams).get('done');
 	return {
 		id: row.id,
 		deleted: row.deletedAt !== null,
@@ -97,24 +98,24 @@ function change(
 		if (cause instanceof InvalidMatchError) return refused(409, 'merged');
 		throw cause;
 	}
-	redirect(303, `/matches/${params.id}?done=${done}`);
+	redirect(303, toPublic(`/matches/${params.id}?done=${done}`));
 }
 
 const revisionNumber = z.coerce.number().int().positive();
 const restoreSchema = z.object({ revision: revisionNumber, latest: revisionNumber });
 
 export const actions: Actions = {
-	delete: (event) =>
+	[ACTION.delete]: (event) =>
 		change(event, (id, options) => {
 			softDeleteMatch(getAuthContext().db, id, options);
 			return 'deleted';
 		}),
-	undelete: (event) =>
+	[ACTION.undelete]: (event) =>
 		change(event, (id, options) => {
 			restoreMatch(getAuthContext().db, id, options);
 			return 'undeleted';
 		}),
-	restore: async (event) => {
+	[ACTION.restore]: async (event) => {
 		if (!isOwner(event.locals)) return refused(403, 'unauthorised');
 		const parsed = parseForm(restoreSchema, await readForm(event.request));
 		if (!parsed) return refused(400, 'invalid');

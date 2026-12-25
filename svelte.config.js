@@ -20,12 +20,15 @@ const config = {
 		adapter: adapter(),
 		// Registration is done by hand in src/lib/pwa/register.ts (production only).
 		serviceWorker: { register: false },
+		// SvelteKit's check of the Origin of a form post is off because its refusal is English and
+		// cannot be changed: src/lib/server/auth/handle.ts applies the same rule, in Dutch, to
+		// every request before anything else (and the stricter rule for other requests).
+		csrf: { trustedOrigins: ['*'] },
 		// The one place the Content-Security-Policy is set (Caddy sets none, see docs/SECURITY.md).
 		// Nonce mode: SvelteKit adds a fresh nonce to its own inline script on every response, so
 		// 'unsafe-inline' is never needed. Built CSS is external (no inline styles). In `vite dev`
 		// SvelteKit relaxes style-src itself because Vite injects <style> tags; that never applies
-		// to the production build. `kit.csrf` stays at its default: SvelteKit refuses cross-origin
-		// form posts; src/lib/server/auth/handle.ts adds the Origin rule for other requests.
+		// to the production build.
 		csp: {
 			mode: 'nonce',
 			directives: {

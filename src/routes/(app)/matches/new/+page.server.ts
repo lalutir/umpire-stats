@@ -6,12 +6,13 @@ import { readForm } from '$lib/server/auth/schemas';
 import { isOwner } from '$lib/server/import/http';
 import { newMatchDefaults, suggestions, tournamentGrades } from '$lib/server/matches/form-data';
 import { MatchFormError, saveNewMatch } from '$lib/server/matches/save';
+import { internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db, now } = getAuthContext();
-	const saved = url.searchParams.get('saved');
+	const saved = internalQuery(url.searchParams).get('saved');
 	return {
 		saved: isUuidV7(saved) ? saved : null,
 		defaults: newMatchDefaults(db, now()),
@@ -36,10 +37,14 @@ export const actions: Actions = {
 			if (!(error instanceof MatchFormError)) throw error;
 			return refused(400, parsed.values, { [error.field]: error.code });
 		}
-		if (result.already) redirect(303, `/matches/${result.id}/edit?already=1`);
+		if (result.already) redirect(303, toPublic(`/matches/${result.id}/edit?already=1`));
 		redirect(
 			303,
-			parsed.data.then === 'new' ? `/matches/new?saved=${result.id}` : `/matches?saved=${result.id}`
+			toPublic(
+				parsed.data.then === 'new'
+					? `/matches/new?saved=${result.id}`
+					: `/matches?saved=${result.id}`
+			)
 		);
 	}
 };

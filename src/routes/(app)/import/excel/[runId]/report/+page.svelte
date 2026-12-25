@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data } = $props();
 
@@ -31,7 +32,7 @@
 </svelte:head>
 
 <main>
-	<p><a href={resolve(`/import/excel/${data.runId}`)}>{text.back}</a></p>
+	<p><a href={resolve(toPublic(`/import/excel/${data.runId}`) as '/')}>{text.back}</a></p>
 	<h1>{text.heading}</h1>
 
 	{#if !data.report}

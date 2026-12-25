@@ -7,21 +7,23 @@ import { listMergeItems, mergeRecords, previewMerge, type MergeKind } from './db
 import { ManageError } from './db/seasons';
 import { isOwner } from './import/http';
 import { submit } from './manage';
+import { internalQuery, toPublic } from '../urls';
 
 export function loadMergePage(
 	kind: MergeKind,
 	{ locals, url }: Pick<RequestEvent, 'locals' | 'url'>
 ) {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
+	const query = internalQuery(url.searchParams);
 	const chosen = {
-		source: url.searchParams.get('source') ?? '',
-		target: url.searchParams.get('target') ?? ''
+		source: query.get('source') ?? '',
+		target: query.get('target') ?? ''
 	};
 
 	let preview = null;
 	let problem: { field: string; code: string } | null = null;
-	if (url.searchParams.has('source')) {
+	if (query.has('source')) {
 		const parsed = parseFields(mergeForm.omit({ count: true }), chosen);
 		if (!parsed.ok) {
 			const [field, code] = Object.entries(parsed.errors)[0];
@@ -36,7 +38,7 @@ export function loadMergePage(
 		}
 	}
 
-	const done = url.searchParams.get('done') ?? '';
+	const done = query.get('done') ?? '';
 	return {
 		items: listMergeItems(db, kind),
 		chosen,

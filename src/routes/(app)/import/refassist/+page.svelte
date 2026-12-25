@@ -3,6 +3,7 @@
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -14,7 +15,7 @@
 </svelte:head>
 
 <main>
-	<p><a href={resolve('/import')}>{nl.import.run.back}</a></p>
+	<p><a href={resolve(toPublic('/import') as '/')}>{nl.import.run.back}</a></p>
 	<h1>{text.heading}</h1>
 	<p>{text.intro}</p>
 
@@ -22,7 +23,7 @@
 		<ErrorSummary problems={[{ field: 'file', text: form.message }]} />
 	{/if}
 
-	<form method="POST" action="?/upload" enctype="multipart/form-data">
+	<form method="POST" action={toPublic('?/upload')} enctype="multipart/form-data">
 		<div class="field">
 			<label for="file">{text.upload.label}</label>
 			<input
@@ -50,7 +51,7 @@
 						{#if run.filename}<p class="name">{run.filename}</p>{/if}
 						<p>{nl.import.status[run.status as keyof typeof nl.import.status]}</p>
 						<p>{fill(text.recent.cards, { count: run.cards })}</p>
-						<a href={resolve(`/import/refassist/${run.id}`)}>
+						<a href={resolve(toPublic(`/import/refassist/${run.id}`) as '/')}>
 							{text.recent.open}
 							<span class="visually-hidden">({run.startedText})</span>
 						</a>

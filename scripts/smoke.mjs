@@ -166,21 +166,21 @@ async function checkHealthz(ca, signal) {
 async function checkPages(ca) {
 	const html = { accept: 'text/html' };
 
-	const login = await request(ca, '/login', { headers: html });
-	assert(login.status === 200, `/login answered ${login.status}`);
+	const login = await request(ca, '/inloggen', { headers: html });
+	assert(login.status === 200, `/inloggen answered ${login.status}`);
 	const policies = login.rawHeaders.filter(
 		(name, index) => index % 2 === 0 && name.toLowerCase() === 'content-security-policy'
 	);
-	assert(policies.length === 1, `/login has ${policies.length} Content-Security-Policy headers`);
-	assert(login.headers['strict-transport-security'], '/login has no HSTS header');
-	passed('/login is 200 with exactly one Content-Security-Policy and HSTS');
+	assert(policies.length === 1, `/inloggen has ${policies.length} Content-Security-Policy headers`);
+	assert(login.headers['strict-transport-security'], '/inloggen has no HSTS header');
+	passed('/inloggen is 200 with exactly one Content-Security-Policy and HSTS');
 	assert(
 		String(login.headers['x-robots-tag']).includes('noindex'),
-		'/login has no X-Robots-Tag noindex'
+		'/inloggen has no X-Robots-Tag noindex'
 	);
-	passed('/login is marked noindex');
+	passed('/inloggen is marked noindex');
 
-	const oversized = await request(ca, '/login?/password', {
+	const oversized = await request(ca, '/inloggen?/wachtwoord', {
 		method: 'POST',
 		headers: FORM_HEADERS,
 		body: `email=${'a'.repeat(32 * 1024)}`
@@ -190,10 +190,17 @@ async function checkPages(ca) {
 
 	const home = await request(ca, '/', { headers: html });
 	assert(
-		home.status === 303 && home.headers.location === '/login',
+		home.status === 303 && home.headers.location === '/inloggen',
 		`/ answered ${home.status}, location ${home.headers.location}`
 	);
-	passed('/ without a session redirects to /login');
+	passed('/ without a session redirects to /inloggen');
+
+	const old = await request(ca, '/login', { headers: html });
+	assert(
+		old.status === 308 && old.headers.location === '/inloggen',
+		`/login answered ${old.status}, location ${old.headers.location}`
+	);
+	passed('the old address /login redirects to /inloggen');
 
 	for (const path of ['/manifest.webmanifest', '/service-worker.js']) {
 		const res = await request(ca, path);
@@ -236,7 +243,7 @@ async function checkRedirect() {
 			{
 				host: '127.0.0.1',
 				port: HTTP_PORT,
-				path: '/login',
+				path: '/inloggen',
 				headers: { host: HOSTNAME },
 				agent: false,
 				timeout: 15_000
@@ -251,7 +258,7 @@ async function checkRedirect() {
 		req.end();
 	});
 	assert(
-		res.statusCode === 308 && res.headers.location === `${ORIGIN}/login`,
+		res.statusCode === 308 && res.headers.location === `${ORIGIN}/inloggen`,
 		`port 80 answered ${res.statusCode}, location ${res.headers.location}`
 	);
 	passed('http redirects to https');
@@ -287,7 +294,7 @@ const options = caddy
 	? { host: 'caddy', port: 443, servername: '${HOSTNAME}', ca: CA_PEM }
 	: { host: '127.0.0.1', port: 3000 };
 const req = require(caddy ? 'node:https' : 'node:http').request(
-	{ ...options, path: '/login?/password', method: 'POST', headers, timeout: 15000 },
+	{ ...options, path: '/inloggen?/wachtwoord', method: 'POST', headers, timeout: 15000 },
 	(res) => { res.resume(); console.log(res.statusCode); }
 );
 req.on('timeout', () => req.destroy(new Error('timeout')));
@@ -306,7 +313,7 @@ async function failLogins(ca, compose) {
 		['smoke-a', '192.0.2.10'],
 		['smoke-b', '198.51.100.20']
 	]) {
-		const res = await request(ca, '/login?/password', {
+		const res = await request(ca, '/inloggen?/wachtwoord', {
 			method: 'POST',
 			headers: { ...FORM_HEADERS, 'x-forwarded-for': claimed, 'cf-connecting-ip': claimed },
 			body: loginBody(name)
@@ -442,7 +449,7 @@ async function checkRestore(compose, attempt, snapshot) {
 	const restore = ['run', '--rm', '--no-deps', '-T', 'app', 'node', 'build/scripts/backup.js'];
 	const refused = await attempt([...restore, 'restore', snapshot]);
 	assert(
-		refused.code === 1 && /stop the app/.test(refused.stderr),
+		refused.code === 1 && /stop eerst de app/.test(refused.stderr),
 		`restore while the app runs exited with ${refused.code}`
 	);
 	passed('restore is refused while the app runs');

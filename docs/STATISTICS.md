@@ -21,11 +21,11 @@ The statistics screen is the main reason this app exists. This file is the contr
 - **Scorelines** need both scores. A shoot-out is flagged only where an imported feedback PDF had a bracketed score and the score is unchanged. **Walkovers cannot be detected** from the stored data and are not flagged.
 - **Tournament grades** are listed once per tournament and season, only while a played match of that tournament passes the filters; they never enter a match average.
 - With a date range, matches without a date are left out.
-- **Drill-down**: every number links to `/matches?stat=1&...`, which lists the matches chosen by the same predicates the statistic used.
+- **Drill-down**: every number links to `/wedstrijden?selectie=1&...`, which lists the matches chosen by the same predicates the statistic used.
 
 ## Definitions (statistics 7 to 21)
 
-The rules above hold here too. Each statistic is on a page under `/stats/` (`development` 7 to 11, `feedback` 12, `matches` 13 to 17, `people` 18, `international` 21, `completeness` 20) and statistic 19 on `/stats/colleagues/<id>`. A number with `(n=..)` counts matches: where a match holds several values (both team grades, one item from several sources), their mean is taken per match first.
+The rules above hold here too. Each statistic is on a page under `/statistieken/` (`ontwikkeling` 7 to 11, `feedback` 12, `wedstrijden` 13 to 17, `coaches` 18, `internationaal` 21, `volledigheid` 20) and statistic 19 on `/statistieken/collegas/<id>`. A number with `(n=..)` counts matches: where a match holds several values (both team grades, one item from several sources), their mean is taken per match first.
 
 - **Item scores** are put on the 10 scale (score / top score of the form x 10), so 1 to 3 and 1 to 5 forms can be combined. A grade without a known form version or item detail is left out. A list of scores (from the sheet) is read in form order and only when it has one score per item of that form. Positionering counts for coach forms only; the one item of the 2026/27 partner form is listed as "Algeheel beeld" and is left out of the radar chart and the personal bests.
 - **Trend**: matches with a date, in date order; the rolling average covers the last 5 graded matches of that source. The marker is the first 1 to 5 form after a 1 to 3 form of the same source.
@@ -77,7 +77,7 @@ Mark any you do not want and prompt 7 leaves them out.
 **International**
 21. **International overview**: tournaments, matches per country, per competition and per category, tournament grades over time.
 
-**Tournaments and cups** (on `/stats/matches`)
+**Tournaments and cups** (on `/statistieken/wedstrijden`)
 22. **Rounds per tournament**: per season and per cup or championship, which rounds you umpired (for example Silver Cup Dames: Ronde 4; NK Meisjes O14: Poulefase) with the number of matches per round. Uses the match's own round field (see `IMPORT.md`, "Competition and round"); the coverage line says how many of the selected matches have a round. Spellings of a round that differ only in case or spacing count together.
 
 ## Not included (and why)

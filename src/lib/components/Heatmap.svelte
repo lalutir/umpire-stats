@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let {
 		caption,
@@ -39,7 +40,7 @@
 						<td class="heat-{heat(count)}">
 							{#if count > 0}
 								<a
-									href={resolve(`/matches?${query(home, away)}`)}
+									href={resolve(toPublic(`/matches?${query(home, away)}`) as '/')}
 									aria-label={nl.stats.scorelines.cell
 										.replace('{score}', `${home}-${away}`)
 										.replace('{count}', String(count))}

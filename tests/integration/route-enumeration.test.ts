@@ -3,6 +3,7 @@ import { join, relative, resolve as resolvePath, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_PATHS } from '../../src/lib/server/auth/guard';
 import { createHandle } from '../../src/lib/server/auth/handle';
+import { toPublic } from '../../src/lib/urls';
 import { fakeEvent, fakeResolve } from '../helpers/event';
 
 const routesDir = resolvePath(import.meta.dirname, '../../src/routes');
@@ -66,6 +67,7 @@ async function probe(method: string, path: string, accept = false) {
 function allowListed(path: string, method: string): boolean {
 	return PUBLIC_PATHS.some(
 		(entry) =>
+			entry.kind !== 'redirect' &&
 			!entry.path.endsWith('/') &&
 			entry.path === path &&
 			(!entry.methods || entry.methods.includes(method))
@@ -117,18 +119,19 @@ describe('route enumeration: every route is rejected without a session unless al
 
 	for (const route of routes) {
 		for (const method of METHODS) {
-			it(`${method} ${route.path} (${route.dir || 'root'})`, async () => {
-				const { response, resolve } = await probe(method, route.path, method === 'GET');
-				if (allowListed(route.path, method)) {
+			const path = toPublic(route.path);
+			it(`${method} ${path} (${route.dir || 'root'})`, async () => {
+				const { response, resolve } = await probe(method, path, method === 'GET');
+				if (allowListed(path, method)) {
 					expect(resolve, 'an allow-listed route must reach its handler').toHaveBeenCalledTimes(1);
 					return;
 				}
 				// Not allow-listed: never reaches SvelteKit's handler, always refused.
 				expect(resolve).not.toHaveBeenCalled();
 				// The API is never redirected to a page.
-				if (method === 'GET' && !route.path.startsWith('/api/')) {
+				if (method === 'GET' && !path.startsWith('/api/')) {
 					expect(response.status).toBe(303);
-					expect(response.headers.get('location')).toMatch(/^\/login/);
+					expect(response.headers.get('location')).toMatch(/^\/inloggen/);
 				} else {
 					expect(response.status).toBe(401);
 				}
@@ -136,12 +139,29 @@ describe('route enumeration: every route is rejected without a session unless al
 		}
 	}
 
-	it('the routes that exist and are public are exactly /healthz, /login and POST /logout', () => {
+	it('only redirects the old English address of a page that moved', async () => {
+		const moved = routes.filter((route) => toPublic(route.path) !== route.path);
+		expect(moved.length).toBeGreaterThan(20);
+		for (const route of moved) {
+			// an unknown stats view is not an old address
+			if (route.path === '/stats/dummy-value') continue;
+			for (const method of METHODS) {
+				const { response, resolve } = await probe(method, route.path);
+				expect(response.status, `${method} ${route.path}`).toBe(308);
+				expect(response.headers.get('location')).toBe(toPublic(route.path));
+				expect(resolve).not.toHaveBeenCalled();
+			}
+		}
+	});
+
+	it('the routes that exist and are public are exactly /healthz, /inloggen and POST /uitloggen', () => {
 		const publicRoutes = routes
-			.flatMap((route) => METHODS.map((method) => ({ path: route.path, method })))
+			.flatMap((route) => METHODS.map((method) => ({ path: toPublic(route.path), method })))
 			.filter(({ path, method }) => allowListed(path, method))
-			.map(({ path, method }) => (method === 'POST' && path === '/logout' ? 'POST /logout' : path));
-		expect([...new Set(publicRoutes)].sort()).toEqual(['/healthz', '/login', 'POST /logout']);
+			.map(({ path, method }) =>
+				method === 'POST' && path === '/uitloggen' ? 'POST /uitloggen' : path
+			);
+		expect([...new Set(publicRoutes)].sort()).toEqual(['/healthz', '/inloggen', 'POST /uitloggen']);
 	});
 });
 
@@ -155,6 +175,8 @@ describe('route enumeration: paths that are not routes are rejected too', () => 
 		'///x',
 		'/login/extra',
 		'/loginx',
+		'/inloggen/extra',
+		'/instellingen/',
 		'/LOGIN',
 		'/healthz/extra',
 		'/icons/../settings',
@@ -173,6 +195,11 @@ describe('route enumeration: paths that are not routes are rejected too', () => 
 				const { response, resolve } = await probe(method, path, method === 'GET');
 				if (allowListed(normalised, method)) return;
 				expect(resolve).not.toHaveBeenCalled();
+				// an old address is redirected, on this site only
+				if (response.status === 308) {
+					expect(response.headers.get('location')).toMatch(/^\/(?!\/)/);
+					return;
+				}
 				// a browser navigation is redirected to the login page; /api always answers 401
 				const api = normalised === '/api' || normalised.startsWith('/api/');
 				expect(response.status).toBe(method === 'GET' && !api ? 303 : 401);
@@ -182,11 +209,11 @@ describe('route enumeration: paths that are not routes are rejected too', () => 
 
 	it('a //double-slash path never produces a redirect off the site', async () => {
 		const { response } = await probe('GET', '//evil.example/x', true);
-		expect(response.headers.get('location')).toBe('/login');
+		expect(response.headers.get('location')).toBe('/inloggen');
 	});
 
 	it('a non-HTML request to a page gets 401, not a redirect', async () => {
-		const { response } = await probe('GET', '/settings');
+		const { response } = await probe('GET', '/instellingen');
 		expect(response.status).toBe(401);
 		expect(response.headers.get('location')).toBeNull();
 	});

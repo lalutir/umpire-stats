@@ -6,6 +6,7 @@
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
 	import type { MergeItem, MergePreview } from '$lib/server/db/merge';
+	import { ANCHOR, publicName, toPublic } from '$lib/urls';
 
 	// The teams and venues pages: the names, and merging a duplicate in two steps (choose, confirm).
 	let {
@@ -37,7 +38,9 @@
 			label: `${item.name} (${item.matches})`
 		}))
 	);
-	const action = $derived(`?/merge&source=${data.chosen.source}&target=${data.chosen.target}`);
+	const action = $derived(
+		toPublic(`?/merge&source=${data.chosen.source}&target=${data.chosen.target}`)
+	);
 </script>
 
 <svelte:head>
@@ -58,10 +61,11 @@
 	{#if data.items.length === 0}
 		<p>{own.none}</p>
 	{:else}
-		<form method="GET" action="#confirm-heading">
+		<form method="GET" action="#{ANCHOR.confirm}">
 			<h2>{text.heading}</h2>
 			<SelectField
 				id="source"
+				name={publicName('source')}
 				label={text.source}
 				{choices}
 				value={data.chosen.source}
@@ -70,6 +74,7 @@
 			/>
 			<SelectField
 				id="target"
+				name={publicName('target')}
 				label={text.target}
 				{choices}
 				value={data.chosen.target}
@@ -80,8 +85,8 @@
 		</form>
 
 		{#if data.preview}
-			<section aria-labelledby="confirm-heading">
-				<h2 id="confirm-heading">{text.previewHeading}</h2>
+			<section aria-labelledby={ANCHOR.confirm}>
+				<h2 id={ANCHOR.confirm}>{text.previewHeading}</h2>
 				<p>
 					<strong>
 						{fill(text.summary, {

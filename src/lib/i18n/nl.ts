@@ -30,7 +30,8 @@ export const nl = {
 			unauthorized: 'Niet ingelogd. Log in en probeer het opnieuw.',
 			forbidden: 'Dit verzoek is geweigerd.',
 			notFound: 'Niet gevonden.',
-			tooLarge: 'Het verzoek is te groot.'
+			tooLarge: 'Het verzoek is te groot.',
+			methodNotAllowed: 'Dit kan niet op dit adres.'
 		}
 	},
 	nav: {
@@ -1626,6 +1627,96 @@ export const nl = {
 			list: 'Alle namen',
 			matches: 'Wedstrijden: {count}',
 			aliases: 'Ook bekend als: {aliases}'
+		}
+	},
+	/** The owner's commands. Command names, flags, table names and CSV headers stay English. */
+	cli: {
+		failed: 'fout: {reason}',
+		unknownError: 'onbekende fout',
+		noDatabase: 'Geen database op {path}',
+		backupNotFound: 'Back-upbestand niet gevonden: {path}',
+		sameFile: 'Dat bestand is de database zelf',
+		hasWal: '{path} heeft een -wal-bestand en is dus geen volledige kopie.',
+		foreignKeys: 'De migratie liet {count} schendingen van verwijzingen achter: {sample}',
+		preMigrateFailed:
+			'De kopie van vóór de migratie ({path}) kan niet worden geschreven; de database is niet gewijzigd: {reason}',
+		createUser: {
+			usage:
+				'Gebruik: npm run user:create -- <e-mailadres>\n  (in de container: node build/scripts/create-user.js <e-mailadres>)',
+			tooShort: 'Het wachtwoord moet minstens {min} tekens zijn.',
+			tooLong: 'Het wachtwoord mag hoogstens {max} tekens zijn.',
+			common:
+				'Dat wachtwoord is te bekend of te eenvoudig. Gebruik een langere zin als wachtwoord.',
+			sameAsEmail: 'Het wachtwoord mag niet het e-mailadres zijn.',
+			duplicate: 'Er bestaat al een gebruiker met dat e-mailadres.',
+			invalidEmail: 'Dat lijkt niet op een e-mailadres.',
+			noTerminal:
+				'Het wachtwoord wordt alleen in een interactieve terminal gelezen. Gebruik in Docker `docker compose exec` (die maakt een terminal; gebruik geen -T), zie docs/DEPLOYMENT.md.',
+			password: 'Wachtwoord: ',
+			repeat: 'Herhaal het wachtwoord: ',
+			aborted: 'Afgebroken.',
+			mismatch: 'De twee wachtwoorden zijn niet gelijk.',
+			created:
+				'Gebruiker {email} is aangemaakt. Log in op de site; je stelt eerst een authenticator-app (TOTP) in.',
+			failed: 'De gebruiker kon niet worden aangemaakt: {reason}'
+		},
+		backup: {
+			usage:
+				'Gebruik:\n  backup                     schrijf nu de momentopname van vandaag\n  restore <back-upbestand>   vervang de database (stop eerst de app)',
+			written: 'Back-up geschreven: {path}',
+			restored: '{path} is teruggezet.',
+			kept: 'De vorige database is bewaard als {path}',
+			keepDays: 'BACKUP_KEEP_DAYS moet een geheel getal van minstens 1 zijn, niet "{value}"'
+		},
+		restore: {
+			integrity: 'De back-up is niet intact (integrity_check): {result}',
+			notThisApp: 'Geen database van deze app: deze tabellen ontbreken: {tables}',
+			newer: 'De back-up is gemaakt door een nieuwere versie van de app',
+			unreadable: 'De back-up kan niet worden gelezen: {reason}',
+			inUse: 'De database is in gebruik: stop eerst de app (docker compose stop app)'
+		},
+		verify: {
+			usage:
+				'Gebruik:\n  restore:verify <back-upbestand>   controleer een back-up tegen de live database (DATABASE_PATH)',
+			backup: 'back-up: {path}',
+			live: 'live:    {path}',
+			integrity: 'integriteitscontrole (integrity_check): {result}',
+			table: 'tabel',
+			backupColumn: 'back-up',
+			liveColumn: 'live',
+			status: 'status',
+			ok: 'ok',
+			newer: 'ok, {count} nieuwer in live',
+			missingInBackup: 'ONTBREEKT IN BACK-UP',
+			missingInLive: 'ONTBREEKT IN LIVE',
+			moreRows: 'MEER RIJEN DAN LIVE',
+			passed: 'resultaat: ok',
+			failed: 'resultaat: MISLUKT'
+		},
+		pdfCheck: {
+			usage: 'Gebruik: npm run pdf:check -- <map> [--names] [--csv <bestand>]',
+			source: 'bron',
+			template: 'versie',
+			items: 'onderdelen',
+			grade: 'cijfer',
+			date: 'datum',
+			discipline: 'veld/zaal',
+			status: 'status',
+			ok: 'ok',
+			okWarnings: 'ok, waarschuwingen: {count}',
+			failed: 'MISLUKT: {reason}',
+			files: 'Bestanden: {count}',
+			read: 'Gelezen: {count}',
+			failedSummary: 'Mislukt: {list}',
+			kinds: 'Soort formulier: {list}',
+			templates: 'Formulierversie: {list}',
+			matches: 'Wedstrijden: {count}',
+			perSeason: 'Wedstrijden per seizoen: {list}',
+			perDiscipline: 'Veld of zaal: {list}',
+			warnings: 'Waarschuwingen: {list}',
+			none: 'geen',
+			unknown: 'onbekend',
+			wrote: '{path} geschreven'
 		}
 	}
 } as const;

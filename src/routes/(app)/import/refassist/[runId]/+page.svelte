@@ -5,6 +5,7 @@
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
 	import { MAX_NAME, MAX_SHORT } from '$lib/match-form';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -208,7 +209,7 @@
 							<!-- A preview's new matches are rolled back, so there is nothing to open yet. -->
 							{#if !previewing && row.matchId && row.status !== 'undone' && row.reason !== 'deleted'}
 								<p>
-									<a href={resolve(`/matches/${row.matchId}`)}>
+									<a href={resolve(toPublic(`/matches/${row.matchId}`) as '/')}>
 										{text.rows.open}
 										<span class="visually-hidden">({cardTitle(row)})</span>
 									</a>
@@ -223,7 +224,7 @@
 {/snippet}
 
 <main>
-	<p><a href={resolve('/import/refassist')}>{text.run.back}</a></p>
+	<p><a href={resolve(toPublic('/import/refassist') as '/')}>{text.run.back}</a></p>
 	<h1>{fill(nl.import.run.heading, { when: whenText })}</h1>
 	{#if data.run.filename}<p class="name">{data.run.filename}</p>{/if}
 	<p class="status" role="status">
@@ -259,7 +260,7 @@
 	{/if}
 
 	{#if previewing}
-		<form method="POST" action="?/confirm">
+		<form method="POST" action={toPublic('?/confirm')}>
 			{@render totalsBlock()}
 			<p>{text.run.changeHint}</p>
 
@@ -408,12 +409,12 @@
 
 			<div class="actions">
 				<button class="button block" type="submit">{nl.import.run.confirm}</button>
-				<button class="button secondary block" type="submit" formaction="?/refresh">
+				<button class="button secondary block" type="submit" formaction={toPublic('?/refresh')}>
 					{nl.import.run.refresh}
 				</button>
 			</div>
 		</form>
-		<form method="POST" action="?/discard">
+		<form method="POST" action={toPublic('?/discard')}>
 			<button class="button secondary block" type="submit">{nl.import.run.discard}</button>
 		</form>
 	{:else}
@@ -436,7 +437,7 @@
 			<section aria-labelledby="undo-heading">
 				<h2 id="undo-heading">{nl.import.run.undo}</h2>
 				<p>{text.run.undoIntro}</p>
-				<form method="POST" action="?/undo">
+				<form method="POST" action={toPublic('?/undo')}>
 					<button class="button secondary block" type="submit">{nl.import.run.undo}</button>
 				</form>
 			</section>

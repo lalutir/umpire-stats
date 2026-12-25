@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { nl } from '$lib/i18n/nl';
 	import { statsSearch, type StatsFilter } from '$lib/stats-query';
+	import { toPublic } from '$lib/urls';
 
 	// The pages of the statistics section. Each link keeps the filters.
 	let { filter, current }: { filter: StatsFilter; current: string } = $props();
@@ -24,7 +25,7 @@
 			<li>
 				<a
 					href={resolve(
-						view === 'overview' ? `/stats?${query}` : (`/stats/${view}?${query}` as '/stats')
+						toPublic(view === 'overview' ? `/stats?${query}` : `/stats/${view}?${query}`) as '/'
 					)}
 					aria-current={view === current ? 'page' : undefined}
 				>

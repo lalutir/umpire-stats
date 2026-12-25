@@ -66,7 +66,7 @@ jobs:
           curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/healthz
           CHROME_PATH="$(node -e "console.log(require('@playwright/test').chromium.executablePath())")"
           export CHROME_PATH
-          npx --yes lighthouse@13.9.1 http://127.0.0.1:3000/login \
+          npx --yes lighthouse@13.9.1 http://127.0.0.1:3000/inloggen \
             --only-categories=accessibility --chrome-flags="--headless=new --no-sandbox" \
             --output=json --output-path="$RUNNER_TEMP/lighthouse.json"
           node -e "const score = require(process.env.RUNNER_TEMP + '/lighthouse.json').categories.accessibility.score; console.log('accessibility', score); process.exit(score >= 0.95 ? 0 : 1)"

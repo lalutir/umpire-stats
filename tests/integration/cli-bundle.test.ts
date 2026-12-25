@@ -63,7 +63,7 @@ describe('the bundled CLI (what the production image runs)', () => {
 	it('loads (bare imports resolve) and refuses without a terminal, with a non-zero exit', () => {
 		const result = run([bundle, 'owner@example.test']);
 		expect(result.status).toBe(1);
-		expect(result.stderr).toMatch(/interactive terminal/);
+		expect(result.stderr).toMatch(/interactieve terminal/);
 		expect(result.stdout).toBe('');
 		// refused before touching the database: no file was created
 		expect(existsSync(join(workDir, 'app.db'))).toBe(false);
@@ -73,14 +73,14 @@ describe('the bundled CLI (what the production image runs)', () => {
 		expect(run([bundle]).status).toBe(2);
 		const withPassword = run([bundle, 'owner@example.test', '--password=Wolkenkrabber-fiets-42']);
 		expect(withPassword.status).toBe(2);
-		expect(withPassword.stderr).toMatch(/Usage/);
+		expect(withPassword.stderr).toMatch(/Gebruik/);
 		expect(withPassword.stderr).not.toContain('Wolkenkrabber');
 	});
 
 	it('rejects a malformed email', () => {
 		const result = run([bundle, 'not-an-email']);
 		expect(result.status).toBe(1);
-		expect(result.stderr).toMatch(/email/);
+		expect(result.stderr).toMatch(/e-mailadres/);
 	});
 });
 
@@ -121,7 +121,7 @@ describe('the restore check command', () => {
 		for (const args of [[verifyBundle], [tsxCli, 'scripts/restore-verify.ts']]) {
 			const result = run(args);
 			expect(result.status, result.stderr).toBe(2);
-			expect(result.stderr).toContain('restore:verify <backup-file>');
+			expect(result.stderr).toContain('restore:verify <back-upbestand>');
 		}
 	}, 60_000);
 
@@ -133,8 +133,8 @@ describe('the restore check command', () => {
 
 		const result = run([verifyBundle, join(workDir, 'verify.db')]);
 		expect(result.status, result.stderr).toBe(0);
-		expect(result.stdout).toContain('integrity_check: ok');
-		expect(result.stdout).toContain('result: ok');
+		expect(result.stdout).toContain('(integrity_check): ok');
+		expect(result.stdout).toContain('resultaat: ok');
 	}, 60_000);
 
 	it('is the command DEPLOYMENT.md gives', () => {
@@ -147,7 +147,7 @@ describe('the development entry point of the backup command (tsx)', () => {
 	it('loads by relative imports and explains wrong usage', () => {
 		const result = run([tsxCli, 'scripts/backup.ts']);
 		expect(result.status, result.stderr).toBe(2);
-		expect(result.stderr).toContain('Usage');
+		expect(result.stderr).toContain('Gebruik');
 	}, 60_000);
 });
 
@@ -155,7 +155,7 @@ describe('the development entry point (tsx)', () => {
 	it('loads the TypeScript source by relative imports and refuses without a terminal', () => {
 		const result = run([tsxCli, 'scripts/create-user.ts', 'owner@example.test']);
 		expect(result.status).toBe(1);
-		expect(result.stderr).toMatch(/interactive terminal/);
+		expect(result.stderr).toMatch(/interactieve terminal/);
 	}, 60_000);
 });
 
@@ -186,4 +186,31 @@ describe('package.json, the build and the documented command agree', () => {
 		expect(dockerfile).toMatch(/RUN npm run build/);
 		expect(readFileSync(join(root, '.dockerignore'), 'utf8')).not.toMatch(/^scripts\/?$/m);
 	});
+});
+
+describe('the PDF check command (tsx)', () => {
+	const check = (args: string[]) => run([tsxCli, 'scripts/check-pdfs.ts', ...args]);
+
+	it('explains wrong usage in Dutch and exits with 2', () => {
+		for (const args of [[], [workDir, '--csv']]) {
+			const result = check(args);
+			expect(result.status, result.stderr).toBe(2);
+			expect(result.stderr).toContain('Gebruik: npm run pdf:check -- <map>');
+		}
+	}, 60_000);
+
+	it('prints a Dutch summary for a folder without PDFs', () => {
+		const folder = join(workDir, 'no-pdfs');
+		mkdirSync(folder, { recursive: true });
+		const result = check([folder]);
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.stdout).toContain('Bestanden: 0');
+		expect(result.stdout).not.toMatch(/[{}]|"files"/);
+	}, 60_000);
+
+	it('says in Dutch that it failed for a folder that does not exist, and exits with 1', () => {
+		const result = check([join(workDir, 'absent')]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/^fout: /);
+	}, 60_000);
 });

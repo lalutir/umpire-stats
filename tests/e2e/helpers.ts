@@ -47,6 +47,16 @@ export const test = base.extend({
 		await use({
 			'x-forwarded-for': `10.${testInfo.workerIndex % 250}.${counter >> 8}.${counter & 255}`
 		});
+	},
+	// The app links to its Dutch addresses only: a 308 means a link, form or redirect still uses an
+	// English one (ADR 0013).
+	page: async ({ page }, use) => {
+		const redirected: string[] = [];
+		page.on('response', (response) => {
+			if (response.status() === 308) redirected.push(response.url());
+		});
+		await use(page);
+		expect(redirected).toEqual([]);
 	}
 });
 export { expect };
@@ -57,7 +67,7 @@ export async function submitPassword(
 	owner: Pick<SeededUser, 'email' | 'password'>,
 	options: { stayOnPage?: boolean } = {}
 ) {
-	if (!options.stayOnPage) await page.goto('/login');
+	if (!options.stayOnPage) await page.goto('/inloggen');
 	await page.getByLabel('E-mailadres').fill(owner.email);
 	await page.getByLabel('Wachtwoord').fill(owner.password);
 	await page.getByRole('button', { name: 'Inloggen' }).click();

@@ -9,13 +9,14 @@ import { MAX_REFASSIST_BYTES, MAX_REFASSIST_MB } from '$lib/server/import/limits
 import { createRefassistRun, listRefassistRuns } from '$lib/server/import/refassist/lifecycle';
 import { refassistUploadMessage } from '$lib/server/import/refassist/messages';
 import { RefassistUploadError } from '$lib/server/import/refassist/parse';
+import { ACTION, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 /** What a multipart body adds around one file (boundary lines and the field header). */
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	return {
 		runs: listRefassistRuns(db).map((run) => ({
@@ -33,7 +34,7 @@ export const load: PageServerLoad = ({ locals }) => {
 export const actions: Actions = {
 	// Reads the saved page, keeps the fields of each card, and sends the owner to the preview. The
 	// page itself is not stored and nothing is written to matches until the preview is confirmed.
-	upload: async (event) => {
+	[ACTION.upload]: async (event) => {
 		if (!isOwner(event.locals)) {
 			return fail(403, { message: nl.importRefassist.upload.unauthorised });
 		}
@@ -65,6 +66,6 @@ export const actions: Actions = {
 			}
 			throw cause;
 		}
-		redirect(303, `/import/refassist/${runId}`);
+		redirect(303, toPublic(`/import/refassist/${runId}`));
 	}
 };

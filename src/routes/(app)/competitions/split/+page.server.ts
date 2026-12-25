@@ -6,11 +6,12 @@ import { readForm } from '$lib/server/auth/schemas';
 import { applyCupSplit, listCupSplitGroups, type CupSplitMove } from '$lib/server/db/cup-split';
 import { ManageError } from '$lib/server/db/seasons';
 import { isOwner, runContext } from '$lib/server/import/http';
+import { ACTION, internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
-	const done = url.searchParams.get('done');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
+	const done = internalQuery(url.searchParams).get('done');
 	return {
 		groups: listCupSplitGroups(getAuthContext().db),
 		done: done && /^\d{1,6}$/.test(done) ? Number(done) : null
@@ -18,7 +19,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	apply: async (event) => {
+	[ACTION.apply]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { error: 'unauthorised' as const });
 		const form = await readForm(event.request);
 		const text = (name: string) => cleanName(String(form.get(name) ?? ''));
@@ -44,6 +45,6 @@ export const actions: Actions = {
 			if (cause instanceof ManageError) return fail(409, { error: 'countChanged' as const });
 			throw cause;
 		}
-		redirect(303, `/competitions/split?done=${changed}`);
+		redirect(303, toPublic(`/competitions/split?done=${changed}`));
 	}
 };

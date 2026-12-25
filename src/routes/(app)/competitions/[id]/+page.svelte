@@ -6,6 +6,7 @@
 	import { problemsOf } from '$lib/competition-form';
 	import { fill } from '$lib/i18n/format';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
 
@@ -30,7 +31,7 @@
 <main>
 	<h1>{item.name}</h1>
 	<ManageNav />
-	<p><a class="back" href={resolve('/competitions')}>{text.back}</a></p>
+	<p><a class="back" href={resolve(toPublic('/competitions') as '/')}>{text.back}</a></p>
 
 	{#if form}
 		{#key form}<ErrorSummary {problems} />{/key}
@@ -44,7 +45,7 @@
 	</p>
 	<p class="hint about">{tournament ? text.tournamentHint : text.renameHint}</p>
 
-	<form method="POST" action="?/save">
+	<form method="POST" action={toPublic('?/save')}>
 		{#key data.competition}
 			<CompetitionFields
 				values={form?.form === 'save' ? form.values : stored}
@@ -57,7 +58,11 @@
 		<button class="button block" type="submit">{nl.manage.save}</button>
 	</form>
 
-	<form class="archive" method="POST" action={item.archived ? '?/unarchive' : '?/archive'}>
+	<form
+		class="archive"
+		method="POST"
+		action={toPublic(item.archived ? '?/unarchive' : '?/archive')}
+	>
 		<p class="hint">{text.archiveHint}</p>
 		<button class="button secondary block" type="submit">
 			{item.archived ? text.unarchive : text.archive}

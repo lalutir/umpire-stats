@@ -13,10 +13,11 @@ import {
 	MAX_TOTAL_BYTES
 } from '$lib/server/import/limits';
 import { createUploadRun, listRuns } from '$lib/server/import/runs';
+import { ACTION, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	return {
 		runs: listRuns(db).map((run) => ({
@@ -35,7 +36,7 @@ export const load: PageServerLoad = ({ locals }) => {
 export const actions: Actions = {
 	// Reads every file, keeps the raw rows, and sends the owner to the preview. Nothing is
 	// written to matches or grades here: that happens when the preview is confirmed.
-	upload: async (event) => {
+	[ACTION.upload]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.import.upload.unauthorised });
 		const form = await readForm(event.request);
 		// A browser sends an empty part when no file was chosen.
@@ -59,6 +60,6 @@ export const actions: Actions = {
 			chosen.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }))
 		);
 		const { runId } = await createUploadRun(runContext(event, event.locals.user.id), files);
-		redirect(303, `/import/${runId}`);
+		redirect(303, toPublic(`/import/${runId}`));
 	}
 };

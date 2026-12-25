@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
+import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import { nl } from '../../src/lib/i18n/nl';
 
 // CLAUDE.md: the UI is Dutch and every string lives in src/lib/i18n/nl.ts, so English can be added
 // later. These checks read the sources: no visible text and no accessible name is written into a
-// page or component, and no route puts a literal message into a form response.
+// page or component (the markup is parsed with the Svelte compiler), and no route puts a literal message into a form response.
 
 const root = resolve(import.meta.dirname, '../..');
 
@@ -18,25 +19,100 @@ function sourceFiles(extension: RegExp, under: string): { path: string; text: st
 		}));
 }
 
-/** Removes every balanced {...} (expressions and block tags such as {#if x}, {:else}, {/if}). */
-function withoutBraces(text: string): string {
-	let depth = 0;
-	let out = '';
-	for (const char of text) {
-		if (char === '{') depth += 1;
-		else if (char === '}') depth = Math.max(0, depth - 1);
-		else if (depth === 0) out += char;
+/** Attributes and props whose value is shown or read out. */
+const SHOWN = new Set([
+	'aria-label',
+	'aria-description',
+	'aria-placeholder',
+	'aria-valuetext',
+	'title',
+	'alt',
+	'placeholder',
+	'label',
+	'caption',
+	'heading',
+	'hint',
+	'empty'
+]);
+
+type Node = { type: string; [key: string]: unknown };
+
+const isNode = (value: unknown): value is Node =>
+	typeof value === 'object' && value !== null && typeof (value as Node).type === 'string';
+
+const hasLetters = (value: unknown) => typeof value === 'string' && /\p{L}/u.test(value);
+
+/**
+ * The literal strings an expression can put on screen. Comparisons and the arguments of calls are
+ * not followed: those strings are codes and keys, not text.
+ */
+function literals(node: unknown): string[] {
+	if (!isNode(node)) return [];
+	switch (node.type) {
+		case 'Literal':
+			return hasLetters(node.value) ? [node.value as string] : [];
+		case 'TemplateLiteral':
+			return [
+				...(node.quasis as { value: { cooked: string } }[])
+					.map((quasi) => quasi.value.cooked)
+					.filter(hasLetters),
+				...(node.expressions as Node[]).flatMap(literals)
+			];
+		case 'ConditionalExpression':
+			return [...literals(node.consequent), ...literals(node.alternate)];
+		case 'LogicalExpression':
+			return [...literals(node.left), ...literals(node.right)];
+		case 'BinaryExpression':
+			return node.operator === '+' ? [...literals(node.left), ...literals(node.right)] : [];
+		case 'TSAsExpression':
+		case 'TSNonNullExpression':
+		case 'TSSatisfiesExpression':
+			return literals(node.expression);
+		default:
+			return [];
 	}
-	return out;
 }
 
-function markupOf(text: string): string {
-	return withoutBraces(
-		text
-			.replace(/<script[\s\S]*?<\/script>/g, '')
-			.replace(/<style[\s\S]*?<\/style>/g, '')
-			.replace(/<!--[\s\S]*?-->/g, '')
-	);
+/** Every piece of text written into the markup of a component instead of taken from nl.ts. */
+function literalText(source: string): string[] {
+	const offenders: string[] = [];
+	const visit = (node: unknown, inContent: boolean): void => {
+		if (Array.isArray(node)) {
+			for (const child of node) visit(child, inContent);
+			return;
+		}
+		if (!isNode(node)) return;
+		if (node.type === 'Text') {
+			if (inContent && hasLetters(node.data)) offenders.push(String(node.data).trim());
+			return;
+		}
+		if (node.type === 'ExpressionTag') {
+			if (inContent) offenders.push(...literals(node.expression));
+			return;
+		}
+		if (node.type === 'Attribute') {
+			const name = String(node.name);
+			if (!SHOWN.has(name) || node.value === true) return;
+			for (const part of [node.value].flat()) {
+				if (!isNode(part)) continue;
+				const found =
+					part.type === 'Text'
+						? hasLetters(part.data)
+							? [String(part.data)]
+							: []
+						: literals(part.expression);
+				offenders.push(...found.map((text) => `${name}="${text}"`));
+			}
+			return;
+		}
+		for (const [key, child] of Object.entries(node)) {
+			if (key === 'fragment' || key === 'body' || key === 'fallback') visit(child, true);
+			else if (key === 'attributes') visit(child, false);
+			else if (typeof child === 'object') visit(child, inContent);
+		}
+	};
+	visit(parse(source, { modern: true }).fragment, true);
+	return offenders;
 }
 
 const components = sourceFiles(/\.svelte$/, 'src');
@@ -55,27 +131,44 @@ describe('visible text comes from nl.ts', () => {
 		}
 	});
 
-	it('has no letters in the text between tags of any page or component', () => {
-		const offenders: string[] = [];
-		for (const file of components) {
-			// Everything between a '>' and the next '<' is a text node once expressions are gone.
-			for (const node of markupOf(file.text).split(/<[^>]*>/)) {
-				if (/\p{L}/u.test(node)) offenders.push(`${file.path}: ${node.trim().slice(0, 60)}`);
-			}
-		}
+	it('has no literal text, accessible name or label in any page or component', () => {
+		const offenders = components.flatMap((file) =>
+			literalText(file.text).map((text) => `${file.path}: ${text.slice(0, 60)}`)
+		);
 		expect(offenders).toEqual([]);
 	});
 
-	it('has no literal accessible name, title, placeholder or alt text on any element', () => {
-		const offenders: string[] = [];
-		const attribute =
-			/\s(aria-label|aria-description|aria-placeholder|title|placeholder|alt)\s*=\s*"([^"]*)"/g;
-		for (const file of components) {
-			for (const match of markupOf(file.text).matchAll(attribute)) {
-				if (/\p{L}/u.test(match[2])) offenders.push(`${file.path}: ${match[1]}="${match[2]}"`);
-			}
-		}
-		expect(offenders).toEqual([]);
+	it.each([
+		['<p>Hello</p>'],
+		['{#if a}<p>x</p>{/if}'],
+		['<p>{"Hello"}</p>'],
+		['<p>{open ? "Open" : text.closed}</p>'],
+		['<p>{name ?? "Unknown"}</p>'],
+		['<p>{`${count} matches`}</p>'],
+		['<button aria-label="Close"></button>'],
+		['<img alt={big ? "Large" : ""} />'],
+		['<input placeholder="Search {x}" />'],
+		['<Field label="Name" />'],
+		['<Field hint="As on the form" />'],
+		['<Select empty={"Choose one"} />'],
+		['<Table caption={"Matches"} />'],
+		['<Section heading="Cards"><span></span></Section>'],
+		['{#each rows as row}{:else}<p>None</p>{/each}'],
+		['{#snippet cell()}<td>Total</td>{/snippet}']
+	])('finds the literal in %s', (source) => {
+		expect(literalText(source)).not.toEqual([]);
+	});
+
+	it.each([
+		['<p class="note" id="total">{nl.app.name}: {count} / {total}</p>'],
+		['<p>{status === "played" ? text.played : text.other}</p>'],
+		['<p>{fill(text.count, { count, kind: "cards" })}</p>'],
+		['<input type="text" name="opponent" value="abc" aria-label={text.search} />'],
+		['<Field label={text.name} name="name" />'],
+		['<span aria-hidden="true">&times; &middot; {a} – {b}</span>'],
+		['<!-- a comment --><style>p { color: red; }</style>']
+	])('accepts %s', (source) => {
+		expect(literalText(source)).toEqual([]);
 	});
 });
 

@@ -6,6 +6,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs
 import { dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { fill } from '../../i18n/format';
+import { nl } from '../../i18n/nl';
 import { amsterdamDate } from '../../time';
 
 /** The folder for snapshots and safety copies, next to the database file (/data/backups). */
@@ -86,9 +88,8 @@ export function copyBeforeMigrating(
 		return destination;
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : String(error);
-		throw new Error(
-			`Cannot write the pre-migration copy ${base}.db; the database was not changed: ${reason}`,
-			{ cause: error }
-		);
+		throw new Error(fill(nl.cli.preMigrateFailed, { path: `${base}.db`, reason }), {
+			cause: error
+		});
 	}
 }

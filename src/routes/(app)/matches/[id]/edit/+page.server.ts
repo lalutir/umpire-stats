@@ -7,16 +7,17 @@ import { getMatch } from '$lib/server/db/match-queries';
 import { isOwner } from '$lib/server/import/http';
 import { loadForEdit, suggestions, tournamentGrades } from '$lib/server/matches/form-data';
 import { MatchFormError, saveEdit } from '$lib/server/matches/save';
+import { internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	const stored = isUuidV7(params.id) ? loadForEdit(db, params.id) : null;
 	if (!stored) error(404);
 	return {
 		...stored,
-		already: url.searchParams.get('already') === '1',
+		already: internalQuery(url.searchParams).get('already') === '1',
 		suggestions: suggestions(db),
 		tournamentGrades: tournamentGrades(db)
 	};
@@ -47,9 +48,11 @@ export const actions: Actions = {
 		}
 		redirect(
 			303,
-			parsed.data.then === 'new'
-				? `/matches/new?saved=${current.id}`
-				: `/matches?saved=${current.id}`
+			toPublic(
+				parsed.data.then === 'new'
+					? `/matches/new?saved=${current.id}`
+					: `/matches?saved=${current.id}`
+			)
 		);
 	}
 };

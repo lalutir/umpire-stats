@@ -9,13 +9,14 @@ import { uploadErrorMessage } from '$lib/server/import/excel/messages';
 import { isOwner, runContext } from '$lib/server/import/http';
 import { MAX_XLSX_BYTES, MAX_XLSX_MB } from '$lib/server/import/limits';
 import { ExcelUploadError } from '$lib/server/import/xlsx/errors';
+import { ACTION, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
 
 /** What a multipart body adds around one file (boundary lines and the field header). */
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
 export const load: PageServerLoad = ({ locals }) => {
-	if (!isOwner(locals)) redirect(303, '/login');
+	if (!isOwner(locals)) redirect(303, toPublic('/login'));
 	const { db } = getAuthContext();
 	return {
 		runs: listExcelRuns(db).map((run) => ({
@@ -33,7 +34,7 @@ export const load: PageServerLoad = ({ locals }) => {
 export const actions: Actions = {
 	// Reads the workbook, keeps every sheet row raw, and sends the owner to the preview. Nothing is
 	// written to matches or grades here: that happens when the preview is confirmed.
-	upload: async (event) => {
+	[ACTION.upload]: async (event) => {
 		if (!isOwner(event.locals)) return fail(403, { message: nl.importExcel.upload.unauthorised });
 		const tooLarge = fail(400, {
 			message: fill(nl.importExcel.upload.tooLarge, { mb: MAX_XLSX_MB })
@@ -63,6 +64,6 @@ export const actions: Actions = {
 			}
 			throw cause;
 		}
-		redirect(303, `/import/excel/${runId}`);
+		redirect(303, toPublic(`/import/excel/${runId}`));
 	}
 };

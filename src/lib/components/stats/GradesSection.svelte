@@ -10,6 +10,7 @@
 	import type { Drill, StatsFilter } from '$lib/stats-query';
 	import { countCell, groupName, meanCell, meanText, textCell } from './cells';
 	import Coverage from './Coverage.svelte';
+	import { ANCHOR, toPublic } from '$lib/urls';
 
 	let { stats, filter }: { stats: ReturnType<typeof gradeStats>; filter: StatsFilter } = $props();
 
@@ -45,7 +46,7 @@
 		key === 'outdoor' || key === 'indoor' ? nl.matches.disciplines[key] : nl.stats.unknown;
 </script>
 
-<section id="grades" aria-labelledby="grades-heading">
+<section id={ANCHOR.grades} aria-labelledby="grades-heading">
 	<h2 id="grades-heading">{text.heading}</h2>
 	<Coverage coverage={stats.coverage} {filter} has="grade" />
 	{#if stats.overall.n === 0}
@@ -53,7 +54,7 @@
 	{:else}
 		<p>
 			{text.overall}
-			<a href={resolve(`/matches?${links.overall}`)}>{meanText(stats.overall)}</a>
+			<a href={resolve(toPublic(`/matches?${links.overall}`) as '/')}>{meanText(stats.overall)}</a>
 		</p>
 		<BarChart
 			max={10}

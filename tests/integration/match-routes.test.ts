@@ -1,6 +1,7 @@
 // The match pages called the way SvelteKit calls them: the second owner check, refusals with the
 // typed values, redirects and 404s. All names are fictional.
 
+import { ACTION } from '../../src/lib/urls';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -81,7 +82,7 @@ const matches = () => (t.sqlite.prepare('SELECT count(*) n FROM match').get() as
 describe('the match routes', () => {
 	it('refuse anyone who is not the owner', async () => {
 		for (const load of [newLoad, editLoad, listLoad]) {
-			expect(await call(load, { locals: ANONYMOUS })).toEqual({ redirect: '/login' });
+			expect(await call(load, { locals: ANONYMOUS })).toEqual({ redirect: '/inloggen' });
 		}
 		for (const actions of [newActions, editActions]) {
 			const result = await call(actions.default, { form: form(), locals: ANONYMOUS });
@@ -105,14 +106,14 @@ describe('the match routes', () => {
 	it('redirect after save, save and add another, and a repeated post', async () => {
 		const first = form();
 		expect(await call(newActions.default, { form: first })).toEqual({
-			redirect: `/matches?saved=${first.id}`
+			redirect: `/wedstrijden?opgeslagen=${first.id}`
 		});
 		expect(await call(newActions.default, { form: first })).toEqual({
-			redirect: `/matches/${first.id}/edit?already=1`
+			redirect: `/wedstrijden/${first.id}/bewerken?bestaat=1`
 		});
 		const second = form({ then: 'new' });
 		expect(await call(newActions.default, { form: second })).toEqual({
-			redirect: `/matches/new?saved=${second.id}`
+			redirect: `/wedstrijden/nieuw?opgeslagen=${second.id}`
 		});
 		expect(matches()).toBe(2);
 	});
@@ -161,11 +162,11 @@ describe('the match detail page', () => {
 		return values.id;
 	};
 	const post = (action: 'delete' | 'undelete' | 'restore', id: string, values = {}) =>
-		call(detailActions[action], { id, form: values });
+		call(detailActions[ACTION[action]], { id, form: values });
 
 	it('refuses anyone who is not the owner, and writes nothing', async () => {
 		const id = await create();
-		expect(await call(detailLoad, { id, locals: ANONYMOUS })).toEqual({ redirect: '/login' });
+		expect(await call(detailLoad, { id, locals: ANONYMOUS })).toEqual({ redirect: '/inloggen' });
 		for (const action of Object.values(detailActions)) {
 			const result = await call(action, { id, form: {}, locals: ANONYMOUS });
 			expect(result).toMatchObject({ status: 403 });
@@ -175,7 +176,7 @@ describe('the match detail page', () => {
 
 	it('deletes and puts back with revisions, and shows a deleted match', async () => {
 		const id = await create({ homeTeam: 'HC Route H1' });
-		expect(await post('delete', id)).toEqual({ redirect: `/matches/${id}?done=deleted` });
+		expect(await post('delete', id)).toEqual({ redirect: `/wedstrijden/${id}?klaar=verwijderd` });
 		expect(await call(detailLoad, { id })).toMatchObject({
 			deleted: true,
 			title: 'HC Route H1 – ?',
@@ -186,7 +187,7 @@ describe('the match detail page', () => {
 			status: 409,
 			data: { problem: 'deleted' }
 		});
-		expect(await post('undelete', id)).toEqual({ redirect: `/matches/${id}?done=undeleted` });
+		expect(await post('undelete', id)).toEqual({ redirect: `/wedstrijden/${id}?klaar=teruggezet` });
 		expect(revisions()).toEqual(['create', 'delete', 'restore']);
 		expect(matches()).toBe(1);
 	});
@@ -208,11 +209,11 @@ describe('the match detail page', () => {
 			});
 		}
 		expect(await post('restore', id, { revision: '1', latest: '2' })).toEqual({
-			redirect: `/matches/${id}?done=restored`
+			redirect: `/wedstrijden/${id}?klaar=hersteld`
 		});
 		expect(t.sqlite.prepare('SELECT notes FROM match').get()).toEqual({ notes: 'Eerste' });
 		expect(await post('restore', id, { revision: '3', latest: '3' })).toEqual({
-			redirect: `/matches/${id}?done=unchanged`
+			redirect: `/wedstrijden/${id}?klaar=ongewijzigd`
 		});
 		expect(revisions()).toEqual(['create', 'edit', 'restore']);
 	});

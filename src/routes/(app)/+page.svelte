@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { nl } from '$lib/i18n/nl';
+	import { toPublic } from '$lib/urls';
 </script>
 
 <svelte:head>
@@ -11,7 +12,9 @@
 	<h1>{nl.home.heading}</h1>
 	<p>{nl.home.status}</p>
 	<p>{nl.home.intro}</p>
-	<p><a class="button block" href={resolve('/matches/new')}>{nl.matches.newLink}</a></p>
+	<p>
+		<a class="button block" href={resolve(toPublic('/matches/new') as '/')}>{nl.matches.newLink}</a>
+	</p>
 	<p class="note"><small>{nl.app.tagline}</small></p>
 </main>
 

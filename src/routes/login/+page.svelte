@@ -1,8 +1,15 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ErrorSummary from '$lib/components/ErrorSummary.svelte';
 	import { nl } from '$lib/i18n/nl';
+	import { clearPageCaches } from '$lib/offline/client';
+	import { toPublic } from '$lib/urls';
 
 	let { data, form } = $props();
+
+	// The worker clears the stored pages when the server answers here; a worker from before the
+	// Dutch addresses does not know this one.
+	onMount(() => void clearPageCaches().catch(() => {}));
 
 	// After a failed submit the action's answer decides which step to show again.
 	const step = $derived(form?.step ?? data.step);
@@ -36,7 +43,7 @@
 	{/if}
 
 	{#if step === 'second_factor'}
-		<form method="POST" action="?/code">
+		<form method="POST" action={toPublic('?/code')}>
 			<input type="hidden" name="redirectTo" value={redirectTo} />
 			<div class="field">
 				<label for="login-code">{nl.login.secondFactor.code}</label>
@@ -56,11 +63,11 @@
 			</div>
 			<button class="button block" type="submit">{nl.login.secondFactor.submit}</button>
 		</form>
-		<form method="POST" action="/logout" class="again">
+		<form method="POST" action={toPublic('/logout')} class="again">
 			<button class="button secondary block" type="submit">{nl.login.secondFactor.restart}</button>
 		</form>
 	{:else}
-		<form method="POST" action="?/password">
+		<form method="POST" action={toPublic('?/password')}>
 			<input type="hidden" name="redirectTo" value={redirectTo} />
 			<div class="field">
 				<label for="login-email">{nl.login.email}</label>

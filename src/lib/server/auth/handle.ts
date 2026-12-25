@@ -1,16 +1,22 @@
 // The single default-deny request guard (SvelteKit `handle`). Order of decisions:
 //
+//   0. CSRF for forms: a POST, PUT, PATCH or DELETE with a form content type needs an Origin that
+//      is exactly this site's, on every path (403). This is SvelteKit's own rule, moved here so the
+//      refusal is Dutch (kit.csrf is off in svelte.config.js); like SvelteKit, not in `vite dev`.
+//      A declared body above BODY_SIZE_LIMIT is refused (413).
 //   1. open paths (healthz, manifest, icons, service worker, /_app) are resolved untouched: no
 //      cookie, database or client-address access.
 //   2. CSRF: a state-changing request whose Origin header is present and is not exactly this
 //      site's origin is refused (403). A request without Origin falls through to the session
 //      check, where it needs a session anyway.
+//   2b. an old English address is answered with a 308 to the Dutch one (path and query only, no
+//      cookie or database access, the body is not read).
 //   3. the session cookie is resolved into event.locals (level anonymous | pending | enrol | full).
 //   4. the login and logout routes are served to anyone, with no-store.
-//   5. everything else needs a full session. Not logged in: a 303 to /login for HTML navigations,
+//   5. everything else needs a full session. Not logged in: a 303 to the login page for HTML navigations,
 //      401 otherwise (also for /api). A session that still needs its second factor can reach
-//      /login and /logout only; one that still needs TOTP setup can reach /setup/totp, /login and
-//      /logout only.
+//      /inloggen and /uitloggen only; one that still needs TOTP setup can reach /instellen/totp, /inloggen and
+//      /uitloggen only.
 //   6. a full session: paths starting with "//" are 404 (SvelteKit advisory GHSA-pfhg-q3qv-9q6r);
 //      state-changing /api requests need the same Origin and an X-Requested-With: fetch header.
 //
@@ -25,13 +31,43 @@
 
 import type { Handle } from '@sveltejs/kit';
 import { nl } from '$lib/i18n/nl';
+import { legacyRedirect, toPublic } from '$lib/urls';
 import type { AuthContext } from './context';
 import { classify, isApiPath, loginLocation, wantsHtml } from './guard';
 import { resolveSession, SESSION_COOKIE_NAME, type SessionLevel } from './session';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-/** Paths a person who still has to set up TOTP may use (besides /login and /logout). */
-const ENROL_PATHS = new Set(['/setup/totp']);
+/** Paths a person who still has to set up TOTP may use (besides logging in and out). */
+const ENROL_PATHS = new Set([toPublic('/setup/totp')]);
+
+/** The content types a form can send, as SvelteKit lists them for its CSRF check. */
+const FORM_CONTENT_TYPES = new Set([
+	'application/x-www-form-urlencoded',
+	'multipart/form-data',
+	'text/plain',
+	'application/x-sveltekit-formdata'
+]);
+const FORM_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function isForm(request: Request): boolean {
+	const type = request.headers.get('content-type')?.split(';', 1)[0].trim() ?? '';
+	return FORM_METHODS.has(request.method) && FORM_CONTENT_TYPES.has(type.toLowerCase());
+}
+
+/** BODY_SIZE_LIMIT read as adapter-node reads it, with its default. */
+export function bodySizeLimit(value: string | undefined): number {
+	const text = value ?? '512K';
+	const multiplier =
+		{ K: 1024, M: 1024 ** 2, G: 1024 ** 3 }[text.slice(-1).toUpperCase() as 'K' | 'M' | 'G'] ?? 1;
+	return Number(multiplier === 1 ? text : text.slice(0, -1)) * multiplier;
+}
+
+export interface HandleOptions {
+	/** `vite dev`: no form origin check, as in SvelteKit. */
+	dev?: boolean;
+	/** Bytes; a declared body above it is refused. Not checked when absent (`vite dev`). */
+	bodyLimit?: number;
+}
 
 /** Far above any login form; the largest field there is a 256-character password. */
 export const MAX_ANONYMOUS_BODY = 16 * 1024;
@@ -46,6 +82,13 @@ export function refusal(status: number, body: string): Response {
 			'cache-control': 'no-store'
 		}
 	});
+}
+
+/** For a `+server.ts` that answers one method: the Dutch 405 for every other one. */
+export function methodNotAllowed(allow: string): Response {
+	const response = refusal(405, nl.error.responses.methodNotAllowed);
+	response.headers.set('allow', allow);
+	return response;
 }
 
 /** Sets a header, also on a response whose headers are immutable. */
@@ -72,7 +115,10 @@ function tooLarge(headers: Headers): boolean {
 	);
 }
 
-export function createHandle(getContext: () => AuthContext): Handle {
+export function createHandle(
+	getContext: () => AuthContext,
+	{ dev = false, bodyLimit }: HandleOptions = {}
+): Handle {
 	const guard: Handle = async ({ event, resolve }) => {
 		const { request, url } = event;
 		const { pathname } = url;
@@ -83,16 +129,32 @@ export function createHandle(getContext: () => AuthContext): Handle {
 		event.locals.user = null;
 		event.locals.session = null;
 
+		const origin = request.headers.get('origin');
+		if (!dev && isForm(request) && origin !== url.origin) {
+			return refusal(403, nl.error.responses.forbidden);
+		}
+		if (bodyLimit !== undefined && Number(request.headers.get('content-length')) > bodyLimit) {
+			return refusal(413, nl.error.responses.tooLarge);
+		}
+
 		const kind = classify(pathname, method);
 		if (kind === 'open') return resolve(event);
 
 		const safe = SAFE_METHODS.has(method);
-		const origin = request.headers.get('origin');
 		if (!safe && origin !== null && origin !== url.origin) {
 			return refusal(403, nl.error.responses.forbidden);
 		}
 		if (!safe && kind === 'session-optional' && tooLarge(request.headers)) {
 			return refusal(413, nl.error.responses.tooLarge);
+		}
+
+		// after the refusals above, so that a redirect never repeats a post they would stop
+		const moved = legacyRedirect(url);
+		if (moved !== null) {
+			return new Response(null, {
+				status: 308,
+				headers: { location: moved, 'cache-control': 'no-store' }
+			});
 		}
 
 		const token = event.cookies.get(SESSION_COOKIE_NAME);
@@ -129,6 +191,6 @@ function deny(request: Request, url: URL, level: SessionLevel): Response {
 		wantsHtml(request) &&
 		!isApiPath(url.pathname);
 	if (!navigation) return refusal(401, nl.error.responses.unauthorized);
-	const location = level === 'enrol' ? '/setup/totp' : loginLocation(url);
+	const location = level === 'enrol' ? toPublic('/setup/totp') : loginLocation(url);
 	return new Response(null, { status: 303, headers: { location, 'cache-control': 'no-store' } });
 }

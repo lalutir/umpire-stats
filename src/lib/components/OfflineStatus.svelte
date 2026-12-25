@@ -17,6 +17,7 @@
 	} from '$lib/offline/client';
 	import { discard, waiting, type OutboxRecord } from '$lib/offline/outbox';
 	import { nextAttempt, type SyncResult } from '$lib/offline/sync';
+	import { internalPathname, toPublic } from '$lib/urls';
 
 	let { userId }: { userId: string } = $props();
 
@@ -98,10 +99,10 @@
 	async function warm() {
 		if (!('serviceWorker' in navigator)) return;
 		await navigator.serviceWorker.ready;
-		const path = location.pathname;
-		const match = /^\/matches\/[0-9a-f-]{36}/.exec(path)?.[0];
-		const urls = ['/', '/matches', '/matches/new', path + location.search];
-		if (match) urls.push(`${match}/edit`);
+		const match = /^\/matches\/[0-9a-f-]{36}/.exec(internalPathname(location.pathname))?.[0];
+		const urls = ['/', '/matches', '/matches/new'].map(toPublic);
+		urls.push(location.pathname + location.search);
+		if (match) urls.push(toPublic(`${match}/edit`));
 		await warmPages(urls);
 	}
 
@@ -126,7 +127,9 @@
 		<section aria-label={text.heading}>
 			{#if loginNeeded}
 				<p>
-					<a class="button block" href={resolve(`/login?redirectTo=${here}`)}>{text.login}</a>
+					<a class="button block" href={resolve(toPublic(`/login?redirectTo=${here}`) as '/')}>
+						{text.login}
+					</a>
 				</p>
 			{/if}
 			<ul>
@@ -140,11 +143,17 @@
 						{/if}
 						<div class="actions">
 							{#if editable(record) && record.mode === 'new'}
-								<a class="button secondary" href={resolve(`/matches/new?outbox=${record.id}`)}>
+								<a
+									class="button secondary"
+									href={resolve(toPublic(`/matches/new?outbox=${record.id}`) as '/')}
+								>
 									{text.edit}
 								</a>
 							{:else if editable(record)}
-								<a class="button secondary" href={resolve(`/matches/${record.id}/edit`)}>
+								<a
+									class="button secondary"
+									href={resolve(toPublic(`/matches/${record.id}/edit`) as '/')}
+								>
 									{text.edit}
 								</a>
 							{/if}

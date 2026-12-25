@@ -1,6 +1,7 @@
 // The management pages called the way SvelteKit calls them: the second owner check, field errors
 // with the typed values, redirects and the upgrade of an existing database. Names are fictional.
 
+import { ACTION } from '../../src/lib/urls';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,7 +73,7 @@ const count = (table: string) => all(t, `SELECT id FROM ${table}`).length;
 describe('the management pages', () => {
 	it('refuse anyone who is not the owner, and write nothing', async () => {
 		for (const page of [seasonsPage, competitionsPage, competitionPage, teamsPage, venuesPage]) {
-			expect(await call(page.load, { locals: ANONYMOUS })).toEqual({ redirect: '/login' });
+			expect(await call(page.load, { locals: ANONYMOUS })).toEqual({ redirect: '/inloggen' });
 			for (const action of Object.values(page.actions)) {
 				const result = await call(action, { locals: ANONYMOUS, form: {}, id: uuidv7() });
 				expect(result).toMatchObject({
@@ -85,7 +86,7 @@ describe('the management pages', () => {
 	});
 
 	it('create a season and a competition, with Dutch errors next to the fields', async () => {
-		const refused = (await call(seasonsPage.actions.create, {
+		const refused = (await call(seasonsPage.actions[ACTION.create], {
 			form: { label: '2026', start: '', end: '' }
 		})) as { status: number; data: never };
 		expect(refused).toMatchObject({
@@ -101,13 +102,13 @@ describe('the management pages', () => {
 		expect(html).toContain('aria-describedby="label-hint label-error"');
 
 		expect(
-			await call(seasonsPage.actions.create, {
+			await call(seasonsPage.actions[ACTION.create], {
 				form: { label: '2026-2027', start: '', end: '' }
 			})
-		).toEqual({ redirect: '/seasons?done=saved' });
+		).toEqual({ redirect: '/seizoenen?klaar=opgeslagen' });
 		const season = all<{ id: string }>(t, 'SELECT id FROM season')[0].id;
 
-		const wrong = (await call(competitionsPage.actions.create, {
+		const wrong = (await call(competitionsPage.actions[ACTION.create], {
 			form: { name: '', season, scope: 'national' }
 		})) as { data: never };
 		const list = await call(competitionsPage.load, { path: '/competitions' });
@@ -119,12 +120,12 @@ describe('the management pages', () => {
 		).toContain('Vul dit veld in.');
 
 		expect(
-			await call(competitionsPage.actions.create, {
+			await call(competitionsPage.actions[ACTION.create], {
 				form: { name: 'Proefklasse', season, scope: 'national' }
 			})
-		).toEqual({ redirect: `/competitions?season=${season}&done=created` });
+		).toEqual({ redirect: `/competities?seizoen=${season}&klaar=aangemaakt` });
 		const id = all<{ id: string }>(t, 'SELECT id FROM competition')[0].id;
-		const invalid = (await call(competitionPage.actions.save, {
+		const invalid = (await call(competitionPage.actions[ACTION.save], {
 			id,
 			form: { name: '', season, scope: 'international', level: 'Top' }
 		})) as { status: number; data: never };
@@ -141,13 +142,13 @@ describe('the management pages', () => {
 		expect(page).toContain('aria-invalid="true"');
 
 		expect(
-			await call(competitionPage.actions.save, {
+			await call(competitionPage.actions[ACTION.save], {
 				id,
 				form: { name: 'Proefklasse', season, scope: 'district', level: 'Top' }
 			})
-		).toEqual({ redirect: `/competitions/${id}?done=saved` });
-		expect(await call(competitionPage.actions.archive, { id, form: {} })).toEqual({
-			redirect: `/competitions/${id}?done=archived`
+		).toEqual({ redirect: `/competities/${id}?klaar=opgeslagen` });
+		expect(await call(competitionPage.actions[ACTION.archive], { id, form: {} })).toEqual({
+			redirect: `/competities/${id}?klaar=gearchiveerd`
 		});
 		expect(await call(competitionPage.load, { id, path: `/competitions/${id}` })).toMatchObject({
 			competition: { scope: 'district', level: 'Top', archived: true }
@@ -171,10 +172,12 @@ describe('the management pages', () => {
 			problem: { code: 'choice' }
 		});
 		expect(
-			await call(teamsPage.actions.merge, { form: { source, target, count: '3' } })
+			await call(teamsPage.actions[ACTION.merge], { form: { source, target, count: '3' } })
 		).toMatchObject({ status: 400, data: { errors: { _form: 'count_changed' } } });
-		expect(await call(teamsPage.actions.merge, { form: { source, target, count: '0' } })).toEqual({
-			redirect: '/teams?done=0'
+		expect(
+			await call(teamsPage.actions[ACTION.merge], { form: { source, target, count: '0' } })
+		).toEqual({
+			redirect: '/teams?klaar=0'
 		});
 	});
 });
