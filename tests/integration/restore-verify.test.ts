@@ -76,6 +76,22 @@ describe('restore:verify', () => {
 		expect(result.out).toMatch(/resultaat: MISLUKT$/);
 	});
 
+	it('lists the feedback tables and fails a backup with more feedback than live', () => {
+		expect(verify().out).toMatch(/feedback_entry\s+0\s+0\s+ok/);
+		expect(verify().out).toMatch(/feedback_entry_revision\s+0\s+0\s+ok/);
+		changeBackup((sqlite) =>
+			rawInsert(sqlite, 'feedback_entry', {
+				entry_date: '2026-09-12',
+				from_kind: 'self',
+				type: 'tip',
+				text: 'Test'
+			})
+		);
+		const result = verify();
+		expect(result.code).toBe(1);
+		expect(result.out).toMatch(/feedback_entry\s+1\s+0\s+MEER RIJEN DAN LIVE/);
+	});
+
 	it('fails a missing table, on either side', () => {
 		changeBackup((sqlite) => sqlite.exec('DROP TABLE venue_alias'));
 		expect(verify().out).toMatch(/venue_alias\s+-\s+0\s+ONTBREEKT IN BACK-UP/);

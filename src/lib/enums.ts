@@ -104,3 +104,15 @@ export const IMPORT_ROW_STATUSES = [
 	'undone'
 ] as const;
 export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
+
+/** Who a feedback entry typed by the owner came from. */
+export const FEEDBACK_FROM = ['self', 'coach', 'colleague', 'team', 'other'] as const;
+export type FeedbackFrom = (typeof FEEDBACK_FROM)[number];
+
+/** What a typed feedback entry is. Only a tip can become a development point. */
+export const FEEDBACK_TYPES = ['top', 'tip', 'remark'] as const;
+export type FeedbackType = (typeof FEEDBACK_TYPES)[number];
+
+/** Status of a development point; a tip without a status is not one. */
+export const POINT_STATUSES = ['open', 'in_progress', 'done'] as const;
+export type PointStatus = (typeof POINT_STATUSES)[number];

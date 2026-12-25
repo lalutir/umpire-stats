@@ -57,6 +57,12 @@
 			{nl.nav.stats}
 		</a>
 		<a
+			href={resolve(toPublic('/feedback') as '/')}
+			aria-current={here.startsWith('/feedback') ? 'page' : undefined}
+		>
+			{nl.nav.feedback}
+		</a>
+		<a
 			href={resolve(toPublic('/import') as '/')}
 			aria-current={here.startsWith('/import') ? 'page' : undefined}
 		>
@@ -111,7 +117,7 @@
 
 	nav {
 		display: flex;
-		/* Nine links: wrap rather than push the logout button off a 390px screen. */
+		/* Ten links: wrap rather than push the logout button off a 390px screen. */
 		flex-wrap: wrap;
 		gap: 0.25rem;
 	}

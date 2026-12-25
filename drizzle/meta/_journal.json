@@ -64,6 +64,20 @@
       "when": 1798186616831,
       "tag": "0008_feedback_notes_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798193250265,
+      "tag": "0009_feedback_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798193251866,
+      "tag": "0010_feedback_entry_triggers",
+      "breakpoints": true
     }
   ]
 }

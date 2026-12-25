@@ -5,7 +5,7 @@ import { nl } from '../../src/lib/i18n/nl';
 
 // Server-side render of the placeholder home page: every visible string must come from nl.ts.
 describe('home page (placeholder)', () => {
-	const { body, head } = render(Page);
+	const { body, head } = render(Page, { props: { data: { points: [] } as never } });
 
 	it('shows the Dutch heading, status, intro and the unofficial notice', () => {
 		expect(body).toContain(`<h1>${nl.home.heading}</h1>`);
@@ -23,7 +23,16 @@ describe('home page (placeholder)', () => {
 		expect(head).toContain(`<title>${nl.app.name}</title>`);
 	});
 
-	it('shows no database or user data (static text only)', () => {
+	it('shows no list at all without open development points', () => {
 		expect(body).not.toMatch(/<(form|input|table|ul|ol)\b/);
+	});
+
+	it('lists the open development points, escaped, with their status and a link', () => {
+		const points = [{ id: 'abc', text: 'Sneller <fluiten>', status: 'in_progress' }];
+		const { body } = render(Page, { props: { data: { points } as never } });
+		expect(body).toContain(nl.home.points);
+		expect(body).toContain(nl.feedback.statuses.in_progress);
+		expect(body).toContain('Sneller &lt;fluiten>');
+		expect(body).toContain('href="/feedback/abc"');
 	});
 });

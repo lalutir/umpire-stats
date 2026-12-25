@@ -22,6 +22,9 @@ export const PAGES: ReadonlyArray<readonly [string, string]> = [
 	['/matches/cards-missing', '/wedstrijden/kaarten-aanvullen'],
 	['/matches/:id', '/wedstrijden/:id'],
 	['/matches/:id/edit', '/wedstrijden/:id/bewerken'],
+	['/feedback', '/feedback'],
+	['/feedback/new', '/feedback/nieuw'],
+	['/feedback/:id', '/feedback/:id'],
 	['/stats', '/statistieken'],
 	['/stats/development', '/statistieken/ontwikkeling'],
 	['/stats/feedback', '/statistieken/feedback'],
@@ -219,7 +222,8 @@ export const ACTION = {
 	regenerate: 'nieuweCodes',
 	delete: 'verwijderen',
 	undelete: 'terugzetten',
-	restore: 'herstellen'
+	restore: 'herstellen',
+	point: 'ontwikkelpunt'
 } as const;
 
 /** Anchors in the address: section ids of the pages. */

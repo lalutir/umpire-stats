@@ -39,6 +39,20 @@ The rules above hold here too. Each statistic is on a page under `/statistieken/
 - **Teams meeting again**: teams umpired 3 times or more, and the same two teams (either way round) 2 times or more.
 - **Completeness**: a form is present when the match has a live grade from that source, however it was entered. Only national matches are expected to have forms. "Without a colleague" (no partner umpire) is not the same as a missing colleague form.
 
+## Feedback summary (`/feedback`)
+
+Counting and averaging only: no text is interpreted and no advice is generated (ADR 0015). Code: `src/lib/server/stats/summary.ts`.
+
+- **Period**: a season (default the current one) or an own range with both dates, plus optionally veld or zaal. The previous period is the previous season, or the equally long range just before. A match of a season belongs to it with or without a date; an own range leaves matches without a date out and says how many.
+- Only played, not deleted matches count. Missing grades are never 0.
+- **Item average** (10 scale): per match the mean of the item values of everyone but yourself, then the mean over matches. Your own scores are averaged the same way, apart.
+- **Too little data**: a number with fewer than 3 matches behind it is not shown. A change is given only when both periods reach 3.
+- **Strongest and weakest**: needs at least 2 items with enough data. Items equal at one decimal are all named; when all are equal none is.
+- **Overall grade**: the mean over matches of the overall grade of each.
+- **Self minus others**: statistic 9 (calibration) on the matches of the period.
+- **Coverage**: matches with a grade, with item scores and with a note.
+- **Quotes**: the 5 newest form notes (a tournament note included, linked to every counted match of its tournament), typed tops and typed tips. Typed feedback follows its own date; with a veld or zaal filter it needs a linked match of that kind.
+
 ## Requested by the owner
 
 1. **Matches per exact team.** Team = the full team name as in RefAssist (`Klein Zwitserland JO14-1`), not the club. Table: team, number of matches, home/away split, last time umpired, average grade in those matches. Toggle "group by club" rolls teams up to the club (`Klein Zwitserland`).
