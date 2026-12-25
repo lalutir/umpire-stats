@@ -7,9 +7,16 @@
 
 import { getTableColumns, max, eq } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
-import type { RevisionReason } from '../../enums';
+import type { GradeSource, RevisionReason } from '../../enums';
 import type { AppDatabase } from './client';
-import { feedbackEntry, feedbackEntryRevision, match, matchGrade, matchRevision } from './schema';
+import {
+	feedbackEntry,
+	feedbackEntryRevision,
+	match,
+	matchGrade,
+	matchNote,
+	matchRevision
+} from './schema';
 
 /** The transaction handle drizzle passes to db.transaction(). */
 export type DbTransaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
@@ -25,6 +32,38 @@ export interface MatchSnapshot {
 	version: typeof SNAPSHOT_VERSION;
 	match: Record<string, unknown>;
 	grades: Array<Record<string, unknown>>;
+	/** Absent in revisions written before notes had a table: see snapshotNotes. */
+	notes?: Array<Record<string, unknown>>;
+}
+
+/** The note of one source as a revision holds it; an empty body is a cleared note. */
+export interface SnapshotNote {
+	body: string;
+	authorName: string | null;
+	authoredAt: string | null;
+	editedAt: string | null;
+}
+
+/**
+ * The notes of a revision by source: its live note rows, or, for a revision written before notes
+ * had a table, the non-blank notes of its live grades.
+ */
+export function snapshotNotes(snapshot: MatchSnapshot): Map<GradeSource, SnapshotNote> {
+	const legacy = snapshot.notes === undefined;
+	const rows = snapshot.notes ?? snapshot.grades;
+	const notes = new Map<GradeSource, SnapshotNote>();
+	for (const row of rows) {
+		if (row.deleted_at !== null) continue;
+		const body = (legacy ? row.note : row.body) as string | null | undefined;
+		if (legacy && !body?.trim()) continue;
+		notes.set(row.source as GradeSource, {
+			body: body ?? '',
+			authorName: (row.author_name as string | null) ?? null,
+			authoredAt: ((legacy ? row.submitted_at : row.authored_at) as string | null) ?? null,
+			editedAt: legacy ? null : ((row.edited_at as string | null) ?? null)
+		});
+	}
+	return notes;
 }
 
 export interface RevisionContext {
@@ -41,7 +80,7 @@ function columnKeyed(table: SQLiteTable, row: Record<string, unknown>): Record<s
 	return keyed;
 }
 
-/** The match and all its grades (live and soft deleted) as they are right now. */
+/** The match and all its grades and notes (live and soft deleted) as they are right now. */
 export function buildSnapshot(tx: DbTransaction, matchId: string): MatchSnapshot {
 	const row = tx.select().from(match).where(eq(match.id, matchId)).get();
 	if (!row) throw new Error(`Cannot snapshot a match that does not exist: ${matchId}`);
@@ -51,10 +90,17 @@ export function buildSnapshot(tx: DbTransaction, matchId: string): MatchSnapshot
 		.where(eq(matchGrade.matchId, matchId))
 		.orderBy(matchGrade.source, matchGrade.createdAt, matchGrade.id)
 		.all();
+	const notes = tx
+		.select()
+		.from(matchNote)
+		.where(eq(matchNote.matchId, matchId))
+		.orderBy(matchNote.source, matchNote.createdAt, matchNote.id)
+		.all();
 	return {
 		version: SNAPSHOT_VERSION,
 		match: columnKeyed(match, row),
-		grades: grades.map((grade) => columnKeyed(matchGrade, grade))
+		grades: grades.map((grade) => columnKeyed(matchGrade, grade)),
+		notes: notes.map((note) => columnKeyed(matchNote, note))
 	};
 }
 

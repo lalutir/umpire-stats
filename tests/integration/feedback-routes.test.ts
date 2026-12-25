@@ -12,7 +12,7 @@ import * as newPage from '../../src/routes/(app)/feedback/new/+page.server';
 import NewView from '../../src/routes/(app)/feedback/new/+page.svelte';
 import { createAuthContext, setAuthContext } from '../../src/lib/server/auth/context';
 import { listFeedbackEntries } from '../../src/lib/server/db/feedback-entries';
-import { createMatch, setGrade, softDeleteMatch } from '../../src/lib/server/db/matches';
+import { createMatch, setGrade, setNote, softDeleteMatch } from '../../src/lib/server/db/matches';
 import { nl } from '../../src/lib/i18n/nl';
 import { ACTION } from '../../src/lib/urls';
 import { uuidv7 } from '../../src/lib/uuid';
@@ -91,7 +91,8 @@ function seedMatch(date: string, status: 'played' | 'scheduled' = 'played') {
 		matchDate: date,
 		status
 	});
-	setGrade(t.db, id, { source: 'coach', score10: 7, note: 'Let op <b>\nje positie' });
+	setGrade(t.db, id, { source: 'coach', score10: 7 });
+	setNote(t.db, id, { source: 'coach', body: 'Let op <b>\nje positie' });
 	return id;
 }
 

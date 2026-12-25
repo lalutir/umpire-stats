@@ -26,8 +26,22 @@ export interface GradeFact {
 	formVersion?: FormVersion | null;
 	/** The stored item scores as parsed JSON: an object by item code, or an array in form order. */
 	itemScores?: unknown;
-	note?: string | null;
 	author?: string | null;
+}
+
+/** One feedback note with text, with or without a grade from its source. */
+export interface NoteFact {
+	source: GradeSource;
+	body: string;
+	author: string | null;
+}
+
+/** The note of an international tournament and season. */
+export interface TournamentNoteFact {
+	competitionName: string;
+	seasonId: string;
+	season: string;
+	body: string;
 }
 
 /** One live, played match with its live grades. */
@@ -59,6 +73,7 @@ export interface MatchFact {
 	cards: { green: number | null; yellow: number | null; red: number | null };
 	partner: { id: string; name: string } | null;
 	grades: GradeFact[];
+	notes?: NoteFact[];
 	/** The imported result had a bracketed score. */
 	shootout: boolean;
 }

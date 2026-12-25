@@ -43,7 +43,13 @@ export interface Store {
 }
 
 /** Fields the form manages itself: never a change of the owner's. */
-const CONTROL_FIELDS = new Set(['id', 'revision', 'then', 'tournamentGradeShown']);
+const CONTROL_FIELDS = new Set([
+	'id',
+	'revision',
+	'then',
+	'tournamentGradeShown',
+	'tournamentNoteShown'
+]);
 
 export interface SaveInput {
 	userId: string;
@@ -72,15 +78,27 @@ export async function saveToOutbox(store: Store, input: SaveInput): Promise<Outb
 				value !== (input.shown[name] ?? '') || (mode === 'new' && !previous && value !== '');
 			if (changed && !CONTROL_FIELDS.has(name)) touched.add(name);
 		}
-		// A pre-filled tournament grade left as it was is not a change.
+		// A pre-filled tournament grade or note left as it was is not a change.
 		if (input.fields.tournamentGrade === input.fields.tournamentGradeShown) {
 			touched.delete('tournamentGrade');
+		}
+		if (
+			input.fields.tournamentNote !== undefined &&
+			input.fields.tournamentNote === input.fields.tournamentNoteShown
+		) {
+			touched.delete('tournamentNote');
+		}
+		// A note the form no longer shows is not posted: what was typed before is kept.
+		const fields = { ...input.fields };
+		for (const name of touched) {
+			const earlier = previous?.fields[name];
+			if (fields[name] === undefined && earlier !== undefined) fields[name] = earlier;
 		}
 		saved = {
 			id,
 			userId: input.userId,
 			mode,
-			fields: input.fields,
+			fields,
 			touched: [...touched],
 			label: input.label,
 			version: (stored?.version ?? 0) + 1,

@@ -17,7 +17,7 @@
 
 The database layer (`src/lib/server/db/schema.ts`, migrations in `drizzle/`) creates: `season`, `competition`, `team`, `team_alias`, `venue`, `person`, `attachment`, `match`, `match_grade`, `tournament_grade`, `match_revision`, `audit_log`.
 
-The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables in all. The RefAssist import (migration `0006_match_round`, ADR 0009) adds `match.round`. Typed feedback (migration `0007_feedback_entries`, triggers in `0008_feedback_entry_triggers`, ADR 0014) adds `feedback_entry` and `feedback_entry_revision`: 21 tables in all.
+The auth step (migration `0002_auth_tables`) adds `user`, `session` and `recovery_code`. The import step (migration `0003_import_pipeline`, triggers in `0004_import_raw_rows_kept`) adds `import_run`, `import_row` and `person_alias`. Season and competition management (migration `0005_season_competition_management`, ADR 0008) adds `venue_alias`, `competition.level`, `class_group` and `archived_at`, and `merged_into_id` on `team` and `venue`: 19 tables. The RefAssist import (migration `0006_match_round`, ADR 0009) adds `match.round`. Feedback notes (migrations `0007_feedback_notes` and the insert-only `0008_feedback_notes_backfill`, ADR 0014) add `match_note` and `tournament_note`: 21 tables in all. Typed feedback (migration `0009_feedback_entries`, triggers in `0010_feedback_entry_triggers`, ADR 0015) adds `feedback_entry` and `feedback_entry_revision`: 23 tables in all.
 
 Still to come with their own steps: `form_item` (form import). `audit_log.user_id` and `match_revision.changed_by` stay plain text columns without a foreign key, because SQLite cannot add one without rebuilding the append-only tables.
 
@@ -82,11 +82,20 @@ score_10 (real)                   -- the grade on the 10 scale (stored, always p
 form_version ('v1_1to3'|'v2_1to5'|null),   -- which feedback form was used
 item_scores_json (nullable)       -- JSON array (e.g. [3,4,4,3]) or object keyed by item code, when known
 raw_total (real, nullable), raw_max (real, nullable),    -- e.g. 16 of 20; both set or both NULL, 0 <= raw_total <= raw_max, raw_max > 0
-note (free text 'toelichting'), submitted_at, author_name (nullable), attachment_id (nullable, the original PDF),
+note (old free text, kept but no longer written: see match_note), submitted_at, author_name (nullable), attachment_id (nullable, the original PDF),
 one live row per (match_id, source): unique where deleted_at IS NULL, so a soft-deleted grade can be replaced
 ```
 A grade that was not given has no row. `score_10` is never 0 and never NULL.
 Conversion (from the owner's formulas): `score_10 = raw_total / raw_max x 10`, where `raw_max = items x top score`. Items per form: self 4, partner 4, coach 5, home/away team 3. Top score: 3 (old form) or 5 (new form). When a grade is entered as a plain number, only `score_10` is set. Item names are known (see `FORMS.md`): self/partner: Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid, Samenwerken; coach: those four plus Positionering; teams: Wedstrijdmanagement, Toepassing spelregels, Persoonlijkheid. `item_scores_json` is either an array in form order (the Excel formulas, e.g. `[3,4,4,3]`) or an object keyed by item code (the PDFs, e.g. `{"wedstrijdmanagement":4,...}`); the database accepts both and the importers decide. The item list will live in a `form_item` table (deferred) so it can change per form version.
+
+### match_note and tournament_note
+Free-text feedback, apart from the grades, so a note needs no grade (ADR 0014).
+```
+match_note: id, match_id, source (as match_grade), body ('' = cleared), author_name, authored_at, edited_at (set when typed by hand)
+            one live row per (match_id, source)
+tournament_note: id, competition_id, season_id, body (not empty)
+            one live row per (competition_id, season_id); a change soft-deletes and inserts
+```
 
 ### tournament_grade
 International matches only get **one grade per tournament**, not per match (the Excel types the same value, e.g. 7.4, on every match row of the tournament).
@@ -111,9 +120,9 @@ The importer detects an international tournament (same competition and season) w
 ### match_revision
 `id, match_id, revision_no, snapshot_json, changed_by, reason ('create'|'edit'|'delete'|'restore'|'import')`. `created_at` is the time of the change. `revision_no` is 1, 2, 3... per match and unique per match.
 
-`snapshot_json` is `{"version":1,"match":{...},"grades":[...]}`: the full `match` row and all its `match_grade` rows, including soft-deleted grades (flagged by `deleted_at`), keyed by SQL column name. `reason`: `create` for a new match, `edit` for a field change or any grade change (add, change, soft-delete), `delete` for a soft delete, `restore` for an undo, `import` is used by the importers for every change they make (including restoring a match an undone run had hidden). A no-op edit writes no revision. The revision is written in the same transaction as the change.
+`snapshot_json` is `{"version":1,"match":{...},"grades":[...],"notes":[...]}`: the full `match` row and all its `match_grade` and `match_note` rows (snapshots from before the notes have no `notes`), including soft-deleted grades (flagged by `deleted_at`), keyed by SQL column name. `reason`: `create` for a new match, `edit` for a field change or any grade or note change (add, change, soft-delete), `delete` for a soft delete, `restore` for an undo, `import` is used by the importers for every change they make (including restoring a match an undone run had hidden). A no-op edit writes no revision. The revision is written in the same transaction as the change.
 
-Restoring an earlier version (`/matches/<id>`) writes one new `restore` revision and leaves the existing ones as they are. The match fields and the live grades are set to what the chosen snapshot holds: a grade it did not have is soft-deleted, one removed since is inserted as a new row. `id`, `source`, `external_id` and `deleted_at` never change, a column the snapshot lacks is left alone, and tournament grades (not part of a snapshot) are untouched. A deleted match must be put back first, a request made before a newer revision is refused, and restoring the current state writes nothing.
+Restoring an earlier version (`/matches/<id>`) writes one new `restore` revision and leaves the existing ones as they are. The match fields and the live grades are set to what the chosen snapshot holds: a grade it did not have is soft-deleted, one removed since is inserted as a new row. `id`, `source`, `external_id` and `deleted_at` never change, a column the snapshot lacks is left alone, and tournament grades (not part of a snapshot) are untouched. Notes of that version come back too (ADR 0014). A deleted match must be put back first, a request made before a newer revision is refused, and restoring the current state writes nothing.
 
 ### import_run / import_row
 `import_run(id, source ('excel'|'refassist'|'refassist_pdf'), status ('previewed'|'applied'|'discarded'|'undone'), filename, file_sha256, started_at, finished_at, rows_total, rows_created, rows_updated, rows_skipped, rows_failed, created_by, decisions_json)`. `filename` and `file_sha256` are set for a one-file source (a spreadsheet) and empty for an upload of several PDFs. `decisions_json` is what the owner chose in the preview.

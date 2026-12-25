@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "22c5b1a4-1060-44ce-90d8-fe05aed42a19",
+  "id": "8cf75466-3ea0-4952-b06b-8bfad319da27",
   "prevId": "6cd14cf1-ea66-408a-9c8e-0f6f4b2007c5",
   "tables": {
     "attachment": {
@@ -354,279 +354,6 @@
         "competition_discipline_valid": {
           "name": "competition_discipline_valid",
           "value": "(\"discipline\" IS NULL OR \"discipline\" IN ('outdoor', 'indoor'))"
-        }
-      }
-    },
-    "feedback_entry": {
-      "name": "feedback_entry",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "entry_date": {
-          "name": "entry_date",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "from_kind": {
-          "name": "from_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "from_name": {
-          "name": "from_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "item": {
-          "name": "item",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "match_id": {
-          "name": "match_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "point_status": {
-          "name": "point_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "feedback_entry_entry_date_idx": {
-          "name": "feedback_entry_entry_date_idx",
-          "columns": [
-            "entry_date"
-          ],
-          "isUnique": false
-        },
-        "feedback_entry_match_id_idx": {
-          "name": "feedback_entry_match_id_idx",
-          "columns": [
-            "match_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "feedback_entry_match_id_match_id_fk": {
-          "name": "feedback_entry_match_id_match_id_fk",
-          "tableFrom": "feedback_entry",
-          "tableTo": "match",
-          "columnsFrom": [
-            "match_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "feedback_entry_timestamps_iso": {
-          "name": "feedback_entry_timestamps_iso",
-          "value": "(typeof(\"created_at\") = 'text' AND \"created_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"created_at\") IS NOT NULL) AND (typeof(\"updated_at\") = 'text' AND \"updated_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"updated_at\") IS NOT NULL) AND (\"deleted_at\" IS NULL OR (typeof(\"deleted_at\") = 'text' AND \"deleted_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"deleted_at\") IS NOT NULL))"
-        },
-        "feedback_entry_date_valid": {
-          "name": "feedback_entry_date_valid",
-          "value": "(typeof(\"entry_date\") = 'text' AND \"entry_date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"entry_date\") IS \"entry_date\")"
-        },
-        "feedback_entry_from_valid": {
-          "name": "feedback_entry_from_valid",
-          "value": "(\"from_kind\" IN ('self', 'coach', 'colleague', 'team', 'other'))"
-        },
-        "feedback_entry_type_valid": {
-          "name": "feedback_entry_type_valid",
-          "value": "(\"type\" IN ('top', 'tip', 'remark'))"
-        },
-        "feedback_entry_item_valid": {
-          "name": "feedback_entry_item_valid",
-          "value": "(\"item\" IS NULL OR \"item\" IN ('wedstrijdmanagement', 'toepassing_spelregels', 'persoonlijkheid', 'samenwerken', 'positionering'))"
-        },
-        "feedback_entry_text_not_blank": {
-          "name": "feedback_entry_text_not_blank",
-          "value": "(typeof(\"text\") = 'text' AND length(trim(\"text\", char(9, 10, 13, 32))) > 0)"
-        },
-        "feedback_entry_status_valid": {
-          "name": "feedback_entry_status_valid",
-          "value": "(\"point_status\" IS NULL OR \"point_status\" IN ('open', 'in_progress', 'done'))"
-        },
-        "feedback_entry_status_only_tip": {
-          "name": "feedback_entry_status_only_tip",
-          "value": "(\"point_status\" IS NULL OR \"type\" = 'tip')"
-        }
-      }
-    },
-    "feedback_entry_revision": {
-      "name": "feedback_entry_revision",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "entry_id": {
-          "name": "entry_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "revision_no": {
-          "name": "revision_no",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "snapshot_json": {
-          "name": "snapshot_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "changed_by": {
-          "name": "changed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "feedback_entry_revision_entry_revision_no_unique": {
-          "name": "feedback_entry_revision_entry_revision_no_unique",
-          "columns": [
-            "entry_id",
-            "revision_no"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "feedback_entry_revision_entry_id_feedback_entry_id_fk": {
-          "name": "feedback_entry_revision_entry_id_feedback_entry_id_fk",
-          "tableFrom": "feedback_entry_revision",
-          "tableTo": "feedback_entry",
-          "columnsFrom": [
-            "entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "feedback_entry_revision_timestamps_iso": {
-          "name": "feedback_entry_revision_timestamps_iso",
-          "value": "(typeof(\"created_at\") = 'text' AND \"created_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"created_at\") IS NOT NULL) AND (typeof(\"updated_at\") = 'text' AND \"updated_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"updated_at\") IS NOT NULL) AND (\"deleted_at\" IS NULL OR (typeof(\"deleted_at\") = 'text' AND \"deleted_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"deleted_at\") IS NOT NULL))"
-        },
-        "feedback_entry_revision_no_valid": {
-          "name": "feedback_entry_revision_no_valid",
-          "value": "(typeof(\"revision_no\") = 'integer' AND \"revision_no\" >= 1)"
-        },
-        "feedback_entry_revision_snapshot_valid": {
-          "name": "feedback_entry_revision_snapshot_valid",
-          "value": "(CASE WHEN json_valid(\"snapshot_json\") THEN json_type(\"snapshot_json\") = 'object' ELSE 0 END)"
-        },
-        "feedback_entry_revision_reason_valid": {
-          "name": "feedback_entry_revision_reason_valid",
-          "value": "(\"reason\" IN ('create', 'edit', 'delete', 'restore', 'import'))"
         }
       }
     },
@@ -1616,6 +1343,136 @@
         }
       }
     },
+    "match_note": {
+      "name": "match_note",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "match_id": {
+          "name": "match_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "author_name": {
+          "name": "author_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "authored_at": {
+          "name": "authored_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "edited_at": {
+          "name": "edited_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "match_note_match_source_live": {
+          "name": "match_note_match_source_live",
+          "columns": [
+            "match_id",
+            "source"
+          ],
+          "isUnique": true,
+          "where": "\"deleted_at\" IS NULL"
+        },
+        "match_note_match_id_idx": {
+          "name": "match_note_match_id_idx",
+          "columns": [
+            "match_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "match_note_match_id_match_id_fk": {
+          "name": "match_note_match_id_match_id_fk",
+          "tableFrom": "match_note",
+          "tableTo": "match",
+          "columnsFrom": [
+            "match_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "match_note_timestamps_iso": {
+          "name": "match_note_timestamps_iso",
+          "value": "(typeof(\"created_at\") = 'text' AND \"created_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"created_at\") IS NOT NULL) AND (typeof(\"updated_at\") = 'text' AND \"updated_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"updated_at\") IS NOT NULL) AND (\"deleted_at\" IS NULL OR (typeof(\"deleted_at\") = 'text' AND \"deleted_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"deleted_at\") IS NOT NULL))"
+        },
+        "match_note_source_valid": {
+          "name": "match_note_source_valid",
+          "value": "(\"source\" IN ('self', 'partner', 'coach', 'home_team', 'away_team', 'other'))"
+        },
+        "match_note_authored_at_valid": {
+          "name": "match_note_authored_at_valid",
+          "value": "(\"authored_at\" IS NULL OR (typeof(\"authored_at\") = 'text' AND \"authored_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"authored_at\") IS NOT NULL))"
+        },
+        "match_note_edited_at_valid": {
+          "name": "match_note_edited_at_valid",
+          "value": "(\"edited_at\" IS NULL OR (typeof(\"edited_at\") = 'text' AND \"edited_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"edited_at\") IS NOT NULL))"
+        }
+      }
+    },
     "match_revision": {
       "name": "match_revision",
       "columns": {
@@ -2528,6 +2385,120 @@
         "tournament_grade_score_10_range": {
           "name": "tournament_grade_score_10_range",
           "value": "(typeof(\"score_10\") IN ('real', 'integer') AND \"score_10\" >= 1 AND \"score_10\" <= 10)"
+        }
+      }
+    },
+    "tournament_note": {
+      "name": "tournament_note",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "competition_id": {
+          "name": "competition_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "season_id": {
+          "name": "season_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tournament_note_competition_season_live": {
+          "name": "tournament_note_competition_season_live",
+          "columns": [
+            "competition_id",
+            "season_id"
+          ],
+          "isUnique": true,
+          "where": "\"deleted_at\" IS NULL"
+        },
+        "tournament_note_season_id_idx": {
+          "name": "tournament_note_season_id_idx",
+          "columns": [
+            "season_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "tournament_note_competition_id_competition_id_fk": {
+          "name": "tournament_note_competition_id_competition_id_fk",
+          "tableFrom": "tournament_note",
+          "tableTo": "competition",
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tournament_note_season_id_season_id_fk": {
+          "name": "tournament_note_season_id_season_id_fk",
+          "tableFrom": "tournament_note",
+          "tableTo": "season",
+          "columnsFrom": [
+            "season_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tournament_note_timestamps_iso": {
+          "name": "tournament_note_timestamps_iso",
+          "value": "(typeof(\"created_at\") = 'text' AND \"created_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"created_at\") IS NOT NULL) AND (typeof(\"updated_at\") = 'text' AND \"updated_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"updated_at\") IS NOT NULL) AND (\"deleted_at\" IS NULL OR (typeof(\"deleted_at\") = 'text' AND \"deleted_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z' AND datetime(\"deleted_at\") IS NOT NULL))"
+        },
+        "tournament_note_body_present": {
+          "name": "tournament_note_body_present",
+          "value": "(length(\"body\") > 0)"
         }
       }
     },

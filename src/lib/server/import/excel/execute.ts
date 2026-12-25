@@ -506,7 +506,6 @@ function applyPlan(run: ExcelRun, current: MatchRow, plan: FieldPlan, partner: {
 					itemScoresJson: existing.itemScoresJson,
 					rawTotal: existing.rawTotal,
 					rawMax: existing.rawMax,
-					note: existing.note,
 					submittedAt: existing.submittedAt,
 					authorName: existing.authorName,
 					attachmentId: existing.attachmentId

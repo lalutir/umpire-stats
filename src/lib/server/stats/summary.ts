@@ -1,16 +1,17 @@
-// The automated feedback summary (docs/decisions/0014): counting and averaging only. No text is
+// The automated feedback summary (docs/decisions/0015): counting and averaging only. No text is
 // interpreted and no advice is generated. Grades and item scores come from matches, typed entries
 // are only quoted and counted, never mixed into an average.
 
 import type { Discipline, FeedbackType } from '../../enums';
 import { FEEDBACK_ITEMS, type FeedbackItem } from '../../feedback-items';
 import { PAIR_SOURCES, type PairSource } from '../../stats-query';
+import { normalizeName } from '../../names';
 import { seasonLabelForDate } from '../../time';
 import { calibrationStats } from './calibration';
 import { mean } from './common';
-import { feedbackStats, type FeedbackEntry as FormNote } from './feedback';
-import { gradeOf, has, itemValues, overallOf } from './filters';
-import type { MatchFact } from './types';
+import { feedbackStats } from './feedback';
+import { gradeOf, has, inTournament, itemValues, overallOf } from './filters';
+import type { MatchFact, TournamentNoteFact } from './types';
 
 /** Fewer matches than this behind a number: too little data, no conclusion. */
 export const MIN_MATCHES = 3;
@@ -114,10 +115,28 @@ export interface ManualEntry {
 	discipline: Discipline | null;
 }
 
+/** The newest form remarks, each with the matches it belongs to: a tournament note has several. */
+function remarks(matches: readonly MatchFact[], tournamentNotes: readonly TournamentNoteFact[]) {
+	const ofTournament = new Map(
+		tournamentNotes.map((note) => {
+			const competition = normalizeName(note.competitionName);
+			const played = matches.filter((fact) => inTournament(fact, note.seasonId, competition));
+			return [`${note.seasonId} ${competition}`, played.map((fact) => fact.id)];
+		})
+	);
+	return feedbackStats(matches, {}, tournamentNotes)
+		.entries.slice(0, QUOTES)
+		.map((entry) => ({
+			...entry,
+			matchIds: entry.matchId === null ? ofTournament.get(entry.key)! : [entry.matchId]
+		}));
+}
+
 export function summarise<T extends ManualEntry>(
 	facts: readonly MatchFact[],
 	manual: readonly T[],
-	query: { period: SummaryPeriod; discipline?: Discipline }
+	query: { period: SummaryPeriod; discipline?: Discipline },
+	tournamentNotes: readonly TournamentNoteFact[] = []
 ) {
 	const { period, discipline } = query;
 	const previous = previousPeriod(period);
@@ -165,7 +184,7 @@ export function summarise<T extends ManualEntry>(
 		.sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.id.localeCompare(a.id));
 	const ofType = (type: FeedbackType) => entries.filter((entry) => entry.type === type);
 
-	const formNotes: FormNote[] = feedbackStats(matches).entries.slice(0, QUOTES);
+	const formNotes = remarks(matches, tournamentNotes);
 
 	return {
 		period,

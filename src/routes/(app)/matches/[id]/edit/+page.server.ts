@@ -5,7 +5,12 @@ import { getAuthContext } from '$lib/server/auth/context';
 import { readForm } from '$lib/server/auth/schemas';
 import { getMatch } from '$lib/server/db/match-queries';
 import { isOwner } from '$lib/server/import/http';
-import { loadForEdit, suggestions, tournamentGrades } from '$lib/server/matches/form-data';
+import {
+	loadForEdit,
+	suggestions,
+	tournamentGrades,
+	tournamentNotes
+} from '$lib/server/matches/form-data';
 import { MatchFormError, saveEdit } from '$lib/server/matches/save';
 import { internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
@@ -19,7 +24,8 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 		...stored,
 		already: internalQuery(url.searchParams).get('already') === '1',
 		suggestions: suggestions(db),
-		tournamentGrades: tournamentGrades(db)
+		tournamentGrades: tournamentGrades(db),
+		tournamentNotes: tournamentNotes(db)
 	};
 };
 
@@ -33,7 +39,8 @@ export const actions: Actions = {
 		const current = isUuidV7(params.id) ? getMatch(db, params.id) : null;
 		if (!current) error(404);
 		const parsed = parseMatchForm(await readForm(request), {
-			dateRequired: current.matchDate !== null
+			dateRequired: current.matchDate !== null,
+			stored: loadForEdit(db, current.id)?.values
 		});
 		if (!parsed.ok) return refused(400, parsed.values, parsed.errors);
 		try {

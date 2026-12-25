@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { matchesDrill, selectMatches } from '../../src/lib/server/stats/filters';
 import type { Drill, StatsFilter } from '../../src/lib/stats-query';
-import { cards, fact, graded, grades, team } from '../helpers/stats-facts';
+import { cards, fact, graded, note, grades, team } from '../helpers/stats-facts';
 
 const a = fact({
 	id: 'a',
@@ -137,9 +137,10 @@ describe('the keys of statistics 7 to 21', () => {
 		cards: cards(0, 0, 0),
 		grades: [
 			graded('self', 8, { formVersion: 'v2_1to5', itemScores: { samenwerken: 4 } }),
-			graded('coach', 7, { author: 'Carla Proef', note: 'Goede positie' }),
+			graded('coach', 7, { author: 'Carla Proef' }),
 			graded('home_team', 9)
-		]
+		],
+		notes: [note('coach', 'Goede positie', 'Carla Proef')]
 	});
 	const y = fact({ id: id(2), date: '2025-09-06', scope: 'international', category: 'Men' });
 	const z = fact({ id: id(3) });

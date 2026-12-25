@@ -18,6 +18,7 @@ import {
 	type ManualEntry,
 	type SummaryPeriod
 } from '../../src/lib/server/stats/summary';
+import { note } from '../helpers/stats-facts';
 import type { GradeFact, MatchFact } from '../../src/lib/server/stats/types';
 
 const ITEMS: FeedbackItem[] = [
@@ -28,19 +29,18 @@ const ITEMS: FeedbackItem[] = [
 	'positionering'
 ];
 
-function form(source: GradeFact['source'], scores: number[], note?: string): GradeFact {
+function form(source: GradeFact['source'], scores: number[]): GradeFact {
 	const total = scores.reduce((sum, score) => sum + score, 0);
 	return {
 		source,
 		score10: (total / (scores.length * 5)) * 10,
 		formVersion: 'v2_1to5',
-		itemScores: Object.fromEntries(scores.map((score, index) => [ITEMS[index], score])),
-		note
+		itemScores: Object.fromEntries(scores.map((score, index) => [ITEMS[index], score]))
 	};
 }
 
 const self = (score10: number): GradeFact => ({ source: 'self', score10 });
-const coach = (note?: string) => form('coach', [4, 3, 5, 4, 2], note);
+const coach = () => form('coach', [4, 3, 5, 4, 2]);
 const home = () => form('home_team', [2, 3, 5]);
 
 function fact(
@@ -72,7 +72,9 @@ function fact(
 }
 
 const current = [
-	fact('m1', '2026-09-05', [self(8), coach('Goed gefloten'), home()]),
+	fact('m1', '2026-09-05', [self(8), coach(), home()], {
+		notes: [note('coach', 'Goed gefloten')]
+	}),
 	fact('m2', '2026-09-12', [self(7), coach(), home()]),
 	fact('m3', '2026-09-19', [self(9), coach()])
 ];
@@ -242,5 +244,27 @@ describe('a chosen range', () => {
 		expect(item(summary, 'persoonlijkheid').change).toBeCloseTo(2, 10);
 		expect(summary.overall.previous.matchIds).toEqual(['p1', 'p2', 'p3']);
 		expect(summary.overall.change).toBeCloseTo(1.048, 3);
+	});
+});
+
+describe('a tournament note', () => {
+	const cup = (id: string, date: string) =>
+		fact(id, date, [], { scope: 'international', competitionName: 'Euro Cup' });
+	const notes = [
+		{ competitionName: 'euro cup', seasonId: 's', season: '2026-2027', body: 'Sterk' }
+	];
+
+	it('is quoted with every match of its tournament, and only when one is counted', () => {
+		const facts = [...current, cup('i1', '2026-10-01'), cup('i2', '2026-10-02')];
+		const summary = summarise(facts, [], { period: season }, notes);
+		expect(summary.formNotes[0]).toMatchObject({
+			source: 'tournament',
+			matchId: null,
+			match: 'euro cup 2026-2027',
+			note: 'Sterk',
+			matchIds: ['i1', 'i2']
+		});
+		expect(summary.formNotes[1]).toMatchObject({ source: 'coach', matchIds: ['m1'] });
+		expect(summarise(current, [], { period: season }, notes).formNotes).toHaveLength(1);
 	});
 });

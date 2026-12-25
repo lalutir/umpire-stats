@@ -30,6 +30,7 @@
 			serverErrors={form?.errors}
 			suggestions={data.suggestions}
 			tournamentGrades={data.tournamentGrades}
+			tournamentNotes={data.tournamentNotes}
 		/>
 	{/key}
 </main>

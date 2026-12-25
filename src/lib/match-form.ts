@@ -15,6 +15,10 @@ z.config({ jitless: true });
 export const MAX_NAME = 120;
 export const MAX_SHORT = 80;
 export const MAX_NOTES = 5000;
+/** One feedback note. */
+export const MAX_NOTE = 5000;
+/** What is kept of a posted note: far above MAX_NOTE, so an old long note is never cut short. */
+export const MAX_NOTE_RAW = 50000;
 export const MAX_CARDS = 50;
 export const MAX_SCORE = 99;
 
@@ -46,6 +50,11 @@ function isRealDate(value: string): boolean {
 		!Number.isNaN(date.getTime()) &&
 		date.toISOString().startsWith(value)
 	);
+}
+
+/** A note as it is stored and compared: LF line breaks, no surrounding blank space. */
+export function normaliseNote(value: string): string {
+	return value.replace(/\r\n?/g, '\n').trim();
 }
 
 const name = (max: number) =>
@@ -111,6 +120,12 @@ export interface GradeEntry {
 
 export type MatchFormData = z.output<typeof fields> & {
 	grades: Partial<Record<FeedbackSource, GradeEntry>>;
+	/** The posted notes by source. A source that was not posted is left as it is. */
+	sourceNotes: Partial<Record<FeedbackSource, string>>;
+	/** Undefined when not posted: left as it is. */
+	tournamentNote: string | undefined;
+	/** The pre-filled text the form showed; undefined when not posted (the outbox). */
+	tournamentNoteShown: string | undefined;
 };
 
 export type FormValues = Record<string, string>;
@@ -122,6 +137,14 @@ export type ParsedMatchForm =
 
 export const scoreField = (source: FeedbackSource) => `grade.${source}.score`;
 export const itemField = (source: FeedbackSource, item: string) => `grade.${source}.item.${item}`;
+export const noteField = (source: FeedbackSource) => `grade.${source}.note`;
+
+/** The fields that hold a note: only these are absent from the values when not posted. */
+export const NOTE_FIELDS: readonly string[] = [
+	...FEEDBACK_SOURCES.map(noteField),
+	'tournamentNote',
+	'tournamentNoteShown'
+];
 
 /** Every field the form can post. */
 export const FIELD_NAMES: readonly string[] = [
@@ -129,7 +152,8 @@ export const FIELD_NAMES: readonly string[] = [
 	...FEEDBACK_SOURCES.flatMap((source) => [
 		scoreField(source),
 		...FEEDBACK_ITEMS[source].map((item) => itemField(source, item))
-	])
+	]),
+	...NOTE_FIELDS
 ];
 
 function readGrade(
@@ -166,16 +190,20 @@ function readGrade(
 /**
  * Parses a posted match form. `dateRequired` is true except for a stored match without a date.
  * The grades per source are only read for a national match: an international tournament has one
- * grade (tournamentGrade).
+ * grade (tournamentGrade). Notes are never grades. A note over the limit is accepted when it is
+ * the stored one (`stored`, the form values as loaded), such as a long imported text.
  */
 export function parseMatchForm(
 	form: FormData,
-	options: { dateRequired: boolean }
+	options: { dateRequired: boolean; stored?: FormValues }
 ): ParsedMatchForm {
 	const values: FormValues = {};
 	for (const field of FIELD_NAMES) {
 		const value = form.get(field);
-		values[field] = typeof value === 'string' ? value.slice(0, MAX_NOTES * 2) : '';
+		const isNote = NOTE_FIELDS.includes(field);
+		if (typeof value === 'string') {
+			values[field] = value.slice(0, isNote ? MAX_NOTE_RAW : MAX_NOTES * 2);
+		} else if (!isNote) values[field] = '';
 	}
 
 	const errors: FieldErrors = {};
@@ -184,6 +212,26 @@ export function parseMatchForm(
 		for (const issue of result.error.issues) errors[String(issue.path[0])] ??= issue.message;
 	}
 	if (options.dateRequired && values.date.trim() === '') errors.date = 'date_required';
+
+	const note = (field: string): string | undefined => {
+		if (values[field] === undefined) return undefined;
+		const text = normaliseNote(values[field]);
+		if (text.length > MAX_NOTE && text !== normaliseNote(options.stored?.[field] ?? '')) {
+			errors[field] = 'too_long';
+		}
+		return text;
+	};
+	const sourceNotes: MatchFormData['sourceNotes'] = {};
+	for (const source of FEEDBACK_SOURCES) {
+		const text = note(noteField(source));
+		if (text !== undefined) sourceNotes[source] = text;
+	}
+	const tournamentNote = note('tournamentNote');
+	const shownNote = values.tournamentNoteShown;
+	const tournamentNoteShown = shownNote === undefined ? undefined : normaliseNote(shownNote);
+	if (values.status !== 'played' && Object.values(sourceNotes).some(Boolean)) {
+		errors.status = 'grades_not_played';
+	}
 
 	const grades: MatchFormData['grades'] = {};
 	if (values.scope === 'national') {
@@ -194,10 +242,17 @@ export function parseMatchForm(
 		if (values.status !== 'played' && Object.keys(grades).length > 0) {
 			errors.status = 'grades_not_played';
 		}
-	} else if (values.tournamentGrade.trim() !== '' && cleanName(values.tournament) === '') {
+	} else if (
+		(values.tournamentGrade.trim() !== '' || !!tournamentNote) &&
+		cleanName(values.tournament) === ''
+	) {
 		errors.tournament = 'tournament_required';
 	}
 
 	if (!result.success || Object.keys(errors).length > 0) return { ok: false, values, errors };
-	return { ok: true, values, data: { ...result.data, grades } };
+	return {
+		ok: true,
+		values,
+		data: { ...result.data, grades, sourceNotes, tournamentNote, tournamentNoteShown }
+	};
 }

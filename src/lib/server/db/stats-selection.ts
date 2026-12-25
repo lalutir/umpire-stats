@@ -9,13 +9,14 @@ import { loadStatsFacts } from './stats-facts';
 
 export function loadStatsSelection(db: AppDatabase, params: URLSearchParams) {
 	const filter = parseStatsFilter(params);
-	const { matches, tournaments } = loadStatsFacts(db);
+	const { matches, tournaments, tournamentNotes } = loadStatsFacts(db);
 	// The choices are what the counted matches hold.
 	const seasons = new Map(matches.map((fact) => [fact.seasonId, fact.season]));
 	return {
 		filter,
 		matches,
 		tournaments,
+		tournamentNotes,
 		selected: selectMatches(matches, filter),
 		options: {
 			seasons: [...seasons]

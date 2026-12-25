@@ -67,7 +67,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		: { kind: 'season', season: chosen?.label ?? current };
 	const discipline = DISCIPLINES.find((value) => value === query.get('discipline'));
 
-	const { matches: facts } = loadStatsFacts(db);
+	const { matches: facts, tournamentNotes } = loadStatsFacts(db);
 	const entries = listFeedbackEntries(db);
 	const summary = summarise(
 		facts,
@@ -77,7 +77,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 			type: entry.type as FeedbackType,
 			discipline: (entry.match?.discipline ?? null) as Discipline | null
 		})),
-		{ period, discipline }
+		{ period, discipline },
+		tournamentNotes
 	);
 	const views = new Map(entries.map((entry) => [entry.id, shown(entry)]));
 	const labels = Object.fromEntries(

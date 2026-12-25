@@ -4,7 +4,12 @@ import { isUuidV7 } from '$lib/uuid';
 import { getAuthContext } from '$lib/server/auth/context';
 import { readForm } from '$lib/server/auth/schemas';
 import { isOwner } from '$lib/server/import/http';
-import { newMatchDefaults, suggestions, tournamentGrades } from '$lib/server/matches/form-data';
+import {
+	newMatchDefaults,
+	suggestions,
+	tournamentGrades,
+	tournamentNotes
+} from '$lib/server/matches/form-data';
 import { MatchFormError, saveNewMatch } from '$lib/server/matches/save';
 import { internalQuery, toPublic } from '$lib/urls';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,7 +22,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		saved: isUuidV7(saved) ? saved : null,
 		defaults: newMatchDefaults(db, now()),
 		suggestions: suggestions(db),
-		tournamentGrades: tournamentGrades(db)
+		tournamentGrades: tournamentGrades(db),
+		tournamentNotes: tournamentNotes(db)
 	};
 };
 

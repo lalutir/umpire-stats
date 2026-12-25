@@ -135,3 +135,42 @@ describe('parseMatchForm', () => {
 		expect(parse({ date: '' }, false).ok).toBe(true);
 	});
 });
+
+describe('notes', () => {
+	const post = (values: Record<string, string>, stored?: Record<string, string>) => {
+		const form = new FormData();
+		const all = { id: '', scope: 'national', date: '2026-09-12', status: 'played', ...values };
+		for (const [key, value] of Object.entries(all)) form.set(key, value);
+		return parseMatchForm(form, { dateRequired: true, stored });
+	};
+	const data = (values: Record<string, string>, stored?: Record<string, string>) => {
+		const parsed = post(values, stored);
+		if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+		return parsed.data;
+	};
+
+	it('needs no grade, and tells a note that was not posted from an empty one', () => {
+		const parsed = data({ 'grade.self.note': '', 'grade.coach.note': ' a\r\nb ' });
+		expect(parsed.sourceNotes).toEqual({ self: '', coach: 'a\nb' });
+		expect(parsed.grades).toEqual({});
+		expect(data({}).tournamentNote).toBeUndefined();
+	});
+
+	it('refuses a note over 5000 characters, but not the stored one', () => {
+		const long = 'x'.repeat(5001);
+		expect(post({ 'grade.self.note': long })).toMatchObject({
+			ok: false,
+			errors: { 'grade.self.note': 'too_long' }
+		});
+		const stored = 'y'.repeat(20000);
+		const parsed = data({ 'grade.self.note': stored }, { 'grade.self.note': stored });
+		expect(parsed.sourceNotes.self).toBe(stored);
+	});
+
+	it('refuses a note on a match that is not played', () => {
+		expect(post({ status: 'scheduled', 'grade.self.note': 'a' })).toMatchObject({
+			ok: false,
+			errors: { status: 'grades_not_played' }
+		});
+	});
+});

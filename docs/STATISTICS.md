@@ -41,7 +41,7 @@ The rules above hold here too. Each statistic is on a page under `/statistieken/
 
 ## Feedback summary (`/feedback`)
 
-Counting and averaging only: no text is interpreted and no advice is generated (ADR 0014). Code: `src/lib/server/stats/summary.ts`.
+Counting and averaging only: no text is interpreted and no advice is generated (ADR 0015). Code: `src/lib/server/stats/summary.ts`.
 
 - **Period**: a season (default the current one) or an own range with both dates, plus optionally veld or zaal. The previous period is the previous season, or the equally long range just before. A match of a season belongs to it with or without a date; an own range leaves matches without a date out and says how many.
 - Only played, not deleted matches count. Missing grades are never 0.
@@ -51,7 +51,7 @@ Counting and averaging only: no text is interpreted and no advice is generated (
 - **Overall grade**: the mean over matches of the overall grade of each.
 - **Self minus others**: statistic 9 (calibration) on the matches of the period.
 - **Coverage**: matches with a grade, with item scores and with a note.
-- **Quotes**: the 5 newest form notes, typed tops and typed tips. Typed feedback follows its own date; with a veld or zaal filter it needs a linked match of that kind.
+- **Quotes**: the 5 newest form notes (a tournament note included, linked to every counted match of its tournament), typed tops and typed tips. Typed feedback follows its own date; with a veld or zaal filter it needs a linked match of that kind.
 
 ## Requested by the owner
 

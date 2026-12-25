@@ -9,7 +9,14 @@ import { TransactionRollbackError } from 'drizzle-orm';
 import type { ImportRowStatus, ImportRunStatus, ImportSource } from '../../enums';
 import { AUDIT_ACTIONS, writeAudit } from '../auth/audit';
 import type { AppDatabase } from '../db/client';
-import { setGrade, softDeleteGrade, softDeleteMatch, updateMatch } from '../db/matches';
+import {
+	setGrade,
+	setNote,
+	softDeleteGrade,
+	softDeleteMatch,
+	softDeleteNote,
+	updateMatch
+} from '../db/matches';
 import { latestRevision, type DbTransaction } from '../db/revisions';
 import { attachment, importRow, importRun } from '../db/schema';
 import { softDeleteAlias, softDeleteTournamentGrade } from './entities';
@@ -112,7 +119,10 @@ export function loadRows(db: AppDatabase | DbTransaction, runId: string): RowRow
 export function isActionable(outcome: Outcome): boolean {
 	return (
 		outcome.files.some((file) => file.status === 'created' || file.status === 'updated') ||
-		outcome.groups.some((group) => group.conflicts.length > 0 || group.candidates.length > 0)
+		outcome.groups.some(
+			(group) =>
+				group.conflicts.length > 0 || group.noteConflicts.length > 0 || group.candidates.length > 0
+		)
 	);
 }
 
@@ -456,7 +466,6 @@ export function undoRun(
 							itemScoresJson: string | null;
 							rawTotal: number | null;
 							rawMax: number | null;
-							note: string | null;
 							submittedAt: string | null;
 							authorName: string | null;
 							attachmentId: string | null;
@@ -471,7 +480,6 @@ export function undoRun(
 								itemScores: before.itemScoresJson ? JSON.parse(before.itemScoresJson) : null,
 								rawTotal: before.rawTotal,
 								rawMax: before.rawMax,
-								note: before.note,
 								submittedAt: before.submittedAt,
 								authorName: before.authorName,
 								attachmentId: before.attachmentId
@@ -480,6 +488,11 @@ export function undoRun(
 						);
 						break;
 					}
+					case 'note_written':
+						if (op.before) {
+							setNote(tx, op.matchId, { source: op.source, ...op.before }, options);
+						} else softDeleteNote(tx, op.matchId, op.source, options);
+						break;
 					case 'attachment_created':
 						tx.update(attachment)
 							.set({ deletedAt: now, updatedAt: now })

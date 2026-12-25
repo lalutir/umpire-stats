@@ -17,6 +17,8 @@ import { createAuthContext, setAuthContext } from '../../src/lib/server/auth/con
 import {
 	createMatch,
 	setGrade,
+	setNote,
+	softDeleteNote,
 	softDeleteGrade,
 	softDeleteMatch,
 	updateMatch
@@ -588,16 +590,20 @@ function enrich() {
 		score10: 6.67,
 		formVersion: 'v1_1to3',
 		itemScores: [2, 2, 2, 2, 2],
-		authorName: 'Carla Proef',
-		note: '<b>Goede positie</b>'
+		authorName: 'Carla Proef'
+	});
+	setNote(t.db, ids.a, {
+		source: 'coach',
+		body: '<b>Goede positie</b>',
+		authorName: 'Carla Proef'
 	});
 	setGrade(t.db, ids.b, {
 		source: 'home_team',
 		score10: 8,
 		formVersion: 'v2_1to5',
-		itemScores: [4, 4, 4],
-		note: 'Rustig gefloten'
+		itemScores: [4, 4, 4]
 	});
+	setNote(t.db, ids.b, { source: 'home_team', body: 'Rustig gefloten' });
 	// The same two teams again, on the same day as a, and a third match for HC Alfa H1.
 	const again = createMatch(t.db, {
 		seasonId: refs.season1,
@@ -720,14 +726,18 @@ describe('statistics 7 to 21', () => {
 			cardsRed: 5
 		};
 		const deleted = createMatch(t.db, { ...extra, status: 'played' }).id;
-		setGrade(t.db, deleted, { source: 'coach', score10: 1, note: 'weg', authorName: 'Weg' });
+		setGrade(t.db, deleted, { source: 'coach', score10: 1, authorName: 'Weg' });
+		setNote(t.db, deleted, { source: 'coach', body: 'weg' });
 		softDeleteMatch(t.db, deleted);
 		for (const status of ['scheduled', 'cancelled'] as const) {
 			const id = createMatch(t.db, { ...extra, status }).id;
-			setGrade(t.db, id, { source: 'self', score10: 1, note: 'niet gespeeld' });
+			setGrade(t.db, id, { source: 'self', score10: 1 });
+			setNote(t.db, id, { source: 'self', body: 'niet gespeeld' });
 		}
-		setGrade(t.db, ids.b, { source: 'partner', score10: 1, note: 'ingetrokken' });
+		setGrade(t.db, ids.b, { source: 'partner', score10: 1 });
 		softDeleteGrade(t.db, ids.b, 'partner');
+		setNote(t.db, ids.b, { source: 'partner', body: 'ingetrokken' });
+		softDeleteNote(t.db, ids.b, 'partner');
 		expect(all()).toBe(before);
 	});
 
@@ -742,9 +752,11 @@ describe('statistics 7 to 21', () => {
 		expect(found.grades.find((grade) => grade.source === 'coach')).toMatchObject({
 			formVersion: 'v1_1to3',
 			itemScores: [2, 2, 2, 2, 2],
-			author: 'Carla Proef',
-			note: '<b>Goede positie</b>'
+			author: 'Carla Proef'
 		});
+		expect(found.notes).toEqual([
+			{ source: 'coach', body: '<b>Goede positie</b>', author: 'Carla Proef' }
+		]);
 	});
 
 	it('draws every chart next to a table, without inline styles', () => {

@@ -381,6 +381,62 @@ export const tournamentGrade = sqliteTable(
 );
 
 /**
+ * The free-text feedback note of one grade source of a match, with or without a grade. An empty
+ * body is a note the owner cleared. edited_at is set when the text was last changed by hand: an
+ * import never replaces such a note without asking. match_grade.note is what was there before this
+ * table and is no longer written or read, except from old revision snapshots.
+ */
+export const matchNote = sqliteTable(
+	'match_note',
+	{
+		...baseColumns(),
+		matchId: text('match_id')
+			.notNull()
+			.references(() => match.id, restrict),
+		source: text('source').notNull(),
+		body: text('body').notNull(),
+		authorName: text('author_name'),
+		/** When the author wrote it (the form's submission time), when known. */
+		authoredAt: text('authored_at'),
+		editedAt: text('edited_at')
+	},
+	(t) => [
+		timestampsCheck('match_note'),
+		checkOf('match_note_source_valid', inList('source', GRADE_SOURCES)),
+		checkOf('match_note_authored_at_valid', nullableIsoUtc('authored_at')),
+		checkOf('match_note_edited_at_valid', nullableIsoUtc('edited_at')),
+		uniqueIndex('match_note_match_source_live').on(t.matchId, t.source).where(whereLive),
+		index('match_note_match_id_idx').on(t.matchId)
+	]
+);
+
+/**
+ * The note of an international tournament and season, with or without a grade. Changing or clearing
+ * it soft deletes the row, so earlier texts stay.
+ */
+export const tournamentNote = sqliteTable(
+	'tournament_note',
+	{
+		...baseColumns(),
+		competitionId: text('competition_id')
+			.notNull()
+			.references(() => competition.id, restrict),
+		seasonId: text('season_id')
+			.notNull()
+			.references(() => season.id, restrict),
+		body: text('body').notNull()
+	},
+	(t) => [
+		timestampsCheck('tournament_note'),
+		checkOf('tournament_note_body_present', `(length("body") > 0)`),
+		uniqueIndex('tournament_note_competition_season_live')
+			.on(t.competitionId, t.seasonId)
+			.where(whereLive),
+		index('tournament_note_season_id_idx').on(t.seasonId)
+	]
+);
+
+/**
  * Full snapshot of a match and its grades after every change. Immutable: triggers reject UPDATE,
  * DELETE and replacing INSERTs (migration 0001). created_at is the time of the change.
  */
@@ -410,7 +466,7 @@ export const matchRevision = sqliteTable(
 
 /**
  * Feedback the owner typed in by hand: a top, a tip or a remark, without a grade
- * (docs/decisions/0014). A tip with a point_status is a development point.
+ * (docs/decisions/0015). A tip with a point_status is a development point.
  */
 export const feedbackEntry = sqliteTable(
 	'feedback_entry',

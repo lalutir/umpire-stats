@@ -191,6 +191,7 @@ export const DECISIONS: Readonly<Record<string, { name: string; values?: Values 
 	name: { name: 'naam', values: { new: 'nieuw' } },
 	link: { name: 'koppeling', values: { new: 'nieuw' } },
 	grade: { name: 'cijfer', values: { keep: 'behouden', replace: 'vervangen' } },
+	note: { name: 'notitie', values: { keep: 'behouden', replace: 'vervangen' } },
 	row: { name: 'rij', values: { new: 'nieuw', apply: 'toepassen' } },
 	cancel: { name: 'afgelasten', values: { apply: 'toepassen' } },
 	scope: { name: 'niveau', values: SCOPE },

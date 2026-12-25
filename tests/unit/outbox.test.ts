@@ -76,6 +76,38 @@ describe('saveToOutbox', () => {
 		expect(record.touched).toEqual([]);
 	});
 
+	it('does not count a pre-filled tournament note as typed', async () => {
+		const record = await saveToOutbox(
+			memoryStore(),
+			input({ fields: { id, tournamentNote: 'Sterk', tournamentNoteShown: 'Sterk' } })
+		);
+		expect(record.touched).toEqual([]);
+	});
+
+	it('keeps a typed note that a later save no longer posts', async () => {
+		const store = memoryStore();
+		const first = await saveToOutbox(
+			store,
+			input({ fields: { id, status: 'played', 'grade.self.note': 'Onderweg' }, shown: { id } })
+		);
+		// Switched to scheduled: the form then has no note field.
+		const second = await saveToOutbox(
+			store,
+			input({ fields: { id, status: 'scheduled' }, shown: first.fields })
+		);
+		expect(second.fields['grade.self.note']).toBe('Onderweg');
+		expect(second.touched).toContain('grade.self.note');
+		// Back to played and emptied: the cleared note replaces the kept one.
+		const third = await saveToOutbox(
+			store,
+			input({
+				fields: { id, status: 'played', 'grade.self.note': '' },
+				shown: { ...second.fields }
+			})
+		);
+		expect(third.fields['grade.self.note']).toBe('');
+	});
+
 	it('refuses a form without a match id', async () => {
 		await expect(saveToOutbox(memoryStore(), input({ fields: { id: '' } }))).rejects.toThrow();
 	});

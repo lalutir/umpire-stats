@@ -50,7 +50,8 @@ src/
                      ledger, execute, lifecycle, verify) for the owner's sheet; refassist/ (parse, execute, ledger, lifecycle)
                      for the saved appointments page; competition-split.ts for cup rounds
       matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
-                     (defaults, suggestions, values of a stored match), history.ts (readable revision diffs)
+                     (defaults, suggestions, values of a stored match), history.ts (readable revision diffs),
+                     note-meta.ts (author and date line of a note)
       stats/         pure aggregations, one file per statistic, plus filters.ts (the predicates the
                      drill-down shares), class-level.ts, common.ts and types.ts; db/stats-facts.ts
                      loads the facts and db/stats-selection.ts applies the filters for the pages

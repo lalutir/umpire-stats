@@ -119,20 +119,28 @@
 		<p>{text.none}</p>
 	{/if}
 	<ul>
-		{#each summary.formNotes as note (`${note.matchId}-${note.source}`)}
+		{#each summary.formNotes as note (note.key)}
 			<li>
 				<!-- Joined here, so a note without a source never starts with a separator. -->
 				<p class="hint">
 					{[
-						note.source === 'other' ? null : nl.matches.sources[note.source],
+						note.source === 'tournament'
+							? nl.detail.tournament
+							: note.source === 'other'
+								? null
+								: nl.matches.sources[note.source],
 						note.author,
-						note.date ?? text.noDate
+						note.matchId === null ? note.match : (note.date ?? text.noDate)
 					]
 						.filter(Boolean)
 						.join(' · ')}
 				</p>
 				<blockquote class="written">{note.note}</blockquote>
-				<a href={resolve(toPublic(`/matches/${note.matchId}`) as '/')}>{labels[note.matchId]}</a>
+				{#if note.matchId === null}
+					<MatchLinks ids={note.matchIds} {labels} label={text.matches} />
+				{:else}
+					<a href={resolve(toPublic(`/matches/${note.matchId}`) as '/')}>{labels[note.matchId]}</a>
+				{/if}
 			</li>
 		{/each}
 	</ul>

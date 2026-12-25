@@ -8,6 +8,7 @@ export function fieldLabel(field: string): string {
 	if (field.startsWith('grade.')) {
 		const [, source, , item] = field.split('.');
 		const name = nl.matches.sources[source as FeedbackSource];
+		if (field.endsWith('.note')) return fill(nl.matches.noteOf, { source: name });
 		return item ? `${name}, ${(nl.matches.items as Record<string, string>)[item]}` : name;
 	}
 	const labels: Record<string, unknown> = nl.matches;
