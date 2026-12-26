@@ -28,7 +28,7 @@ import {
 	type WriteOptions
 } from '../../db/matches';
 import { latestRevision, type DbTransaction } from '../../db/revisions';
-import { competition, importRun, match, season, venue } from '../../db/schema';
+import { competition, match, season, venue } from '../../db/schema';
 import { applyEvents, journalLinks, type EventInput } from '../../tournaments/apply';
 import { cardFor } from '../../tournaments/suggest';
 import { splitCompetition } from '../competition-split';
@@ -43,7 +43,14 @@ import {
 	NameIndex,
 	type NameKind
 } from '../entities';
-import { hash12, nameRefId, resolveName, takeNameOps, type NameRun } from '../execute';
+import {
+	hash12,
+	hiddenByUndo,
+	nameRefId,
+	resolveName,
+	takeNameOps,
+	type NameRun
+} from '../execute';
 import { InvalidDecisionError, type Decisions, type Op } from '../types';
 import { loadRefassistLedger } from './ledger';
 import type {
@@ -203,24 +210,6 @@ function describe(run: Run, row: MatchRow, kind: LinkOption['kind']): LinkOption
 		away: name(run.teams, row.awayTeamId),
 		partnerName: name(run.persons, row.partnerId)
 	};
-}
-
-/** Only what an undone RefAssist run hid may come back; a match the owner deleted stays deleted. */
-function hiddenByUndo(tx: DbTransaction, row: MatchRow): boolean {
-	return (
-		row.source === 'refassist' &&
-		!!tx
-			.select({ id: importRun.id })
-			.from(importRun)
-			.where(
-				and(
-					eq(importRun.source, 'refassist'),
-					eq(importRun.status, 'undone'),
-					eq(importRun.updatedAt, row.deletedAt!)
-				)
-			)
-			.get()
-	);
 }
 
 /** Why a card without a match of its own is left out unless the owner includes it. */
@@ -472,7 +461,8 @@ function processCard(run: Run, item: Item, ops: Op[]): void {
 		['person', card.colleagues[0]]
 	] as const) {
 		const skipped = !item.identity && heldBack(card) !== null && !asked;
-		if (printed && !skipped && run.decisions.names[nameRefId(kind, printed)]) {
+		const chosen = printed ? run.decisions.names[nameRefId(kind, printed)] : undefined;
+		if (printed && !skipped && chosen && chosen !== 'new') {
 			resolve(run, kind, printed, ops);
 		}
 	}
@@ -515,7 +505,8 @@ function processCard(run: Run, item: Item, ops: Op[]): void {
 	run.claimed.add(current.id);
 	row.matchId = current.id;
 	if (current.deletedAt !== null) {
-		if (!hiddenByUndo(tx, current)) {
+		// Only what an undone RefAssist run hid may come back; a match the owner deleted stays deleted.
+		if (current.source !== 'refassist' || !hiddenByUndo(tx, current)) {
 			row.status = 'skipped';
 			row.reason = 'deleted';
 			return;

@@ -363,7 +363,7 @@ export const nl = {
 		names: {
 			heading: 'Namen controleren',
 			intro:
-				'Staat een naam hieronder met een andere spelling dan een bestaande? Kies dan de bestaande persoon of het bestaande team. Anders wordt er een nieuwe aangemaakt.',
+				'Staat een naam hieronder met een andere spelling dan een bestaande? Kies dan de bestaande persoon of het bestaande team, anders wordt er een nieuwe aangemaakt. Past een volledige naam bij precies één persoon die alleen met voorletter bekend is, dan is die al gekozen: controleer dat.',
 			person: 'Persoon',
 			team: 'Team',
 			legend: '{kind}: {printed}',
@@ -437,7 +437,7 @@ export const nl = {
 			nothingNew: 'Er is niets veranderd.',
 			changeHint: 'Ververs het voorbeeld na een wijziging, dan zie je wat er gaat gebeuren.',
 			undoIntro:
-				'Ongedaan maken verbergt de wedstrijden die deze import heeft aangemaakt en zet gewijzigde gegevens terug. Teams, personen en competities blijven bestaan.'
+				'Ongedaan maken verbergt de wedstrijden die deze import heeft aangemaakt en zet gewijzigde gegevens terug. Ook personen die deze import toevoegde en die bij geen andere wedstrijd staan, worden verborgen. Teams en competities blijven bestaan.'
 		},
 		totals: {
 			created: 'Nieuw',

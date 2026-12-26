@@ -46,9 +46,10 @@ describe('undo of an applied run', () => {
 		expect(env.count('match_grade', 'WHERE deleted_at IS NULL')).toBe(0);
 		expect(env.count('tournament_grade', 'WHERE deleted_at IS NULL')).toBe(0);
 		expect(env.count('attachment', 'WHERE deleted_at IS NULL')).toBe(0);
-		// A delete revision per match, after the 'import' ones, and the people stay.
+		// A delete revision per match, after the 'import' ones. The five colleagues the sheet added are
+		// hidden too, as no match names them any more; their rows stay (the snapshot above).
 		expect(env.count('match_revision', "WHERE reason = 'delete'")).toBe(30);
-		expect(env.count('person', 'WHERE deleted_at IS NULL')).toBe(5);
+		expect(env.count('person', 'WHERE deleted_at IS NULL')).toBe(0);
 
 		const { run, rows } = getExcelRun(env.t.db, runId);
 		expect(run.status).toBe('undone');

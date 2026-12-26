@@ -17,6 +17,8 @@ The owner has every historical feedback PDF, and the PDFs carry the match facts 
 3. Import international rows and their tournament grades from the Excel (no PDFs exist for those).
 4. RefAssist appointments for matches that have no form yet, and national competitions.
 
+Starting with RefAssist also works, as long as the PDFs still come before the Excel: a PDF form attaches to the RefAssist match with the same date and teams. The Excel has no dates or teams, so a row can only find its match by colleague and grades; a match without a PDF has no grades and has to be chosen by hand in the preview. An Excel run that came too early can be undone on its page and uploaded again after the PDFs.
+
 ## Pipeline
 
 ```
@@ -57,7 +59,7 @@ Open `/importeren/excel`, choose the `.xlsx` and press "Voorbeeld maken". The sh
 1. **Rows.** `external_id = excel:<scope>:<season>:<seq>:<n>`. A row before any season row, or without a usable season, is a failed row with a code (`no_season`, `bad_season`, `not_a_match_row`), kept raw, never half-imported. Grades follow the grammar above (`excel/grades.ts`); a formula whose result differs from the cached value keeps the cached score, drops the form data and is flagged. A typed national `Cijfer` that is not the mean of the grades is flagged `cijfer_not_reproducible` and kept as `legacy_overall_grade`.
 2. **New matches** have `source = 'excel'`, `status = 'played'`, integer cards (a blank cell is NULL plus a flag, never 0), the partner, and NULL date, kick-off, teams, venue and discipline. International rows add countries (trimmed), competition (scope `international`) and category. One `match_revision` (reason `import`) per created or changed match.
 3. **Tournament grade.** One `tournament_grade` per international competition and season when the `Cijfer` is typed identically on all its typed rows; differing values create none and are listed.
-4. **Linking to PDF matches.** A row is linked by default to a PDF-created match with the same season, the same partner and agreeing grades (within 0.05, at least one shared source) when that match is the only candidate and no other row wants it. Otherwise it becomes a new match and is listed as a decision; weaker candidates are offered as a choice. A linked row only fills NULL cards and the grade sources the match lacks; PDF grades stay, differences are flagged with both numbers.
+4. **Linking to PDF matches.** A row is linked by default to a match from another source with the same season, the same partner and agreeing grades (within 0.05, at least one shared source) when that match is the only candidate and no other row wants it. Otherwise it becomes a new match and is listed as a decision; weaker candidates are offered as a choice. The colleague does not have to be spelled the same: 'x. surname' on a match, a first name alone or a surname alone in the sheet count as possibly the same person. A linked row only fills NULL cards and the grade sources the match lacks; PDF grades stay, differences are flagged with both numbers.
 5. **Partner names** resolve through `person` and `person_alias`; variants in case and spacing silently, typos are offered on the review screen (default: a new person), "zelfde als" stores an alias, `(blank)` is ignored. Typos between two new names inside one file are only reported as a warning.
 6. **Re-import** compares the sheet now, the sheet at the last import and the database (three-way): an unchanged cell never overwrites an edit made in the app, a changed cell is an update with a diff and a revision, a blank cell never deletes. A row whose partner changed under an existing key is held (a row was inserted above it); `row.<ref>=apply` writes it. A run that changes many existing rows shows a warning. Importing the same file again changes nothing and closes at once.
 7. **Undo** soft-deletes what the run created (matches, grades, tournament grades, the attachment), restores what it filled or replaced and withdraws its aliases; it refuses in Dutch when a match of the run was changed afterwards, bulk edits included.
@@ -154,7 +156,7 @@ A matched card whose date, kick-off, venue, round, status, team, partner, discip
 
 **Cancelled appointments disappear from RefAssist** without a trace. When a later upload of the same season no longer holds a match that was imported as `scheduled`, the preview lists it and offers to set it to `cancelled`. Nothing is changed or deleted without that choice. A partial or filtered page must not cancel anything by itself.
 
-A partner written as initial and surname is offered as "same as" an existing person; the choice is stored as a `person_alias`. It is never merged silently.
+A partner written as initial and surname is offered as "same as" an existing person; the choice is stored as a `person_alias`. The other way round, a full name from a PDF or the sheet that fits exactly one person known only as 'x. surname' is pre-selected as that person on the preview, where the owner can change it. Nothing is merged without being shown (ADR 0007).
 
 A competition is reused by name (see Pipeline step 2). For a new one the preview asks for the scope (national, district, other), because the page does not say and national is the reason for this import.
 

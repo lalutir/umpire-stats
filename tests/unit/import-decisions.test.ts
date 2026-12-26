@@ -21,13 +21,18 @@ describe('decisionsFrom', () => {
 		});
 	});
 
-	it('leaves the defaults out: new person, new match, keep the grade', () => {
+	it('leaves the defaults out: new match, keep the grade', () => {
 		const decisions = decisionsFrom([
-			[`name.${ref}`, 'new'],
 			[`link.${ref}`, ''],
 			[`grade.${ref}.self`, 'keep']
 		]);
 		expect(decisions).toEqual({ names: {}, links: {}, grades: {} });
+	});
+
+	it('keeps a new person or team: for some names an existing one is pre-selected', () => {
+		const decisions = decisionsFrom([[`name.${ref}`, 'new']]);
+		expect(decisions.names).toEqual({ [ref]: 'new' });
+		expect(decisionsToSearch(decisions).get(`name.${ref}`)).toBe('new');
 	});
 
 	it.each([

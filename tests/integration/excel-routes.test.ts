@@ -8,6 +8,7 @@ import { ACTION } from '../../src/lib/urls';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
+import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	actions as bulkActions,
@@ -21,10 +22,12 @@ import {
 	actions as runActions,
 	load as runLoad
 } from '../../src/routes/(app)/import/excel/[runId]/+page.server';
+import RunPage from '../../src/routes/(app)/import/excel/[runId]/+page.svelte';
 import { load as reportLoad } from '../../src/routes/(app)/import/excel/[runId]/report/+page.server';
 import { nl } from '../../src/lib/i18n/nl';
 import { createAuthContext, setAuthContext } from '../../src/lib/server/auth/context';
-import { updateMatch } from '../../src/lib/server/db/matches';
+import { createMatch, updateMatch } from '../../src/lib/server/db/matches';
+import { createPerson, findOrCreateSeason } from '../../src/lib/server/import/entities';
 import { nameRefId } from '../../src/lib/server/import/execute';
 import { MAX_XLSX_BYTES } from '../../src/lib/server/import/limits';
 import { createUploadRun } from '../../src/lib/server/import/runs';
@@ -325,6 +328,29 @@ describe('the upload page', () => {
 // --- The run page --------------------------------------------------------------------------------
 
 describe('the run page: load', () => {
+	it('puts a match that could be linked, but is not, among the choices to make', async () => {
+		const now = env.ctx.now().toISOString();
+		createMatch(
+			env.t.db,
+			{
+				seasonId: findOrCreateSeason(env.t.db, '2024-2025', now),
+				scope: 'national',
+				matchDate: '2024-09-15',
+				partnerId: createPerson(env.t.db, 'a. Test', now).id,
+				status: 'played',
+				source: 'refassist'
+			},
+			{ now: () => now }
+		);
+		const runId = await uploadRun(book(row('Anna Test')));
+
+		const data = valueOf(await runLoadOf(runId));
+		const { body } = render(RunPage, { props: { data, form: null } as never });
+
+		expect(body).toContain('id="decisions-heading"');
+		expect(body).not.toContain('id="automatic-heading"');
+	});
+
 	it('sends a visitor that is not the owner to the login page', async () => {
 		const runId = await uploadRun();
 		for (const locals of [ANONYMOUS, HALF_LOGGED_IN]) {
@@ -507,7 +533,7 @@ describe('the run page: actions', () => {
 		expect(await runAction('refresh', runEvent(runId, [[`name.${ref}`, 'new']]))).toEqual({
 			kind: 'redirect',
 			status: 303,
-			location: `/importeren/excel/${runId}`
+			location: `/importeren/excel/${runId}?naam.${ref}=nieuw`
 		});
 		expect(env.count('match')).toBe(0);
 	});

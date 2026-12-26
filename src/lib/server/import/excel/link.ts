@@ -1,13 +1,15 @@
 // Which existing match does a sheet row belong to? The PDFs are imported first and carry date,
 // teams and grades, but not cards; the sheet carries cards and the partner. A sheet row is linked to
-// a PDF-created match when they agree on the season, the partner and the grades. This module only
-// proposes: it reads nothing, writes nothing, and its answer does not depend on the order of the rows.
+// a PDF-created match when they agree on the season, the partner and the grades. A sheet and
+// RefAssist spell a colleague differently, so a row names every person it could mean. This module
+// only proposes: it reads nothing, writes nothing, and its answer does not depend on the order of
+// the rows.
 //
-// A match is a strict candidate of a row when the season, the scope and the partner (the same
-// person) are equal, at least one grade source is present on both sides, and every source present
-// on both sides agrees to within SAME_GRADE. A match that has the season and the partner but whose
-// grades do not agree (or have nothing in common) is a near candidate: offered as a choice, never
-// as a default.
+// A match is a strict candidate of a row when the season and the scope are equal, its partner is one
+// of the persons the row could mean, at least one grade source is present on both sides, and every
+// source present on both sides agrees to within SAME_GRADE. A match that has the season and the
+// partner but whose grades do not agree (or have nothing in common) is a near candidate: offered as
+// a choice, never as a default.
 //
 // A row gets a default link only when it has exactly ONE strict candidate and no other row has that
 // match as a strict candidate as well. A match wanted by two rows, or a row with two matches to
@@ -32,7 +34,8 @@ export interface LinkableRow {
 	ref: string;
 	seasonId: string;
 	scope: MatchScope;
-	partnerId: string | null;
+	/** The persons the partner name of the row could mean; empty when the name is new. */
+	partnerIds: readonly string[];
 	grades: Array<{ source: GradeSource; score10: number }>;
 }
 
@@ -54,7 +57,9 @@ export interface LinkPlan {
 export const MAX_LINK_CHOICES = 8;
 
 function candidateOf(row: LinkableRow, match: LinkableMatch): LinkCandidate | null {
-	if (match.claimed || row.partnerId === null || match.partnerId !== row.partnerId) return null;
+	if (match.claimed || match.partnerId === null || !row.partnerIds.includes(match.partnerId)) {
+		return null;
+	}
 	if (match.seasonId !== row.seasonId || match.scope !== row.scope) return null;
 	const shared: LinkCandidate['shared'] = [];
 	for (const grade of row.grades) {

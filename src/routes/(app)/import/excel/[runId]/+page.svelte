@@ -132,8 +132,11 @@
 		});
 	}
 
-	const needing = $derived(data.decisionRows.filter((row) => row.needsDecision || row.kind === 'shifted'));
-	const automatic = $derived(data.decisionRows.filter((row) => !row.needsDecision && row.kind === 'link'));
+	// A row that could be linked but is not (it would become a new match) has to be seen.
+	const linked = (row: { kind: string; needsDecision: boolean; choice: string }) =>
+		row.kind === 'link' && !row.needsDecision && row.choice !== 'new';
+	const needing = $derived(data.decisionRows.filter((row) => !linked(row)));
+	const automatic = $derived(data.decisionRows.filter(linked));
 	const nothingNew = $derived(
 		data.run.status === 'applied' &&
 			data.totals !== null &&
