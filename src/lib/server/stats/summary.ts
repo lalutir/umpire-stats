@@ -115,7 +115,10 @@ export interface ManualEntry {
 	discipline: Discipline | null;
 }
 
-/** The newest form remarks, each with the matches it belongs to: a tournament note has several. */
+/**
+ * The newest form remarks, each with the matches it belongs to: a tournament note has several. One
+ * remark given to several matches (a tournament report does that) is quoted once, as the newest.
+ */
 function remarks(matches: readonly MatchFact[], tournamentNotes: readonly TournamentNoteFact[]) {
 	const ofTournament = new Map(
 		tournamentNotes.map((note) => {
@@ -124,12 +127,20 @@ function remarks(matches: readonly MatchFact[], tournamentNotes: readonly Tourna
 			return [`${note.seasonId} ${competition}`, played.map((fact) => fact.id)];
 		})
 	);
-	return feedbackStats(matches, {}, tournamentNotes)
-		.entries.slice(0, QUOTES)
-		.map((entry) => ({
-			...entry,
-			matchIds: entry.matchId === null ? ofTournament.get(entry.key)! : [entry.matchId]
-		}));
+	const entries = feedbackStats(matches, {}, tournamentNotes).entries.map((entry) => ({
+		...entry,
+		matchIds: entry.matchId === null ? ofTournament.get(entry.key)! : [entry.matchId]
+	}));
+	const quotes = new Map<string, (typeof entries)[number]>();
+	for (const entry of entries) {
+		// Tournament notes keep their own quote: each is headed by its tournament.
+		const tournament = entry.matchId === null ? entry.key : null;
+		const same = JSON.stringify([entry.source, entry.author, entry.note, tournament]);
+		const quote = quotes.get(same);
+		if (quote) quote.matchIds.push(...entry.matchIds);
+		else quotes.set(same, entry);
+	}
+	return [...quotes.values()].slice(0, QUOTES);
 }
 
 export function summarise<T extends ManualEntry>(

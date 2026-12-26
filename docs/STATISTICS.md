@@ -51,7 +51,7 @@ Counting and averaging only: no text is interpreted and no advice is generated (
 - **Overall grade**: the mean over matches of the overall grade of each.
 - **Self minus others**: statistic 9 (calibration) on the matches of the period.
 - **Coverage**: matches with a grade, with item scores and with a note.
-- **Quotes**: the 5 newest form notes (a tournament note included, linked to every counted match of its tournament), typed tops and typed tips. Typed feedback follows its own date; with a veld or zaal filter it needs a linked match of that kind.
+- **Quotes**: the 5 newest form notes (a tournament note included, linked to every counted match of its tournament; the same text from the same source and author on several matches is one quote, linked to all of them), typed tops and typed tips. Typed feedback follows its own date; with a veld or zaal filter it needs a linked match of that kind.
 
 ## Season report (`/report`)
 
