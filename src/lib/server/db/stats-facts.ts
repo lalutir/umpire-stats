@@ -57,7 +57,8 @@ function venueRef(venueName: string | null): MatchFact['venue'] {
 
 /**
  * The matches whose imported result had a bracketed score (a shoot-out), with the score in front of
- * it. Read from the raw rows of applied PDF runs; an undone row says nothing any more.
+ * it. Read from the raw rows of applied PDF runs, feedback forms and tournament reports alike; an
+ * undone row says nothing any more.
  */
 function shootoutScores(db: AppDatabase): Map<string, Set<string>> {
 	const rows = db
@@ -76,8 +77,11 @@ function shootoutScores(db: AppDatabase): Map<string, Set<string>> {
 		.all();
 	const scores = new Map<string, Set<string>>();
 	for (const { matchId, raw } of rows) {
-		const result = (JSON.parse(raw) as { parsed?: { match?: { result?: string | null } } }).parsed
-			?.match?.result;
+		const stored = JSON.parse(raw) as {
+			parsed?: { match?: { result?: string | null } };
+			assignment?: { result?: string | null };
+		};
+		const result = stored.parsed?.match?.result ?? stored.assignment?.result;
 		const main = result?.includes('(') ? /^\s*(\d+)\s*-\s*(\d+)/.exec(result) : null;
 		if (!main) continue;
 		const found = scores.get(matchId!) ?? new Set<string>();

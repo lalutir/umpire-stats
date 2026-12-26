@@ -765,7 +765,9 @@ export const importRun = sqliteTable(
 		rowsFailed: integer('rows_failed').notNull().default(0),
 		/** The user id; plain text like match_revision.changed_by. */
 		createdBy: text('created_by'),
-		decisionsJson: text('decisions_json')
+		decisionsJson: text('decisions_json'),
+		/** One of IMPORT_FORMATS, or NULL for the usual file of the source. Validated in code. */
+		format: text('format')
 	},
 	(t) => [
 		timestampsCheck('import_run'),

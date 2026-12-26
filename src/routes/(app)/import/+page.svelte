@@ -55,6 +55,9 @@
 	<p>
 		<a href={resolve(toPublic('/import/refassist') as '/')}>{nl.importRefassist.linkFromImport}</a>
 	</p>
+	<p>
+		<a href={resolve(toPublic('/import/report') as '/')}>{nl.importReport.linkFromImport}</a>
+	</p>
 
 	<section aria-labelledby="recent-heading">
 		<h2 id="recent-heading">{nl.import.recent.heading}</h2>

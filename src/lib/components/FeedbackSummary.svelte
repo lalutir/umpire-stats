@@ -131,7 +131,7 @@
 						.join(' · ')}
 				</p>
 				<blockquote class="written">{note.note}</blockquote>
-				{#if note.matchId === null}
+				{#if note.matchId === null || note.matchIds.length > 1}
 					<MatchLinks ids={note.matchIds} {labels} label={text.matches} />
 				{:else}
 					<a href={resolve(toPublic(`/matches/${note.matchId}`) as '/')}>{labels[note.matchId]}</a>

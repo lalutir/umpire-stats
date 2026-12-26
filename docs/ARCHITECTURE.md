@@ -49,7 +49,8 @@ src/
                      pdf/ (extract, layout, forms, parse, normalise) for the feedback PDFs; xlsx/ (zip, read: bounded
                      reader for an uploaded workbook) and excel/ (grades, sheet, link, compare, plan, tournament,
                      ledger, execute, lifecycle, verify) for the owner's sheet; refassist/ (parse, execute, ledger, lifecycle)
-                     for the saved appointments page; competition-split.ts for cup rounds
+                     for the saved appointments page; report/ (parse, link, execute, lifecycle) for a tournament
+                     performance report (ADR 0017); competition-split.ts for cup rounds
       matches/       the match form: save.ts (create and edit in one transaction), form-data.ts
                      (defaults, suggestions, values of a stored match), history.ts (readable revision diffs),
                      note-meta.ts (author and date line of a note)
@@ -75,7 +76,7 @@ src/
       matches/ (list, new, [id], [id]/edit, cards-missing, bulk) seasons/ competitions/ teams/ venues/ tournaments/ stats/ settings/ feedback/ (summary and typed entries, new, [id]) report/ (printable season report,
                      built by stats/report.ts; components/report/)
       export/ (page and POST download of the full export)
-      import/ (PDF upload, excel/ upload, run page and report, refassist/ upload and run page)
+      import/ (PDF upload, excel/ upload, run page and report, refassist/ and report/ upload and run page)
     api/             only what the PWA sync needs (outbox)
   hooks.ts           reroute: a Dutch address to its English route folder
   hooks.server.ts    init (config, migrations) and the default-deny handle

@@ -247,6 +247,22 @@ describe('a chosen range', () => {
 	});
 });
 
+describe('one remark on several matches', () => {
+	const given = (id: string, date: string, author: string | null = 'Sam') =>
+		fact(id, date, [], { notes: [{ source: 'coach', author, body: 'Rustig' }] });
+
+	it('is quoted once, as the newest, so it does not fill every place', () => {
+		const repeated = ['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map((id) => given(id, '2026-10-01'));
+		const summary = run([...current, ...repeated, given('other', '2026-10-02', 'Kim')]);
+		expect(summary.formNotes.map((quote) => [quote.author, quote.matchIds.length])).toEqual([
+			['Kim', 1],
+			['Sam', 6],
+			[null, 1]
+		]);
+		expect(summary.coverage.notes).toHaveLength(8);
+	});
+});
+
 describe('a tournament note', () => {
 	const cup = (id: string, date: string) =>
 		fact(id, date, [], { scope: 'international', competitionName: 'Euro Cup' });
