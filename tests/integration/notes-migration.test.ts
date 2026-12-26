@@ -90,12 +90,15 @@ describe('upgrading to the note tables', () => {
 			[
 				{ id: copied, body: 'Goed\ngedaan' },
 				{ id: ofDeleted, body: 'Van verwijderde wedstrijd' }
-			].map((row) => ({
-				...row,
-				author_name: 'Carla Proef',
-				authored_at: '2026-09-02T08:00:00.000Z',
-				edited_at: null
-			}))
+			]
+				// ids made in the same millisecond do not sort in the order they were made
+				.sort((a, b) => a.id.localeCompare(b.id))
+				.map((row) => ({
+					...row,
+					author_name: 'Carla Proef',
+					authored_at: '2026-09-02T08:00:00.000Z',
+					edited_at: null
+				}))
 		);
 		expect(t.sqlite.prepare('SELECT body FROM tournament_note').all()).toEqual([
 			{ body: 'Toernooinotitie' }
