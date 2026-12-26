@@ -32,7 +32,17 @@ describe('option texts equal the tables in docs/FORMS.md', () => {
 	});
 
 	it('T1', () => {
-		expect([...TEMPLATES.T1.options]).toEqual(t1);
+		expect(TEMPLATES.T1.options.map(({ score, text }) => ({ score, text }))).toEqual(t1);
+	});
+
+	it('an alternative spelling is found as its own option and as nothing else', () => {
+		for (const [template, definition] of Object.entries(TEMPLATES)) {
+			for (const option of definition.options) {
+				for (const spelling of option.alsoPrinted ?? []) {
+					expect(optionsIn(spelling), spelling).toEqual([{ template, score: option.score }]);
+				}
+			}
+		}
 	});
 
 	it('T2 and T3', () => {

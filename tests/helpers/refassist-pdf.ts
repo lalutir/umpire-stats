@@ -53,6 +53,8 @@ export interface FormOptions {
 	unanswered?: ItemCode;
 	/** Select two options for this item. */
 	doubleAnswered?: ItemCode;
+	/** Print this text for the highest option instead of the one in TEMPLATES. */
+	topOptionText?: string;
 	/** Replace the second title line (for an unknown form). */
 	titleLine2?: string;
 	/** Print the first row's labels in the regular font instead of bold. */
@@ -226,10 +228,14 @@ function itemBlock(
 	item: ItemCode,
 	template: TemplateId,
 	selected: number[],
-	statement: string
+	statement: string,
+	topOptionText?: string
 ): void {
 	const title = ITEM_TITLE[item];
-	const options = TEMPLATES[template].options;
+	const top = TEMPLATES[template].scaleMax;
+	const options = TEMPLATES[template].options.map((option) =>
+		option.score === top && topOptionText ? { ...option, text: topOptionText } : option
+	);
 	// T1: one row of three cells. T2 and T3: a grid, 3 cells then 2 (docs/FORMS.md).
 	const positions =
 		template === 'T1'
@@ -333,7 +339,8 @@ export function buildFormPdf(options: FormOptions): Buffer {
 			selected,
 			o.kind === 'self'
 				? 'Ik begeleid de wedstrijd proactief, met acceptatie voor beslissingen.'
-				: 'De scheidsrechter begeleidt de wedstrijd proactief, met acceptatie voor beslissingen.'
+				: 'De scheidsrechter begeleidt de wedstrijd proactief, met acceptatie voor beslissingen.',
+			o.topOptionText
 		);
 	});
 

@@ -54,6 +54,8 @@ T1 (left to right):
 | 2 | Kan het niveau van de wedstrijd aan |
 | 1 | Kan het niveau van de wedstrijd (nog) niet aan |
 
+The `(t)` stands for the first and third person. The reader accepts `Presteer beter` (what a self form would print) as well as `Presteert beter` and `Presteer(t) beter`; which of these each real form prints has not been checked.
+
 T2 and T3 (grid order, row by row: 5, 4, 3 on the first row, 2, 1 on the second):
 
 | Score | T2 option text | T3 option text |

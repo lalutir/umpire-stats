@@ -63,15 +63,27 @@ export function expectedItems(kind: FormKind, template: TemplateId): readonly It
 	}
 }
 
+interface Option {
+	score: number;
+	text: string;
+	/** Other ways a form may print the same option. */
+	alsoPrinted?: readonly string[];
+}
+
 export const TEMPLATES: Record<
 	TemplateId,
-	{ scaleMax: 3 | 5; formVersion: FormVersion; options: ReadonlyArray<{ score: number; text: string }> }
+	{ scaleMax: 3 | 5; formVersion: FormVersion; options: readonly Option[] }
 > = {
 	T1: {
 		scaleMax: 3,
 		formVersion: 'v1_1to3',
 		options: [
-			{ score: 3, text: 'Presteer(t) beter dan het niveau van de wedstrijd' },
+			{
+				score: 3,
+				text: 'Presteer(t) beter dan het niveau van de wedstrijd',
+				// "(t)" covers the first and third person; a self form may print only its own.
+				alsoPrinted: ['Presteer beter dan het niveau van de wedstrijd']
+			},
 			{ score: 2, text: 'Kan het niveau van de wedstrijd aan' },
 			{ score: 1, text: 'Kan het niveau van de wedstrijd (nog) niet aan' }
 		]
@@ -133,14 +145,14 @@ const COMPACT_OPTIONS = TEMPLATE_IDS.flatMap((template) =>
 	TEMPLATES[template].options.map((option) => ({
 		template,
 		score: option.score,
-		key: compact(option.text)
+		keys: [option.text, ...(option.alsoPrinted ?? [])].map(compact)
 	}))
 );
 
-/** Every option text (any template) that the given bold text contains. */
+/** Every option (any template) whose text the given bold text contains. */
 export function optionsIn(boldText: string): OptionMatch[] {
-	const key = compact(boldText);
-	return COMPACT_OPTIONS.filter((option) => key.includes(option.key)).map(
+	const bold = compact(boldText);
+	return COMPACT_OPTIONS.filter((option) => option.keys.some((key) => bold.includes(key))).map(
 		({ template, score }) => ({ template, score })
 	);
 }
