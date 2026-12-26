@@ -264,18 +264,28 @@ describe('the header decides which column is which', () => {
 		expect(error).toMatchObject({ code: 'missing_column', detail: 'Internationaal: Country1' });
 	});
 
-	it('refuses a workbook without the data sheets, naming the sheet', () => {
+	it('refuses a workbook without either data sheet', () => {
 		const bytes = buildXlsx([{ name: 'Blad1', rows: [['x']] }]);
-		expect(refusal(() => rowsOf(bytes))).toMatchObject({
-			code: 'missing_sheet',
-			detail: 'Nationaal'
-		});
-		const onlyNational = buildXlsx([
-			nationalSheet().season('2024/2025').match({ partner: 'A', self: 8 }).toSheet()
-		]);
-		expect(refusal(() => rowsOf(onlyNational))).toMatchObject({
-			code: 'missing_sheet',
-			detail: 'Internationaal'
+		expect(refusal(() => rowsOf(bytes))).toMatchObject({ code: 'missing_sheet' });
+	});
+
+	it('reads a workbook that has only one of the two data sheets', () => {
+		for (const [sheet, scope] of [
+			[nationalSheet(), 'national'],
+			[internationalSheet(), 'international']
+		] as const) {
+			sheet.season('2024/2025').match({ partner: 'A', self: 8 });
+			const found = matches(rowsOf(buildXlsx([sheet.toSheet()])));
+			expect(found.map((row) => row.externalId)).toEqual([`excel:${scope}:2024-2025:1:1`]);
+		}
+	});
+
+	it('still checks the header of the one data sheet that is there', () => {
+		const sheet = internationalSheet();
+		sheet.rows[0] = NATIONAL_HEADER;
+		expect(refusal(() => rowsOf(buildXlsx([sheet.toSheet()])))).toMatchObject({
+			code: 'missing_column',
+			detail: 'Internationaal: Country1'
 		});
 	});
 

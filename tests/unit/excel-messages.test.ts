@@ -13,7 +13,7 @@ import { UPLOAD_ERROR_CODES, type UploadErrorCode } from '../../src/lib/server/i
 // the readers and the texts in nl.ts in step, and keep parser text and file content off the page.
 
 const texts: Record<string, string> = nl.importExcel.errors;
-const WITH_DETAIL: UploadErrorCode[] = ['missing_sheet', 'missing_column'];
+const WITH_DETAIL: UploadErrorCode[] = ['missing_column'];
 
 describe('the Dutch text of an upload refusal', () => {
 	it('has its own text for every code the readers can raise, and no text without a code', () => {
@@ -36,9 +36,9 @@ describe('the Dutch text of an upload refusal', () => {
 		}
 	});
 
-	it('names the sheet or column that is missing, and only there', () => {
-		expect(uploadErrorMessage({ code: 'missing_sheet', detail: 'Internationaal' })).toBe(
-			'Het blad Internationaal ontbreekt in het bestand.'
+	it('names both sheets when neither is there, and the column that is missing', () => {
+		expect(uploadErrorMessage({ code: 'missing_sheet', detail: null })).toBe(
+			'In het bestand staat geen blad Nationaal of Internationaal.'
 		);
 		expect(uploadErrorMessage({ code: 'missing_column', detail: 'Collega2' })).toBe(
 			'In het bestand ontbreekt een kolom (Collega2).'

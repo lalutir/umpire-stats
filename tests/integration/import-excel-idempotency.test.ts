@@ -9,8 +9,10 @@ import {
 	createExcelRun,
 	getExcelRun,
 	previewExcelRun,
-	storedExcelRows
+	storedExcelRows,
+	storedExcelSummary
 } from '../../src/lib/server/import/excel/lifecycle';
+import { verifyExcelRun } from '../../src/lib/server/import/excel/verify';
 import { hash12 } from '../../src/lib/server/import/execute';
 import { NO_DECISIONS } from '../../src/lib/server/import/types';
 import { createExcelEnv, type ExcelEnv } from '../helpers/excel-env';
@@ -24,6 +26,7 @@ import {
 	type DataSheet,
 	type RowSpec
 } from '../helpers/excel-fixture';
+import { buildXlsx } from '../helpers/xlsx';
 
 let env: ExcelEnv;
 beforeEach(() => {
@@ -53,6 +56,52 @@ function book(...rows: RowSpec[]): Uint8Array {
 }
 
 const KEY = (n: number) => `excel:national:2024-2025:${n}:1`;
+
+/** The standard workbook after its Nationaal sheet was removed; the Totaal sheets are kept. */
+function withoutNational(): Uint8Array {
+	const { international, totals } = standardParts();
+	return buildXlsx([international.toSheet(), ...(totals ?? [])]);
+}
+
+describe('a workbook with one of the two data sheets', () => {
+	const national = () => env.count('match', "WHERE scope = 'national' AND deleted_at IS NULL");
+
+	it('changes and removes nothing that was imported from the sheet left out', () => {
+		env.importWorkbook(standardWorkbook());
+		const before = env.snapshot();
+		const matches = env.rows('SELECT * FROM match ORDER BY id');
+		const grades = env.rows('SELECT * FROM match_grade ORDER BY id');
+
+		const { runId, closed } = createExcelRun(env.ctx, {
+			name: 'international.xlsx',
+			bytes: withoutNational()
+		});
+
+		// A sheet that is left out is reported, but gives nothing to decide: the run closes at once.
+		expect(closed).toBe(true);
+		const { run } = getExcelRun(env.t.db, runId);
+		expect(run).toMatchObject({ rowsCreated: 0, rowsUpdated: 0, rowsSkipped: 6, rowsFailed: 0 });
+		expect(storedExcelSummary(run)?.warnings).toEqual(['sheet_absent:Nationaal']);
+		expect(env.snapshot()).toEqual(before);
+		expect(env.rows('SELECT * FROM match ORDER BY id')).toEqual(matches);
+		expect(env.rows('SELECT * FROM match_grade ORDER BY id')).toEqual(grades);
+	});
+
+	it('imports the international sheet on its own and reports only that part', () => {
+		const runId = env.importWorkbook(withoutNational());
+
+		expect(env.count('match')).toBe(6);
+		expect(national()).toBe(0);
+		const report = verifyExcelRun(env.t.db, runId);
+		expect(report.scopes.map((entry) => entry.scope)).toEqual(['international']);
+		expect(report.summary.differs).toBe(0);
+
+		// The full file later adds the national matches and leaves the international ones alone.
+		env.importWorkbook(standardWorkbook());
+		expect(env.count('match')).toBe(30);
+		expect(national()).toBe(24);
+	});
+});
 
 describe('the same file again', () => {
 	it('gives zero new or changed rows, also for a re-saved copy of the same content', () => {

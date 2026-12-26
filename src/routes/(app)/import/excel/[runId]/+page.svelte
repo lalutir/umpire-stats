@@ -60,6 +60,9 @@
 		const at = code.indexOf(':');
 		const name = at < 0 ? code : code.slice(0, at);
 		const rest = at < 0 ? '' : code.slice(at + 1);
+		if (name === 'sheet_absent') {
+			return fill(texts.sheet_absent, { sheet: rest });
+		}
 		if (name === 'many_changes') {
 			const [scope, season, changed, total] = rest.split(':');
 			return fill(texts.many_changes, { scope: scopeText(scope), season, changed, total });
