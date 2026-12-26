@@ -81,6 +81,13 @@ export const IMPORT_SOURCES = ['excel', 'refassist', 'refassist_pdf'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
 /**
+ * What a run reads when its source alone does not say it (import_run.format). A tournament report
+ * is a PDF, so its source is 'refassist_pdf'; adding a source would rebuild import_run.
+ */
+export const IMPORT_FORMATS = ['tournament_report'] as const;
+export type ImportFormat = (typeof IMPORT_FORMATS)[number];
+
+/**
  * Life of an import run. 'previewed': parsed and stored, nothing written to the match tables yet.
  * 'applied': written (also set at once when there was nothing to write). 'discarded': the preview
  * was dropped. 'undone': an applied run was reverted (soft deletes and restores, nothing removed).

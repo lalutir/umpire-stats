@@ -1,10 +1,11 @@
 # Importing data
 
-Three sources, one pipeline.
+Four sources, one pipeline.
 
 1. **Excel**: the owner's existing sheet (one-off migration, may be re-run while the sheet is still being filled).
 2. **RefAssist feedback PDFs** (`refassist_pdf`): the forms described in `FORMS.md`. Machine-readable, and they carry date, teams, class, poule, venue, result and both umpires. This is the best source for match facts and for new grades going forward.
 3. **RefAssist appointments** (`refassist`, a saved web page): national competitions, and anything else only available there. No API is known, so the app must not depend on one.
+4. **Tournament performance reports** (a PDF from the organiser of an international tournament): dates, times, results and written feedback for matches the sheet already made. See "Tournament report" below.
 
 Everything goes through the same steps so that re-running an import never duplicates anything and every imported row stays auditable.
 
@@ -16,6 +17,7 @@ The owner has every historical feedback PDF, and the PDFs carry the match facts 
 2. Then import the Excel. Each Excel row is matched to an existing match using the partner name (`Collega2` equals the other umpire on the PDFs), the season, and the grades (self, partner, coach, team grades are on both sides and must agree); matched rows only add cards and flag grade differences. Rows with no match (no PDF available) create new matches without date or teams, as before.
 3. Import international rows and their tournament grades from the Excel (no PDFs exist for those).
 4. RefAssist appointments for matches that have no form yet, and national competitions.
+5. Tournament reports, after the Excel: they add to the international matches and create none.
 
 Starting with RefAssist also works, as long as the PDFs still come before the Excel: a PDF form attaches to the RefAssist match with the same date and teams. The Excel has no dates or teams, so a row can only find its match by colleague and grades; a match without a PDF has no grades and has to be chosen by hand in the preview. An Excel run that came too early can be undone on its page and uploaded again after the PDFs.
 
@@ -85,6 +87,20 @@ Open `/importeren`, choose one or many PDFs (a phone's file picker works; up to 
 
 Tests use PDFs generated in code (`tests/helpers/refassist-pdf.ts`), never the owner's real files. To compare the reader with real files, run `npm run pdf:check -- <folder>`: it prints one line per file and a summary (counts per kind, template, season, discipline), with no names unless `--names`.
 
+
+## Tournament report (built, `docs/decisions/0017-tournament-report-import.md`)
+
+Open `/importeren/toernooirapport`, choose the performance report of one tournament (a PDF) and press "Voorbeeld maken".
+
+1. Read from the report: event, place, dates, "Entered By", the overall mark, the "Notes" text and the "Match Assignments" table (competition, match, date and time, result, role). Every row is kept as an `import_row`, the original is stored like a feedback form.
+2. **Only assignments as U1 or U2** are used; the others are listed and skipped.
+3. Each is matched to an **existing international match** by the pair of countries (the report's three-letter codes against the sheet's names, in either order; a fourth letter is a second side, `BELB` = `BEL`), and by age group and gender from the class texts when two matches share a pair. Candidates are the matches of the season of the tournament's first day, without a date or with that date. No match, or more than one that fits, is for the owner to choose in the preview; "Niet importeren" leaves a row out. A choice is remembered on the next upload.
+4. **Empty fields are filled**: date, start time (only for a place ending in `NED`, as Europe/Amsterdam time), score (turned round when the match lists the countries the other way; a shoot-out is not part of the score) and the tournament day when the match is in a tournament. A match with another date gets nothing. The season stays.
+5. **The "Notes" text becomes the umpire coach's note** on every international match of the same competition and season, also matches the report does not list. A different note already there is shown next to it and kept unless "vervangen" is ticked.
+6. **The report's mark is not imported.** The preview shows it next to the stored tournament grade.
+7. Confirm, discard and undo work as for the other imports. Uploading the same report again changes nothing and closes the run at once.
+
+Tests use PDFs generated in code (`tests/helpers/report-pdf.ts`).
 
 ## RefAssist import
 

@@ -37,10 +37,12 @@ export const PAGES: ReadonlyArray<readonly [string, string]> = [
 	['/import', '/importeren'],
 	['/import/excel', '/importeren/excel'],
 	['/import/refassist', '/importeren/refassist'],
+	['/import/report', '/importeren/toernooirapport'],
 	['/import/:id', '/importeren/:id'],
 	['/import/excel/:id', '/importeren/excel/:id'],
 	['/import/excel/:id/report', '/importeren/excel/:id/rapport'],
 	['/import/refassist/:id', '/importeren/refassist/:id'],
+	['/import/report/:id', '/importeren/toernooirapport/:id'],
 	['/seasons', '/seizoenen'],
 	['/competitions', '/competities'],
 	['/competitions/split', '/competities/splitsen'],
@@ -207,7 +209,7 @@ export const PARAMS: Readonly<Record<string, { name: string; values?: Values }>>
 /** The fields of an import preview, `<kind>.<ref>` and `grade.<ref>.<source>`, in its address. */
 export const DECISIONS: Readonly<Record<string, { name: string; values?: Values }>> = {
 	name: { name: 'naam', values: { new: 'nieuw' } },
-	link: { name: 'koppeling', values: { new: 'nieuw' } },
+	link: { name: 'koppeling', values: { new: 'nieuw', none: 'geen' } },
 	grade: { name: 'cijfer', values: { keep: 'behouden', replace: 'vervangen' } },
 	note: { name: 'notitie', values: { keep: 'behouden', replace: 'vervangen' } },
 	row: { name: 'rij', values: { new: 'nieuw', apply: 'toepassen' } },

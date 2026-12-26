@@ -49,10 +49,12 @@ The auth guard (`createHandle` in `src/lib/server/auth/handle.ts`, wired up in `
 | `/import` | Old address: 308 to `/importeren`. |
 | `/import/excel` | Old address: 308 to `/importeren/excel`. |
 | `/import/refassist` | Old address: 308 to `/importeren/refassist`. |
+| `/import/report` | Old address: 308 to `/importeren/toernooirapport`. |
 | `/import/:id` | Old address: 308 to `/importeren/:id`. |
 | `/import/excel/:id` | Old address: 308 to `/importeren/excel/:id`. |
 | `/import/excel/:id/report` | Old address: 308 to `/importeren/excel/:id/rapport`. |
 | `/import/refassist/:id` | Old address: 308 to `/importeren/refassist/:id`. |
+| `/import/report/:id` | Old address: 308 to `/importeren/toernooirapport/:id`. |
 | `/seasons` | Old address: 308 to `/seizoenen`. |
 | `/competitions` | Old address: 308 to `/competities`. |
 | `/competitions/split` | Old address: 308 to `/competities/splitsen`. |

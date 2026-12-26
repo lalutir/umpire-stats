@@ -12,6 +12,8 @@
 //   cancel.<ref>               'apply': set a match that is gone from the page to cancelled
 //   scope.<ref>                national, district or other, for a new competition
 //   comp.<ref>, round.<ref>    the corrected split of a competition text ('' round = no round)
+// Tournament report runs use link.<ref> = the match of an assignment, or 'none' (do not import), and
+// note.<ref>.
 // PDF and RefAssist runs also use:
 //   event.<ref>                'none', 'new' or a tournament id for the match
 //   ename.<ref>                the name of a tournament the run creates, per proposal
@@ -39,6 +41,7 @@ export function decisionsFrom(entries: Iterable<[string, unknown]>): Decisions {
 		} else if (kind === 'link' && extra === undefined) {
 			if (isUuidV7(value)) decisions.links[ref] = value;
 			else if (value === 'new') (decisions.fresh ??= {})[ref] = true;
+			else if (value === 'none') (decisions.skip ??= {})[ref] = true;
 		} else if (kind === 'cancel' && extra === undefined) {
 			if (value === 'apply') (decisions.cancel ??= {})[ref] = true;
 		} else if (kind === 'scope' && extra === undefined) {
@@ -83,6 +86,7 @@ export function decisionsToSearch(decisions: Decisions): URLSearchParams {
 	for (const ref of Object.keys(decisions.notes ?? {})) search.set(`note.${ref}`, 'replace');
 	for (const [ref, value] of Object.entries(decisions.rows ?? {})) search.set(`row.${ref}`, value);
 	for (const ref of Object.keys(decisions.fresh ?? {})) search.set(`link.${ref}`, 'new');
+	for (const ref of Object.keys(decisions.skip ?? {})) search.set(`link.${ref}`, 'none');
 	for (const [ref, value] of Object.entries(decisions.events ?? {})) {
 		search.set(`event.${ref}`, value);
 	}

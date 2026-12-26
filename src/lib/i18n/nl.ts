@@ -401,6 +401,113 @@ export const nl = {
 			replace: 'Vervangen door het formulier'
 		}
 	},
+	importReport: {
+		title: 'Toernooirapport',
+		heading: 'Toernooirapport importeren',
+		linkFromImport: 'Toernooirapport importeren (World Masters Hockey)',
+		intro:
+			'Kies het PDF-rapport van een toernooi (Performance Report). De wedstrijden die je als U1 of U2 floot krijgen hun datum en de geschreven feedback komt bij alle wedstrijden van dat toernooi. Het cijfer uit het rapport wordt niet overgenomen. Je ziet eerst een voorbeeld.',
+		upload: {
+			label: 'PDF-rapport',
+			hint: 'Eén bestand van maximaal {mb} MB.',
+			submit: 'Voorbeeld maken',
+			unauthorised: 'Je moet ingelogd zijn om dit te doen.'
+		},
+		errors: {
+			no_file: 'Kies een PDF-bestand.',
+			not_a_pdf: 'Dit is geen PDF-bestand.',
+			too_large: 'Het bestand is groter dan {mb} MB.',
+			unreadable: 'Het bestand kon niet worden gelezen.',
+			not_a_report: 'Dit is geen toernooirapport met een lijst van wedstrijden.'
+		},
+		recent: {
+			heading: 'Eerdere rapporten',
+			none: 'Nog geen rapporten.',
+			open: 'Bekijken',
+			rows: 'Regels in het rapport: {count}'
+		},
+		run: {
+			back: 'Terug naar toernooirapport importeren',
+			previewIntro: 'Dit is een voorbeeld. Er is nog niets opgeslagen.',
+			appliedIntro: 'Deze import is uitgevoerd.',
+			discardedIntro: 'Deze import is niet uitgevoerd.',
+			undoneIntro:
+				'Deze import is ongedaan gemaakt. Ingevulde gegevens en notities zijn teruggezet.',
+			changeHint: 'Heb je iets veranderd? Ververs dan eerst het voorbeeld.',
+			nothingNew: 'Er viel niets nieuws te importeren. Er is niets veranderd.',
+			undoIntro:
+				'Ongedaan maken haalt de ingevulde datums, tijden en uitslagen weer weg en zet de notities terug.',
+			undone: 'De import is ongedaan gemaakt.'
+		},
+		totals: {
+			heading: 'Samenvatting',
+			dated: 'Datums ingevuld',
+			updated: 'Wedstrijden bijgewerkt',
+			notes: 'Notities toegevoegd of vervangen',
+			reserve: 'Niet als U1 of U2',
+			unlinked: 'Zonder wedstrijd'
+		},
+		report: {
+			heading: 'Rapport',
+			event: 'Toernooi',
+			location: 'Plaats',
+			dates: 'Data',
+			enteredBy: 'Ingevoerd door',
+			feedback: 'Feedback in het rapport',
+			noFeedback: 'Het rapport bevat geen geschreven feedback.'
+		},
+		grade: {
+			heading: 'Cijfer',
+			mark: 'In het rapport staat {mark}. Dat cijfer wordt niet overgenomen.',
+			stored: 'Toernooicijfer in de app voor {competition} ({season}): {score}.',
+			none: 'Voor {competition} ({season}) staat nog geen toernooicijfer in de app. Je kunt het invullen bij een van de wedstrijden.'
+		},
+		rows: {
+			heading: 'Wedstrijden als U1 of U2',
+			none: 'Het rapport heeft geen wedstrijden als U1 of U2.',
+			others: 'Andere rollen, niet geïmporteerd ({count})',
+			facts: '{competition} · {match} · {role}',
+			result: 'Uitslag: {result}',
+			match: 'Wedstrijd in de app',
+			skip: 'Niet importeren',
+			noChoices:
+				'Geen passende internationale wedstrijd gevonden. Voeg de wedstrijd eerst toe, of importeer eerst het Excel-bestand.',
+			fills: 'Wordt ingevuld: {fields}.',
+			filled: 'Ingevuld: {fields}.',
+			date: 'datum {value}',
+			time: 'starttijd {value}',
+			score: 'uitslag {value}',
+			noDate: 'geen datum',
+			open: 'Wedstrijd bekijken'
+		},
+		reasons: {
+			reserve: 'Geen U1 of U2.',
+			not_linked: 'Niet aan een wedstrijd gekoppeld.',
+			match_taken: 'Die wedstrijd is al aan een andere regel gekoppeld.',
+			date_differs: 'De wedstrijd heeft al een andere datum ({date}). Er wordt niets ingevuld.',
+			unchanged: 'Er verandert niets aan deze wedstrijd.'
+		},
+		notes: {
+			heading: 'Feedbacknotities',
+			intro:
+				'De feedback wordt de notitie van de scheidsrechterscoach bij alle wedstrijden van hetzelfde toernooi.',
+			preview: {
+				added: 'Wordt toegevoegd',
+				unchanged: 'Staat er al',
+				kept: 'De bestaande notitie blijft staan',
+				replaced: 'Wordt vervangen'
+			},
+			done: {
+				added: 'Toegevoegd',
+				unchanged: 'Stond er al',
+				kept: 'De bestaande notitie is blijven staan',
+				replaced: 'Vervangen'
+			},
+			existing: 'Nu opgeslagen:',
+			cleared: 'Je hebt deze notitie leeggemaakt.',
+			replace: 'Vervangen door de feedback uit het rapport'
+		}
+	},
 	importRefassist: {
 		title: 'RefAssist importeren',
 		heading: 'Aanwijzingen uit RefAssist importeren',

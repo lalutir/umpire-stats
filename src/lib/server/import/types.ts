@@ -34,6 +34,8 @@ export interface Decisions {
 	comp?: Record<string, string>;
 	/** Split reference -> the corrected round; '' is no round. */
 	round?: Record<string, string>;
+	/** Tournament report runs: assignment reference -> not to be imported. */
+	skip?: Record<string, true>;
 	/** PDF and RefAssist runs: match reference -> 'none', 'new' or a tournament id. */
 	events?: Record<string, string>;
 	/** Proposal reference -> the name of a tournament the run creates. */

@@ -92,6 +92,8 @@ describe('route enumeration: every route is rejected without a session unless al
 			'/import/excel/dummy-value/report',
 			'/import/refassist',
 			'/import/refassist/dummy-value',
+			'/import/report',
+			'/import/report/dummy-value',
 			'/competitions/split',
 			'/matches/bulk',
 			'/api/outbox',

@@ -6,7 +6,7 @@
 
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { TransactionRollbackError } from 'drizzle-orm';
-import type { ImportRowStatus, ImportRunStatus, ImportSource } from '../../enums';
+import type { ImportFormat, ImportRowStatus, ImportRunStatus, ImportSource } from '../../enums';
 import { AUDIT_ACTIONS, writeAudit } from '../auth/audit';
 import type { AppDatabase } from '../db/client';
 import {
@@ -102,18 +102,30 @@ function inputRows(rows: RowRow[]): InputRow[] {
 	}));
 }
 
-/** The run of this source (the PDF importer by default; the Excel importer passes 'excel'). */
+/** Which importer a run belongs to: its source, or the format that sets it apart from it. */
+export type RunKind = ImportSource | ImportFormat;
+
+function storedAs(kind: RunKind): { source: ImportSource; format: ImportFormat | null } {
+	return kind === 'tournament_report'
+		? { source: 'refassist_pdf', format: kind }
+		: { source: kind, format: null };
+}
+
+/** The run of this importer (the feedback PDFs by default; the Excel importer passes 'excel'). */
 export function loadRun(
 	db: AppDatabase | DbTransaction,
 	runId: string,
-	source: ImportSource = 'refassist_pdf'
+	kind: RunKind = 'refassist_pdf'
 ): RunRow {
 	const run = db
 		.select()
 		.from(importRun)
 		.where(and(eq(importRun.id, runId), isNull(importRun.deletedAt)))
 		.get();
-	if (!run || run.source !== source) throw new RunNotFoundError(runId);
+	const wanted = storedAs(kind);
+	if (!run || run.source !== wanted.source || run.format !== wanted.format) {
+		throw new RunNotFoundError(runId);
+	}
 	return run;
 }
 
@@ -312,7 +324,7 @@ export function markRunApplied(
 		entity: 'import_run',
 		entityId: input.run.id,
 		ipHash: input.ipHash ?? null,
-		detail: { scope: input.run.source, count: input.auditCount }
+		detail: { scope: input.run.format ?? input.run.source, count: input.auditCount }
 	});
 }
 
@@ -391,13 +403,13 @@ export function applyRun(context: RunContext, runId: string, decisions: Decision
 export function discardRun(
 	context: RunContext,
 	runId: string,
-	source: ImportSource = 'refassist_pdf'
+	kind: RunKind = 'refassist_pdf'
 ): void {
 	const at = context.now();
 	const now = at.toISOString();
 	context.db.transaction(
 		(tx) => {
-			const run = loadRun(tx, runId, source);
+			const run = loadRun(tx, runId, kind);
 			if (run.status !== 'previewed') {
 				throw new RunStateError(runId, run.status as ImportRunStatus, 'previewed');
 			}
@@ -415,7 +427,7 @@ export function discardRun(
 				entity: 'import_run',
 				entityId: runId,
 				ipHash: context.ipHash ?? null,
-				detail: { scope: run.source, count: run.rowsTotal }
+				detail: { scope: run.format ?? run.source, count: run.rowsTotal }
 			});
 		},
 		{ behavior: 'immediate' }
@@ -440,14 +452,14 @@ function opsOf(row: RowRow): Op[] {
 export function undoRun(
 	context: RunContext,
 	runId: string,
-	source: ImportSource = 'refassist_pdf'
+	kind: RunKind = 'refassist_pdf'
 ): { matchesHidden: number } {
 	const at = context.now();
 	const now = at.toISOString();
 	const options = { now: () => now, changedBy: context.userId };
 	return context.db.transaction(
 		(tx) => {
-			const run = loadRun(tx, runId, source);
+			const run = loadRun(tx, runId, kind);
 			if (run.status !== 'applied') {
 				throw new RunStateError(runId, run.status as ImportRunStatus, 'applied');
 			}
@@ -553,7 +565,7 @@ export function undoRun(
 				entity: 'import_run',
 				entityId: runId,
 				ipHash: context.ipHash ?? null,
-				detail: { scope: run.source, count: matchesHidden }
+				detail: { scope: run.format ?? run.source, count: matchesHidden }
 			});
 			return { matchesHidden };
 		},
@@ -680,20 +692,23 @@ export function storedFiles(rows: RowRow[]): FileOutcome[] {
 export function getRun(
 	db: AppDatabase,
 	runId: string,
-	source: ImportSource = 'refassist_pdf'
+	kind: RunKind = 'refassist_pdf'
 ): { run: RunRow; rows: RowRow[] } {
-	return { run: loadRun(db, runId, source), rows: loadRows(db, runId) };
+	return { run: loadRun(db, runId, kind), rows: loadRows(db, runId) };
 }
 
-export function listRuns(
-	db: AppDatabase,
-	limit = 20,
-	source: ImportSource = 'refassist_pdf'
-): RunRow[] {
+export function listRuns(db: AppDatabase, limit = 20, kind: RunKind = 'refassist_pdf'): RunRow[] {
+	const { source, format } = storedAs(kind);
 	return db
 		.select()
 		.from(importRun)
-		.where(and(eq(importRun.source, source), isNull(importRun.deletedAt)))
+		.where(
+			and(
+				eq(importRun.source, source),
+				format === null ? isNull(importRun.format) : eq(importRun.format, format),
+				isNull(importRun.deletedAt)
+			)
+		)
 		.orderBy(desc(importRun.startedAt))
 		.limit(limit)
 		.all();
