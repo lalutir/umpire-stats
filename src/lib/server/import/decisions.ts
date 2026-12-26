@@ -34,8 +34,8 @@ export function decisionsFrom(entries: Iterable<[string, unknown]>): Decisions {
 		const [kind, ref, extra, ...rest] = key.split('.');
 		if (rest.length > 0 || !REF.test(ref ?? '')) continue;
 		if (kind === 'name' && extra === undefined) {
-			if (value === 'new') continue; // the default
-			if (isUuidV7(value)) decisions.names[ref] = value;
+			// 'new' is kept: for some names an existing record is pre-selected (resolveName).
+			if (value === 'new' || isUuidV7(value)) decisions.names[ref] = value;
 		} else if (kind === 'link' && extra === undefined) {
 			if (isUuidV7(value)) decisions.links[ref] = value;
 			else if (value === 'new') (decisions.fresh ??= {})[ref] = true;

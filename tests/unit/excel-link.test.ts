@@ -10,7 +10,8 @@ const ANNA = 'person-anna';
 const BRAM = 'person-bram';
 
 function row(ref: string, partnerId: string | null, grades: LinkableRow['grades']): LinkableRow {
-	return { ref, seasonId: SEASON, scope: 'national', partnerId, grades };
+	const partnerIds = partnerId ? [partnerId] : [];
+	return { ref, seasonId: SEASON, scope: 'national', partnerIds, grades };
 }
 
 function match(

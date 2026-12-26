@@ -241,7 +241,7 @@ describe('ADR 0006 (import pipeline)', () => {
 	it('is accepted and says what was not verified', () => {
 		expect(adr).toMatch(/^Status: accepted/m);
 		expect(adr).toMatch(/## Not verified/);
-		expect(adr).toMatch(/not been run on the owner's real PDFs/);
+		expect(adr).toMatch(/other form variants are still unchecked against real files/);
 	});
 
 	it('names the rules the importer follows', () => {

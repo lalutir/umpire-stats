@@ -115,10 +115,17 @@ const LABEL_FIELDS: Record<string, string> = {
 	resultaat: 'result'
 };
 
+// Real forms print the labels of the first row in bold, like a value. Further down bold always is a
+// value: a team form answers "Ingevuld door" with "Thuisploeg", which reads like a label.
+const FIRST_ROW_LABELS = new Set(['ingevulddoor', 'doorgestuurdop', 'gaatover']);
+
 const ROLE_LABEL =
 	/^(scheidsrechter\d|scheidscoach|scheidsrechterscoach|waarnemer|bondgedelegeerde\d|locatieleiding|reservescheidsrechter|wedstrijdofficial\d?)$/;
 const NOT_PUBLISHED = 'nietgepubliceerd';
 const NOTE_HEADINGS = ['eventuelenaderetoelichting', 'naderetoelichting', 'toelichting'];
+const PAGE_NUMBER = /^\d+\s*\/\s*\d+$/;
+/** A step down this large between two lines is the start of the next page, not a line break. */
+const PAGE_JUMP = 500;
 
 function text(runs: Run[]): string {
 	return [...runs]
@@ -219,10 +226,10 @@ function readHeader(runs: Run[]): Header {
 	const fieldOf = new Map<Run, string>();
 	const roles: Run[] = [];
 	for (const run of runs) {
-		if (run.bold) continue;
 		const key = compact(run.text);
-		if (LABEL_FIELDS[key]) fieldOf.set(run, LABEL_FIELDS[key]);
-		else if (ROLE_LABEL.test(key)) roles.push(run);
+		if (LABEL_FIELDS[key] && (!run.bold || FIRST_ROW_LABELS.has(key))) {
+			fieldOf.set(run, LABEL_FIELDS[key]);
+		} else if (!run.bold && ROLE_LABEL.test(key)) roles.push(run);
 	}
 	const labels = [...fieldOf.keys()];
 	const others = runs.filter((run) => !fieldOf.has(run) && !roles.includes(run));
@@ -240,9 +247,11 @@ function readHeader(runs: Run[]): Header {
 	}
 
 	// Match block and first row: each bold value belongs to the nearest label row above it (or on
-	// its own line), and within that row to the nearest label to its left.
+	// its own line), and within that row to the nearest label to its left. A value starts at its
+	// label and wraps line by line; bold text further down (the item titles) is not part of it.
 	const values = new Map<string, Map<number, Run[]>>();
-	for (const run of others) {
+	const reached = new Map<Run, number>();
+	for (const run of [...others].sort((a, b) => a.y - b.y)) {
 		if (!run.bold || used.has(run)) continue;
 		const above = labels.filter((label) => label.y <= run.y + SAME_LINE);
 		if (above.length === 0) continue;
@@ -250,6 +259,8 @@ function readHeader(runs: Run[]): Header {
 		const row = above.filter((label) => Math.abs(label.y - rowY) <= SAME_LINE);
 		const left = row.filter((label) => label.x0 <= run.x0 + 4).sort((a, b) => b.x0 - a.x0)[0];
 		if (!left) continue;
+		if (run.y - (reached.get(left) ?? left.y) > 1.8 * run.size + SAME_LINE) continue;
+		reached.set(left, run.y);
 		const field = fieldOf.get(left)!;
 		const rowIndex = rowIndexOf(labels, left);
 		const byRow = values.get(field) ?? new Map<number, Run[]>();
@@ -275,6 +286,9 @@ function readNote(lines: Line[], noteIndex: number): string | null {
 
 	const kept: Line[] = [];
 	for (let i = start; i < lines.length; i += 1) {
+		// The footer "1 / 2": the last line of its page, so the next one is a long way further down.
+		const lastOfPage = i + 1 === lines.length || lines[i + 1].y - lines[i].y > PAGE_JUMP;
+		if (lastOfPage && PAGE_NUMBER.test(lines[i].text)) continue;
 		const key = compact(lines[i].text);
 		if (key.includes('contactgehadmetdescheidsrechter')) {
 			// The two unscored yes/no questions of the oldest team forms, and their answers.

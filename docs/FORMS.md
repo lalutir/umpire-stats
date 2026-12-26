@@ -103,7 +103,7 @@ Pitfalls found while reading the real files:
 
 ## Header fields
 
-Title, then four groups of fields. Labels are printed in regular font and the values in bold, except where noted.
+Title, then four groups of fields. Labels are printed in regular font and the values in bold, except where noted: the three labels of the first row are bold as well, and so is the item title (`Wedstrijdmanagement:`) above each item's statement, which is not part of any header value. Every page ends with a page number (`1 / 2`).
 
 1. **First row**: `INGEVULD DOOR`, `DOORGESTUURD OP`, `GAAT OVER`. The `DOORGESTUURD OP` column (submitted at, `dd-mm-yyyy hh:mm`, no time zone printed, treat as Europe/Amsterdam) is missing on the oldest T1 forms (matches up to 2025-01-26 in the sample) and present from 2025-03-09. It lies between 0.9 hours and 28 days after the start of the match, median about one day. `GAAT OVER` is the evaluated umpire, always the owner.
    - `INGEVULD DOOR` on self, partner and coach forms: the name plus a role in brackets: `[Scheidsrechter-1]`, `[Scheidsrechter-2]` or `[Scheidscoach-1]`. The role is the slot on this match. The owner is Scheidsrechter-2 on 49 of 90 matches and Scheidsrechter-1 on 41, and the partner form carries the other slot. A long name wraps onto a second line.

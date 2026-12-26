@@ -42,7 +42,14 @@ import {
 	loadTeamEntries,
 	NameIndex
 } from '../entities';
-import { hash12, nameRefId, resolveName, takeNameOps, type NameRun } from '../execute';
+import {
+	hash12,
+	hiddenByUndo,
+	nameRefId,
+	resolveName,
+	takeNameOps,
+	type NameRun
+} from '../execute';
 import { safeFilename } from '../storage';
 import { InvalidDecisionError, type Decisions, type Op } from '../types';
 import { loadLedger, type LedgerEntry } from './ledger';
@@ -111,6 +118,8 @@ interface Item {
 	ref: string;
 	row: ExcelRowOutcome;
 	own: MatchRow | null;
+	/** `own` was hidden by an undo, so the row may link to a match imported since. */
+	withdrawn: boolean;
 	/** The match of an earlier run that this row was linked to (a PDF match), still live. */
 	ledgerTarget: MatchRow | null;
 	/** The row was linked to a PDF match that is deleted now: nothing is written for it. */
@@ -220,6 +229,13 @@ function peekPerson(run: NameRun, printed: string | null): string | null {
 	return null;
 }
 
+/** Every person the partner name of a row could mean, for finding the match it belongs to. */
+function possiblePartners(run: ExcelRun, printed: string | null): string[] {
+	if (!printed) return [];
+	const found = peekPerson(run, printed);
+	return [...new Set([...(found ? [found] : []), ...run.persons.couldBe(printed)])];
+}
+
 function teamNameOf(run: ExcelRun, id: string | null): string | null {
 	if (!id) return null;
 	run.teamNames ??= new Map(loadTeamEntries(run.tx).map((entry) => [entry.id, entry.displayName]));
@@ -289,9 +305,12 @@ function prepare(run: ExcelRun, input: ExcelExecuteInput): Item[] {
 		row.partner = typed.partner;
 		row.flags = [...typed.flags];
 		row.grades = gradeScores(typed);
-		const own = ownMatches.get(raw.externalId) ?? null;
+		const stored = ownMatches.get(raw.externalId) ?? null;
 		const entry = run.ledger.get(raw.externalId) ?? null;
-		const foreign = !own && entry ? loadForeign(tx, entry.matchId) : null;
+		// A match an undo hid no longer holds its row: what was imported since may be the same game.
+		const withdrawn = !!stored && hiddenByUndo(tx, stored);
+		const foreign = (!stored || withdrawn) && entry ? loadForeign(tx, entry.matchId) : null;
+		const own = foreign ? null : stored;
 		const ledgerTarget = foreign?.deletedAt === null ? foreign : null;
 		const baseRaw = entry?.raw && (own ? entry.matchId === own.id : !!ledgerTarget) ? entry.raw : null;
 		items.push({
@@ -301,6 +320,7 @@ function prepare(run: ExcelRun, input: ExcelExecuteInput): Item[] {
 			ref: rowRef(raw.externalId),
 			row,
 			own,
+			withdrawn: !!own && withdrawn,
 			ledgerTarget,
 			targetDeleted: !!foreign && foreign.deletedAt !== null,
 			base: baseRaw ? typeRow(baseRaw) : undefined
@@ -320,19 +340,21 @@ function loadForeign(tx: DbTransaction, id: string): MatchRow | null {
 /** The link candidates of every row that has no match yet, in one read-only pass over the rows. */
 function planCandidates(run: ExcelRun, items: Item[]): void {
 	const tx = run.tx;
-	const open = items.filter((item) => !item.own && !item.ledgerTarget && !item.targetDeleted);
+	const open = items.filter(
+		(item) => (!item.own || item.withdrawn) && !item.ledgerTarget && !item.targetDeleted
+	);
 	const rows: LinkableRow[] = [];
 	const seasonIds = new Set<string>();
 	for (const item of open) {
 		const seasonId = findSeasonId(tx, item.typed.season);
-		const partnerId = peekPerson(run, item.typed.partner);
-		if (!seasonId || !partnerId) continue;
+		const partnerIds = possiblePartners(run, item.typed.partner);
+		if (!seasonId || partnerIds.length === 0) continue;
 		seasonIds.add(seasonId);
 		rows.push({
 			ref: item.ref,
 			seasonId,
 			scope: item.typed.scope,
-			partnerId,
+			partnerIds,
 			grades: gradeScores(item.typed)
 		});
 	}
@@ -552,7 +574,7 @@ function processRow(run: ExcelRun, item: Item, ops: Op[]): RowResult {
 		return 'held';
 	}
 
-	if (item.own) {
+	if (item.own && !item.withdrawn) {
 		target = item.own.deletedAt === null ? 'own' : 'restored';
 		current = item.own;
 	} else if (item.ledgerTarget) {
@@ -560,7 +582,8 @@ function processRow(run: ExcelRun, item: Item, ops: Op[]): RowResult {
 		current = item.ledgerTarget;
 	} else {
 		current = findLinkTarget(run, item);
-		target = current ? 'linked' : 'new';
+		target = current ? 'linked' : item.own ? 'restored' : 'new';
+		current ??= item.own;
 	}
 	row.target = target;
 
@@ -596,7 +619,11 @@ function processRow(run: ExcelRun, item: Item, ops: Op[]): RowResult {
 				partnerSet = name.entityId;
 				partnerDiff = { field: 'partner', before: haveName, after: name.displayName };
 			}
-		} else if (peeked !== current.partnerId) {
+		} else if (
+			peeked !== current.partnerId &&
+			// A linked match may spell the same colleague differently ('x. surname').
+			!(target === 'linked' && run.persons.mayName(current.partnerId, typed.partner))
+		) {
 			const isOwn = target === 'own';
 			// A linked match keeps its partner, whatever is decided; say so.
 			if (!isOwn) row.flags.push('kept_differs:partner');
@@ -765,7 +792,8 @@ function attachOriginal(run: ExcelRun, file: ExcelRunFile, items: Item[]): void 
 function warnManyChanges(run: ExcelRun, items: Item[]): void {
 	const known = new Map<string, { known: number; changed: number }>();
 	for (const item of items) {
-		if (!item.own && !item.ledgerTarget) continue;
+		// A row whose earlier import was undone starts afresh: nothing of it is being changed.
+		if ((!item.own || item.withdrawn) && !item.ledgerTarget) continue;
 		const key = `${item.typed.scope}:${item.typed.season}`;
 		const entry = known.get(key) ?? { known: 0, changed: 0 };
 		entry.known += 1;
@@ -818,7 +846,7 @@ function startRun(tx: DbTransaction, input: ExcelExecuteInput, outcome: ExcelOut
 		now: input.now,
 		userId: input.userId,
 		decisions: input.decisions,
-		persons: new NameIndex(personEntries),
+		persons: new NameIndex(personEntries, { initials: true }),
 		teams: new NameIndex([]),
 		names: new Map(),
 		nameOps: new Map(),

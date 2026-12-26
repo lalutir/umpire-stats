@@ -18,7 +18,17 @@ import {
 	updateMatch
 } from '../db/matches';
 import { latestRevision, type DbTransaction } from '../db/revisions';
-import { attachment, importRow, importRun, match, tournament, tournamentDay, tournamentDayNote } from '../db/schema';
+import {
+	attachment,
+	importRow,
+	importRun,
+	match,
+	person,
+	personAlias,
+	tournament,
+	tournamentDay,
+	tournamentDayNote
+} from '../db/schema';
 import { hasLiveMatches, liveTournament } from '../db/tournament-link';
 import { softDeleteAlias, softDeleteTournamentGrade } from './entities';
 import { executeImport } from './execute';
@@ -522,6 +532,7 @@ export function undoRun(
 				}
 			}
 			withdrawTournaments(tx, ops, now);
+			if (run.source === 'excel' && run.finishedAt) withdrawPeople(tx, run.finishedAt, now);
 
 			tx.update(importRow)
 				.set({ status: 'undone', updatedAt: now })
@@ -548,6 +559,33 @@ export function undoRun(
 		},
 		{ behavior: 'immediate' }
 	);
+}
+
+/**
+ * Hides the people a sheet import added that no match names any more. A sheet writes full names:
+ * left behind, the next PDF would find that person instead of the 'x. surname' on its match, and one
+ * colleague would become two. They were made in the instant the run was applied.
+ */
+function withdrawPeople(tx: DbTransaction, appliedAt: string, now: string): void {
+	const gone = { deletedAt: now, updatedAt: now };
+	const added = tx
+		.select({ id: person.id })
+		.from(person)
+		.where(and(eq(person.createdAt, appliedAt), isNull(person.deletedAt)))
+		.all();
+	for (const { id } of added) {
+		const named = tx
+			.select({ id: match.id })
+			.from(match)
+			.where(and(eq(match.partnerId, id), isNull(match.deletedAt)))
+			.get();
+		if (named) continue;
+		tx.update(personAlias)
+			.set(gone)
+			.where(and(eq(personAlias.personId, id), isNull(personAlias.deletedAt)))
+			.run();
+		tx.update(person).set(gone).where(eq(person.id, id)).run();
+	}
 }
 
 /**

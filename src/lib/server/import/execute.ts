@@ -38,7 +38,7 @@ import { applyEvents, journalLinks, type EventInput } from '../tournaments/apply
 import { splitCompetition } from './competition-split';
 import { loadRefassistLedger } from './refassist/ledger';
 import type { DbTransaction } from '../db/revisions';
-import { attachment, match, matchGrade, matchRevision, person } from '../db/schema';
+import { attachment, importRun, match, matchGrade, matchRevision, person } from '../db/schema';
 import {
 	createPerson,
 	createPersonAlias,
@@ -105,6 +105,22 @@ export function hash12(value: string): string {
 	return createHash('sha256').update(value).digest('hex').slice(0, 12);
 }
 
+/** Was this match hidden by undoing an import of its own source (not deleted by the owner)? */
+export function hiddenByUndo(tx: DbTransaction, row: MatchRow): boolean {
+	if (row.deletedAt === null) return false;
+	return !!tx
+		.select({ id: importRun.id })
+		.from(importRun)
+		.where(
+			and(
+				eq(importRun.source, row.source as typeof importRun.$inferSelect.source),
+				eq(importRun.status, 'undone'),
+				eq(importRun.updatedAt, row.deletedAt)
+			)
+		)
+		.get();
+}
+
 /** Id of a name on the preview page: stable for the same kind and spelling. */
 export function nameRefId(kind: NameKind, printed: string): string {
 	return hash12(`${kind}:${normalizeName(printed)}`);
@@ -146,7 +162,15 @@ export function resolveName(
 	}
 
 	const candidates = index.candidates(display);
-	const decision = run.decisions.names[refId];
+	// A full name whose 'x. surname' is on file is that person unless the owner says otherwise on
+	// the preview. Not when another name of this run already took the record.
+	const twin = index.initialsTwin(display);
+	const suggested =
+		candidates.some((candidate) => candidate.id === twin) &&
+		![...run.names.values()].some((other) => other.action === 'alias' && other.entityId === twin)
+			? twin
+			: null;
+	const decision = run.decisions.names[refId] ?? suggested;
 	let outcome: NameOutcome & { index: NameIndex };
 	if (decision && decision !== 'new') {
 		const chosen = candidates.find((candidate) => candidate.id === decision);

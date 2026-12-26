@@ -64,6 +64,33 @@ export function initialsMatch(a: string, b: string): boolean {
 	return match(left, right) || match(right, left);
 }
 
+/** 'x. surname': the first word is initials. */
+function hasInitials(name: string): boolean {
+	return INITIALS.test(normalizeName(name).split(' ')[0]);
+}
+
+/** The first name alone, or the surname alone, of a longer spelling. */
+function isPartOfName(a: string, b: string): boolean {
+	const [short, long] = [normalizeName(a).split(' '), normalizeName(b).split(' ')].sort(
+		(x, y) => x.length - y.length
+	);
+	if (short.length === long.length) return false;
+	const at = (offset: number) => short.every((word, i) => word === long[offset + i]);
+	return at(0) || at(long.length - short.length);
+}
+
+/**
+ * Could this printed name be that person? The same name, initials for the first name, or only the
+ * first name or surname. A person known by a full name is judged on the full names, so that another
+ * 'x. surname' is not let in by the initials. A hint, never proof: a link also needs the grades.
+ */
+function couldBe(name: string, entry: NameEntry): boolean {
+	const full = entry.keys.filter((key) => !hasInitials(key));
+	return (full.length > 0 ? full : entry.keys).some(
+		(key) => key === normalizeName(name) || initialsMatch(name, key) || isPartOfName(name, key)
+	);
+}
+
 /**
  * Every live person or team with the spellings that resolve to it. `before` is the state when the
  * index was built (what the owner sees when choosing); `find` also sees what was added since.
@@ -108,6 +135,30 @@ export class NameIndex {
 			entry.keys.push(key);
 			this.byKey.set(key, entry);
 		}
+	}
+
+	/** The records that existed before the run and could be this colleague, see couldBe. */
+	couldBe(name: string): string[] {
+		return this.before.filter((entry) => couldBe(name, entry)).map((entry) => entry.id);
+	}
+
+	/** Is this printed name possibly the person with this id? See couldBe. */
+	mayName(id: string, name: string): boolean {
+		const entry = this.before.find((candidate) => candidate.id === id);
+		return !!entry && couldBe(name, entry);
+	}
+
+	/**
+	 * The one person known only as 'x. surname' (a RefAssist page) that this full name spells, or
+	 * null when there is none or more than one. Only for an index with `initials`.
+	 */
+	initialsTwin(name: string): string | null {
+		if (!this.initials || hasInitials(name)) return null;
+		const twins = this.before.filter(
+			(entry) =>
+				entry.keys.every(hasInitials) && entry.keys.some((key) => initialsMatch(name, key))
+		);
+		return twins.length === 1 ? twins[0].id : null;
 	}
 
 	/** Records that existed before the run and look like this name (never the exact match). */
