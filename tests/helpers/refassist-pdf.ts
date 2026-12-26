@@ -1,7 +1,9 @@
 // Builds synthetic RefAssist-style feedback PDFs for tests, laid out the way docs/FORMS.md describes
-// the real ones: a title, labels in regular font above bold values, a people block (bold name
-// above a regular role label), "BEOORDELING <ITEM>" blocks with the options in cells (the selected
-// one in bold), and free text. Every name here is fictional. No real file is ever read.
+// the real ones: a title, a first row with bold labels above bold values, a match block with regular
+// labels beside bold values, a people block (bold name above a regular role label), a bold item title
+// above each "BEOORDELING <ITEM>" block with the options in cells (the selected one in bold), free
+// text, and a page number at the foot of every page. Every name here is fictional. No real file is
+// ever read.
 
 import {
 	expectedItems,
@@ -53,6 +55,8 @@ export interface FormOptions {
 	doubleAnswered?: ItemCode;
 	/** Replace the second title line (for an unknown form). */
 	titleLine2?: string;
+	/** Print the first row's labels in the regular font instead of bold. */
+	regularFirstRow?: boolean;
 }
 
 const ITEM_TITLE: Record<ItemCode, string> = {
@@ -148,18 +152,26 @@ function wrap(text: string, width: number, bold = false, size = 10): string[] {
 	return lines;
 }
 
-/** A row of labels (regular, small) with bold values below them; values wrap inside the column. */
+/** Where the two label and value pairs of a match block row stand. */
+const MATCH_COLUMNS = [
+	{ label: 22, value: 124, width: 195 },
+	{ label: 328, value: 415, width: 165 }
+];
+
+/** A row of the match block: regular labels with their bold values beside them; values wrap down. */
 function labelRow(
 	canvas: Canvas,
 	cells: Array<{ label: string; value: string | null | undefined }>
 ): void {
-	const wrapped = cells.map((cell) => wrap(cell.value ?? '', COLUMN_WIDTH, true));
-	const height = 14 + Math.max(1, ...wrapped.map((lines) => lines.length)) * 12 + 8;
+	const wrapped = cells.map((cell, index) =>
+		wrap(cell.value ?? '', MATCH_COLUMNS[index].width, true)
+	);
+	const height = Math.max(1, ...wrapped.map((lines) => lines.length)) * 12 + 6;
 	canvas.ensure(height);
 	cells.forEach((cell, index) => {
-		canvas.put(COLUMNS[index], canvas.y, cell.label, false, 8);
+		canvas.put(MATCH_COLUMNS[index].label, canvas.y, cell.label, false, 9);
 		wrapped[index].forEach((line, lineIndex) =>
-			canvas.put(COLUMNS[index], canvas.y + 14 + lineIndex * 12, line, true)
+			canvas.put(MATCH_COLUMNS[index].value, canvas.y + lineIndex * 12, line, true)
 		);
 	});
 	canvas.y += height;
@@ -216,6 +228,7 @@ function itemBlock(
 	selected: number[],
 	statement: string
 ): void {
+	const title = ITEM_TITLE[item];
 	const options = TEMPLATES[template].options;
 	// T1: one row of three cells. T2 and T3: a grid, 3 cells then 2 (docs/FORMS.md).
 	const positions =
@@ -236,11 +249,13 @@ function itemBlock(
 	const wrapped = options.map((option) => wrap(option.text, cellWidth));
 	const rowHeight = Math.max(...wrapped.map((lines) => lines.length)) * 12 + 10;
 	const rows = template === 'T1' ? 1 : 2;
-	canvas.ensure(40 + rows * rowHeight);
+	canvas.ensure(52 + rows * rowHeight);
 
+	canvas.put(30, canvas.y, `${title.charAt(0)}${title.slice(1).toLowerCase()}:`, true, 9);
+	canvas.y += 12;
 	canvas.put(30, canvas.y, statement, false, 9);
 	canvas.y += 16;
-	canvas.put(30, canvas.y, `BEOORDELING ${ITEM_TITLE[item]}`, true, 9);
+	canvas.put(30, canvas.y, `BEOORDELING ${title}`, true, 9);
 	canvas.y += 14;
 	options.forEach((option, index) => {
 		const [x, row] = positions[index];
@@ -286,7 +301,7 @@ export function buildFormPdf(options: FormOptions): Buffer {
 	const height = 14 + Math.max(...wrapped.map((lines) => lines.length)) * 12 + 8;
 	canvas.ensure(height);
 	row.forEach((cell, index) => {
-		canvas.put(cell.x, canvas.y, cell.label, false, 8);
+		canvas.put(cell.x, canvas.y, cell.label, !o.regularFirstRow, 9);
 		wrapped[index].forEach((line, lineIndex) =>
 			canvas.put(cell.x, canvas.y + 14 + lineIndex * 12, line, true)
 		);
@@ -352,6 +367,15 @@ export function buildFormPdf(options: FormOptions): Buffer {
 			canvas.y += 20;
 		}
 	}
+	canvas.pages.forEach((page, index) =>
+		page.texts.push({
+			x: 290,
+			y: BOTTOM + 30,
+			text: `${index + 1} / ${canvas.pages.length}`,
+			bold: false,
+			size: 9
+		})
+	);
 	return buildPdf(canvas.pages);
 }
 

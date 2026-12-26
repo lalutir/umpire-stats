@@ -32,7 +32,7 @@ Status: accepted
 
 ## Not verified
 
-The parser was written from `docs/FORMS.md` and tested on PDFs generated in code that follow that description. It has not been run on the owner's real PDFs (the repository rules keep them out of reach of automation). `npm run pdf:check -- <folder>` reads a folder with the same reader and prints a table without names, so the owner can compare it with the sheet and with `import/private/forms-extract.md`. Real files may lay out text differently from the synthetic ones; any file that reads wrongly shows up as a failed row or as a wrong grade in the preview, never as a silent write, because the owner confirms every run.
+The parser was written from `docs/FORMS.md` and tested on PDFs generated in code that follow that description. It was not run on real PDFs (the repository rules keep them out of reach of automation), and the first real partner form failed: the labels of the first row are bold, and so is an item title above each item. Both are handled now, and the test PDFs print them; other form variants are still unchecked against real files. `npm run pdf:check -- <folder>` reads a folder with the same reader and prints a table without names, so the owner can compare it with the sheet and with `import/private/forms-extract.md`. Real files may lay out text differently from the synthetic ones; any file that reads wrongly shows up as a failed row or as a wrong grade in the preview, never as a silent write, because the owner confirms every run.
 
 ## Consequences
 
