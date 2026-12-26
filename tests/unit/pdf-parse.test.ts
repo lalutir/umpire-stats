@@ -81,6 +81,15 @@ describe('selected option, item scores and the 10-scale grade', () => {
 		expect(form.score10).toBeCloseTo(grade, 3);
 	});
 
+	it.each([
+		'Presteer beter dan het niveau van de wedstrijd',
+		'Presteert beter dan het niveau van de wedstrijd'
+	])('reads the T1 top option spelled "%s"', async (topOptionText) => {
+		const form = await read({ kind: 'self', template: 'T1', scores: [3, 2, 3, 3], topOptionText });
+		expect(form.items.map((i) => i.score)).toEqual([3, 2, 3, 3]);
+		expect(form.template).toBe('T1');
+	});
+
 	it('every option of every template is read back as the score it was printed for', async () => {
 		for (const [template, top] of [
 			['T1', 3],
