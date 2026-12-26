@@ -35,7 +35,12 @@ import { storedPathFor } from '../../src/lib/server/import/storage';
 import { uuidv7 } from '../../src/lib/uuid';
 import { seedUser, testConfig } from '../helpers/auth';
 import { createExcelEnv, type ExcelEnv } from '../helpers/excel-env';
-import { smallWorkbook, standardWorkbook, type RowSpec } from '../helpers/excel-fixture';
+import {
+	nationalSheet,
+	smallWorkbook,
+	standardWorkbook,
+	type RowSpec
+} from '../helpers/excel-fixture';
 import { fakeEvent } from '../helpers/event';
 import { buildFormPdf } from '../helpers/refassist-pdf';
 import { buildXlsx } from '../helpers/xlsx';
@@ -262,7 +267,7 @@ describe('the upload page', () => {
 		expect(missing).toMatchObject({
 			kind: 'failure',
 			status: 400,
-			data: { message: 'Het blad Nationaal ontbreekt in het bestand.' }
+			data: { message: 'In het bestand staat geen blad Nationaal of Internationaal.' }
 		});
 
 		const wrongName = await upload(
@@ -349,6 +354,19 @@ describe('the run page: load', () => {
 
 		expect(body).toContain('id="decisions-heading"');
 		expect(body).not.toContain('id="automatic-heading"');
+	});
+
+	it('says in Dutch which data sheet the file does not have', async () => {
+		const onlyNational = buildXlsx([
+			nationalSheet().season('2024/2025').match({ partner: 'Anna Test', self: 8 }).toSheet()
+		]);
+		const runId = await uploadRun(onlyNational);
+
+		const data = valueOf(await runLoadOf(runId));
+		const { body } = render(RunPage, { props: { data, form: null } as never });
+
+		expect(body).toContain('Het blad Internationaal staat niet in het bestand');
+		expect(body).not.toContain('Het blad Nationaal staat niet in het bestand');
 	});
 
 	it('sends a visitor that is not the owner to the login page', async () => {

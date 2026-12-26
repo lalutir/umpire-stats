@@ -61,7 +61,7 @@ import {
 } from './grades';
 import { planLinks, type LinkableMatch, type LinkableRow, type LinkCandidate, type LinkPlan } from './link';
 import { planFields, type FieldMode, type FieldPlan } from './plan';
-import { typeRow } from './sheet';
+import { DATA_SHEETS, typeRow } from './sheet';
 import { groupTournaments, tournamentKey } from './tournament';
 import type { StoredGradeData } from './compare';
 import type {
@@ -807,6 +807,16 @@ function warnManyChanges(run: ExcelRun, items: Item[]): void {
 	}
 }
 
+/** A data sheet the file does not have is skipped; a misspelled sheet name must not go unnoticed. */
+function warnAbsentSheets(run: ExcelRun, rows: ExcelInputRow[]): void {
+	for (const { name, scope } of DATA_SHEETS) {
+		// Every sheet that was read left at least its header row.
+		if (!rows.some((row) => row.raw.scope === scope)) {
+			run.outcome.warnings.push(`sheet_absent:${name}`);
+		}
+	}
+}
+
 /** Two names this file adds as new people that look like one: probably a typo. */
 function warnSimilarNames(run: ExcelRun): void {
 	const created = [...run.names.values()].filter((name) => name.action === 'created');
@@ -916,6 +926,7 @@ export function executeExcelImport(tx: DbTransaction, input: ExcelExecuteInput):
 		outcome.tournaments.some((t) => t.status === 'created');
 	if (wrote && input.file) attachOriginal(run, input.file, items);
 
+	warnAbsentSheets(run, input.rows);
 	warnManyChanges(run, items);
 	warnSimilarNames(run);
 	outcome.names = [...run.names.values()].map((name) => ({

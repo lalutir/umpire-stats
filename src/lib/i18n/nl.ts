@@ -586,7 +586,7 @@ export const nl = {
 		title: 'Excel importeren',
 		heading: 'Excel-sheet importeren',
 		intro:
-			'Kies je Excel-bestand (.xlsx) met de bladen Nationaal en Internationaal. Je ziet eerst een voorbeeld. Pas als je bevestigt wordt er iets opgeslagen.',
+			'Kies je Excel-bestand (.xlsx) met het blad Nationaal, Internationaal of allebei. Je ziet eerst een voorbeeld. Pas als je bevestigt wordt er iets opgeslagen.',
 		linkFromImport: 'Excel-sheet importeren',
 		linkToForms: 'Feedbackformulieren (PDF) importeren',
 		bulkLink: 'Veld of zaal en competitie instellen voor meerdere wedstrijden',
@@ -614,9 +614,9 @@ export const nl = {
 			not_a_workbook: 'Dit bestand is geen Excel-werkmap.',
 			too_many_rows: 'Een blad heeft meer dan {max} rijen.',
 			too_many_columns: 'Een blad heeft meer dan {max} kolommen.',
-			missing_sheet: 'Het blad {detail} ontbreekt in het bestand.',
+			missing_sheet: 'In het bestand staat geen blad Nationaal of Internationaal.',
 			missing_column: 'In het bestand ontbreekt een kolom ({detail}).',
-			no_rows: 'Er staan geen wedstrijden in de bladen Nationaal en Internationaal.',
+			no_rows: 'Er staan geen wedstrijden in het blad Nationaal of Internationaal.',
 			unknown: 'Het bestand kon niet worden gelezen.'
 		},
 		recent: {
@@ -659,6 +659,8 @@ export const nl = {
 			needsDecision: 'Rijen en namen met een keuze'
 		},
 		warningTexts: {
+			sheet_absent:
+				'Het blad {sheet} staat niet in het bestand en wordt overgeslagen. Wedstrijden die er al zijn, blijven zoals ze zijn. Staat het blad er wel, maar onder een andere naam? Noem het dan {sheet} en upload opnieuw.',
 			many_changes:
 				'{scope} {season}: {changed} van de {total} bekende rijen veranderen. Is er een rij ingevoegd of verwijderd? Dan zijn de nummers verschoven. Controleer het voorbeeld goed voordat je bevestigt.',
 			similar_names:

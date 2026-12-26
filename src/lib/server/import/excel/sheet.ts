@@ -248,17 +248,21 @@ export function rawCellOf(raw: RawMatchRow, field: ExcelField): RawCell | null {
 }
 
 /**
- * Rows of the data sheets and of every Totaal sheet. Throws ExcelUploadError when a data sheet or
- * one of its header labels is missing: nothing is imported from a workbook the importer cannot
+ * Rows of the data sheets and of every Totaal sheet. Either data sheet may be left out: what was
+ * imported from it before stays as it is. Throws ExcelUploadError when both are missing, or when a
+ * sheet that is there lacks a header label: nothing is imported from a workbook the importer cannot
  * read with certainty.
  */
 export function extractRows(workbook: XlsxWorkbook): RawExcelRow[] {
 	const rows: RawExcelRow[] = [];
+	let dataSheets = 0;
 	for (const { name, scope } of DATA_SHEETS) {
 		const sheet = findSheet(workbook, name);
-		if (!sheet) throw new ExcelUploadError('missing_sheet', name);
+		if (!sheet) continue;
+		dataSheets += 1;
 		rows.push(...extractDataSheet(sheet, scope));
 	}
+	if (dataSheets === 0) throw new ExcelUploadError('missing_sheet');
 	for (const sheet of workbook.sheets) {
 		if (!/^totaal/i.test(cleanName(sheet.name))) continue;
 		for (const row of sheet.rows) {

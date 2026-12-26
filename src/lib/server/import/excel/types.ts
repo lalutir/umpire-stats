@@ -209,7 +209,7 @@ export interface ExcelOutcome {
 	rows: ExcelRowOutcome[];
 	names: ExcelNameOutcome[];
 	tournaments: TournamentOutcome[];
-	/** Run-level warnings: 'many_changes:<scope>:<season>', 'similar_names:<a>|<b>', ... */
+	/** Run-level warnings: 'sheet_absent:<sheet>', 'many_changes:<scope>:<season>', 'similar_names:<a>|<b>', ... */
 	warnings: string[];
 	totals: ExcelTotals;
 	/** Undo journal per import_row id. */

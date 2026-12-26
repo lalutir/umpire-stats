@@ -90,12 +90,15 @@ function fileOf(attachmentsDir: string, run: RunRow): ExcelRunFile | null {
 	};
 }
 
-/** Is there anything for the owner to look at or decide? Otherwise the run is closed at once. */
+/**
+ * Is there anything for the owner to look at or decide? Otherwise the run is closed at once. A sheet
+ * that is left out is only reported: on its own it gives nothing to decide.
+ */
 export function isActionable(outcome: ExcelOutcome): boolean {
 	const { totals } = outcome;
 	return (
 		totals.created + totals.updated + totals.tournamentGrades + totals.needsDecision > 0 ||
-		outcome.warnings.length > 0
+		outcome.warnings.some((warning) => !warning.startsWith('sheet_absent:'))
 	);
 }
 
